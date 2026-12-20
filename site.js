@@ -201,19 +201,17 @@ function hoop(seed) {
   };
 }
 
-// Twelve reusable hoops cover the odd columns around the camera. Check the
-// world address in the shader too: on ultrawide screens fall back to motifs.
-function embroidery(gl, uniform) {
+// Twelve reusable hoops cover the odd columns around the camera. The
+// shaders check the world address too: on ultrawide screens they fall back
+// to motifs.
+function embroidery(gl) {
   const slots = [];
   const addresses = new Float32Array(12 * 4), heads = new Float32Array(12 * 4);
-  const address = uniform('address'), head = uniform('head');
   gl.activeTexture(gl.TEXTURE1);
   gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture());
   gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 400, 600, 12);
   gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.uniform1i(uniform('work'), 1);
-  gl.activeTexture(gl.TEXTURE0);
   return (seconds, part, watching, aspect) => {
     gl.activeTexture(gl.TEXTURE1);
     addresses.fill(0);
@@ -233,9 +231,7 @@ function embroidery(gl, uniform) {
       addresses.set([x, y, needle && age < 0.92 ? needle.lift : -1, 1], k);
       if (needle) heads.set([...needle.anchor, ...needle.tip], k);
     }
-    gl.uniform4fv(address, addresses);
-    gl.uniform4fv(head, heads);
-    gl.activeTexture(gl.TEXTURE0);
+    return { addresses, heads };
   };
 }
 
@@ -243,59 +239,23 @@ const VERTEX = `#version 300 es
 in vec2 corner;
 void main() { gl_Position = vec4(corner, 0.0, 1.0); }`;
 
-const FRAGMENT = `#version 300 es
+// What every pass of the cloth knows: the view, the folds, and where on the
+// cloth a pixel looks.
+const VIEW = `#version 300 es
 precision highp float;
-uniform highp sampler2DArray work;
-uniform vec4 address[12], head[12];
-uniform bool watching;
-uniform vec2 size;       // of the canvas, in its own pixels
-uniform float time;      // seconds
-uniform int part;        // the open tab: each has its own cloth
-uniform float arrival;   // 0 as a tab opens, 1 once its cloth is sewn
-uniform sampler2D atlas; // the words, one to a row
-uniform float rowpx;     // the height of an atlas row, in its pixels
-uniform float widths[${SEWN_WORDS.length}];  // of each word, in row heights
-out vec4 colour;
+precision highp sampler2DArray;
+uniform vec2 size;         // of the cloth's picture, in its own pixels
+uniform float time;        // seconds
+uniform bool watching;     // only the hoop is in view
+uniform float probe;       // 1 when the page asks for the known answer
+uniform vec4 address[12];  // which panel each hoop is on, and its needle's lift
 
-const float ROWS = ${SEWN_WORDS.length}.0;
-const float ROW_SPAN = 1.0 / ${ATLAS_SPAN}.0;
+const vec4 KNOWN = vec4(0.25, 0.5, 0.75, 1.0);
 const float ZOOM = 1.55;           // cloth units to the screen's height
 const vec2 PANEL = vec2(1.0, 1.5);
 const float THREADS = 84.0;        // threads side by side to the cloth's unit
-const float SATIN = 0.024;         // the longest a satin stitch reaches in from an edge
-const float COUNT = 40.0;          // cross-stitches to the cloth's unit
-
-// Linear colours.
-const vec3 WOOL = vec3(0.0195, 0.0165, 0.0155);
-const vec3 WHITE = vec3(0.86, 0.84, 0.78);
-const vec3 LINEN = vec3(0.42, 0.41, 0.39);
-const vec3 GOLD = vec3(0.624, 0.462, 0.043);
-const vec3 SILVER = vec3(0.60, 0.61, 0.63);
-const vec3 COPPER = vec3(0.48, 0.17, 0.035);
 
 float pix;     // cloth units to a pixel
-float fine;    // how well single threads can be seen, 0 to 1
-float unit;    // cloth units to a motif's unit
-float lines;   // how many lines a panel of text holds
-bool letters;  // whether this pass reads the words
-
-// What sew found about the piece of cloth it looked at.
-int g_mode;      // how it is worked: 0 satin and fill, 1 outline, 2 applique, 3 cross-stitch
-float g_lay;     // which way its fill is laid
-float g_metal;   // 0, or its cord is 1 gold, 2 silver, 3 copper
-float g_tau;     // how much of it the machine has sewn, 0 to 1
-int hoopIndex;
-vec2 g_q;        // where in it, from its middle
-vec2 g_reach;    // half its size
-
-// Shader-only passes on the surrounding motifs.
-bool p_under, p_fill, p_edge, p_linen, p_third;
-
-// The surface being built up at this pixel.
-vec2 cc;
-vec3 albedo, glint;
-vec2 tilt, along;
-float gloss, tight, fuzz, height, raised;
 
 float hash(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
@@ -322,6 +282,67 @@ float ell(vec2 p, vec2 r) {
 mat2 rot(float a) {
   return mat2(cos(a), -sin(a), sin(a), cos(a));
 }
+
+// ── the cloth ────────────────────────────────────────────────────────
+
+// The three folds' phases, and how far the cloth stands out from them.
+vec3 folds(vec2 p) {
+  return vec3(7.0 * p.x + 1.1 * sin(0.9 * p.y + 0.07 * time) + 0.05 * time,
+              13.0 * p.x + 1.7 * sin(1.3 * p.y - 0.05 * time + 2.0),
+              29.0 * p.x + 2.3 * sin(0.7 * p.y + 0.03 * time) + 1.5 * p.y);
+}
+float drape(vec2 p) {
+  vec3 f = folds(p);
+  float deep = 0.7 + 0.3 * sin(1.7 * p.x + 0.6 * p.y + 0.02 * time);
+  return deep * (0.075 * sin(f.x) + 0.03 * sin(f.y)) + 0.011 * sin(f.z);
+}
+// Where on the cloth the eye looks: cloth is measured along its surface, so
+// more of it is seen on a slope than on a crest.
+vec2 cloth(vec2 p) {
+  vec3 f = folds(p);
+  float taken = 0.0098 * sin(2.0 * f.x) + 0.0029 * sin(2.0 * f.y) + 0.0009 * sin(2.0 * f.z);
+  return vec2(p.x + taken, p.y) * ZOOM + vec2(0.5 + 0.2 * sin(time * 0.017), time * 0.014);
+}
+// Where this pixel is on the screen, and (c) on the cloth.
+vec2 look(out vec2 c) {
+  vec2 p = (gl_FragCoord.xy - 0.5 * size) / size.y;
+  // Keep the whole hoop in view even on portrait screens.
+  float scale = watching ? max(1.0, size.y / (size.x * ZOOM)) : 1.0;
+  pix = scale * ZOOM / size.y;
+  c = cloth(p * scale);
+  if (watching) c += vec2(1.0 - 0.2 * sin(time * 0.017), 0.75 - time * 0.014);
+  return p;
+}
+// Which hoop the machine has on the panel at c, or -1.
+int hoopAt(vec2 c) {
+  vec2 id = floor(c / PANEL);
+  int i = int(mod(id.y, 3.0)) * 4 + int(mod(floor(id.x / 2.0), 4.0));
+  vec4 a = address[i];
+  return a.w > 0.0 && all(equal(id, a.xy)) ? i : -1;
+}
+`;
+
+const PATTERN = `// ── the pattern ──────────────────────────────────────────────────────
+// First the design is drawn, as a tailor chalks it: for each pixel, how far
+// it is from each thread that will be sewn there, and which of the
+// machine's passes have come by.
+
+uniform int part;        // the open tab: each has its own cloth
+uniform float arrival;   // 0 as a tab opens, 1 once its cloth is sewn
+uniform sampler2D atlas; // the words, one to a row
+uniform float rowpx;     // the height of an atlas row, in its pixels
+uniform float widths[${SEWN_WORDS.length}];  // of each word, in row heights
+layout(location = 0) out vec4 chalkFur;  // white, linen, letters, how it is worked
+layout(location = 1) out vec4 chalkMot;  // white, linen, cord, the nearest thread sewn
+
+const float ROWS = ${SEWN_WORDS.length}.0;
+const float ROW_SPAN = 1.0 / ${ATLAS_SPAN}.0;
+const float SATIN = 0.024;         // the longest a satin stitch reaches in from an edge
+const float COUNT = 40.0;          // cross-stitches to the cloth's unit
+
+float unit;    // cloth units to a motif's unit
+float lines;   // how many lines a panel of text holds
+bool letters;  // whether the words are read
 
 // ── letters ──────────────────────────────────────────────────────────
 
@@ -676,19 +697,47 @@ void motif(int kind, vec2 m, vec4 h, bool squat, inout vec4 s) {
   else rood(m, h, squat, s);
 }
 
-// ── the design ───────────────────────────────────────────────────────
-// What is to be sewn at c. fur is what every panel has: frames, borders,
-// the bands of prayer. mot is the piece's motif. Each holds the distances
-// to white thread, linen thread and cord, and the letters.
+// ── the machine ──────────────────────────────────────────────────────
+// It works a piece in passes: underlay, fill, satin, then the linen thread
+// and the cord. In a pass it goes back and forth in rows across the piece.
 
-void sew(vec2 c, float reveal, out vec4 fur, out vec4 mot) {
-  fur = vec4(1e3, 1e3, 1e3, 0.0);
-  mot = fur;
+// Whether the pass that climbs a piece along phi between t0 and t1 of the
+// work has come to q; the piece reaches reach each way from its middle, and
+// tau of it is sewn.
+bool reached(float tau, vec2 q, vec2 reach, float phi, float t0, float t1) {
+  if (tau >= t1) return true;
+  if (tau <= t0) return false;
+  vec2 e = vec2(cos(phi), sin(phi)), r = vec2(-e.y, e.x);
+  float se = 2.0 * (abs(e.x) * reach.x + abs(e.y) * reach.y);
+  float sr = 2.0 * (abs(r.x) * reach.x + abs(r.y) * reach.y);
+  float rows = max(1.0, floor(se * THREADS / 4.0));
+  float at = (tau - t0) / (t1 - t0) * rows;
+  float row = floor(at), within = fract(at);
+  bool back = mod(row, 2.0) > 0.5;
+  if (back) within = 1.0 - within;
+  float mine = floor((dot(q, e) / se + 0.5) * rows);
+  if (mine != row) return mine < row;
+  float x = dot(q, r) / sr + 0.5;
+  return back ? x > within : x < within;
+}
+
+// ── the design ───────────────────────────────────────────────────────
+// What is to be sewn at this pixel. fur is what every panel has: frames,
+// borders, the bands of prayer. mot is the piece's motif. Each holds the
+// distances to white thread, linen thread and cord, and the letters.
+// Everything a piece needs after its motif is settled before the motif is
+// drawn, so little has to be remembered across it.
+
+void main() {
+  vec2 c;
+  vec2 p = look(c);
+  float reveal = clamp(arrival * 3.2 - length(p) * 1.3, 0.0, 1.0);
   vec2 id = floor(c / PANEL);
   vec2 m = (fract(c / PANEL) - 0.5) * PANEL;
 
-  // How the panel is worked. Cross-stitch is counted, so its motif is read
-  // at the middle of each stitch.
+  // How the panel is worked: 0 satin and fill, 1 outline, 2 applique,
+  // 3 cross-stitch. Cross-stitch is counted, so its motif is read at the
+  // middle of each stitch.
   float how = hash(id * 1.37 + 21.7 + float(part) * 2.9);
   int mode = how < 0.5 ? 0 : (how < 0.64 ? 1 : (how < 0.82 ? 2 : 3));
   vec2 ms = mode == 3 ? (floor(m * COUNT) + 0.5) / COUNT : m;
@@ -711,63 +760,13 @@ void sew(vec2 c, float reveal, out vec4 fur, out vec4 mot) {
     wide = true;
     sid += vec2(0.5, side) + 0.11;
   }
+  // The machine has its own hoop on some panels, and sews them whole.
+  bool worked = hoopAt(c) >= 0;
+  if (worked) { k = 1.0; wide = false; }
   vec2 q = ms - off;
 
-  // A piece is sewn, kept a while, unpicked and sewn with something else.
-  float age = time / 64.0 + hash(sid * 1.7 + 3.1);
-  float life = fract(age);
-  float tau = clamp(min(min(life / 0.42, (1.0 - life) / 0.07), reveal), 0.0, 1.0);
-  vec2 key = sid + floor(age) * vec2(3.1, 7.7) + float(part) * vec2(17.0, 5.0);
-  float pick = hash(key);
-  vec4 h = vec4(hash(key * 1.31 + 5.5), hash(key * 0.63 + 2.9), hash(key * 1.93 + 7.1), 0.0);
-  float rare = hash(key * 2.3 + 1.7);
-
-  g_mode = mode;
-  g_lay = hash(key * 0.77 + 9.1);
-  g_metal = rare < 0.14 ? 1.0 + floor(rare / 0.14 * 3.0) : 0.0;
-  g_tau = tau;
-  hoopIndex = int(mod(id.y, 3.0)) * 4 + int(mod(floor(id.x / 2.0), 4.0));
-  bool worked = address[hoopIndex].w > 0.0 && all(equal(id, address[hoopIndex].xy));
-  if (!worked) hoopIndex = -1;
-  else { k = 1.0; wide = false; }
-  g_q = q;
-  g_reach = reach;
-
-  if (!worked && max(abs(q.x) - reach.x, abs(q.y) - reach.y) < -0.02 / k) {
-    int kind;
-    float f = 1.0;
-    lines = 7.0;
-    if (wide) {
-      lines = 3.0;
-      if (pick < 0.5) { kind = 10; f = 0.78; }
-      else if (pick < 0.62) { kind = 3; f = 0.85; }
-      else if (pick < 0.72) { kind = 7; f = 0.8; }
-      else if (pick < 0.82) { kind = 6; f = 0.78; }
-      else if (pick < 0.9) { kind = 2; f = 0.62; }
-      else kind = 8;
-    } else {
-      kind = pick < 0.44 ? 10 : pick < 0.52 ? 9 : pick < 0.59 ? 0 : pick < 0.64 ? 1 : pick < 0.70 ? 2
-           : pick < 0.75 ? 3 : pick < 0.80 ? 4 : pick < 0.86 ? 5 : pick < 0.91 ? 6 : pick < 0.96 ? 7 : 8;
-      if (k > 1.0 && (kind == 8 || kind == 9)) kind = 10;
-    }
-    if (mode == 3 && kind == 8) kind = 10;
-    unit = f / k;
-    vec4 g = vec4(1e3, 1e3, 1e3, 0.0);
-    motif(kind, q / unit, h, wide, g);
-    g.xyz *= unit;
-    // Now and then the white and the linen change places.
-    if (kind != 0 && kind != 4 && kind != 8 && hash(key + 2.2) < 0.15) g.xy = g.yx;
-    if (mode == 3) {
-      // Each counted stitch is two threads crossed.
-      vec2 cell = fract(m * COUNT);
-      float x = (min(abs(cell.x - cell.y), abs(cell.x + cell.y - 1.0)) * 0.7071 - 0.2) / COUNT;
-      g.xyz = mix(vec3(1e3), vec3(x), step(g.xyz, vec3(0.0)));
-      g.w = 0.0;
-    }
-    mot = g;
-  }
-
   // Frames: one round every panel, another round each half or quarter.
+  vec4 fur = vec4(1e3, 1e3, 1e3, 0.0);
   fur.x = abs(box(m, vec2(0.425, 0.66))) - 0.009;
   if (k > 1.0 || wide) fur.y = abs(box(m - off, reach - 0.03)) - 0.004;
 
@@ -798,82 +797,132 @@ void sew(vec2 c, float reveal, out vec4 fur, out vec4 mot) {
   }
 
   // Between the rows runs a prayer, or a wave.
-  float y = m.y > 0.0 ? m.y - 0.75 : m.y + 0.75;
-  fur.y = min(fur.y, abs(abs(y) - 0.066) - 0.004);
-  if (abs(y) < 0.055) {
-    float row = floor(c.y / PANEL.y + 0.5);
-    float style = hash(vec2(row, 9.0));
-    if (style < 0.72) {
-      if (letters) {
+  {
+    float y = m.y > 0.0 ? m.y - 0.75 : m.y + 0.75;
+    fur.y = min(fur.y, abs(abs(y) - 0.066) - 0.004);
+    if (abs(y) < 0.055) {
+      float row = floor(c.y / PANEL.y + 0.5);
+      float style = hash(vec2(row, 9.0));
+      if (style < 0.72) {
         unit = 1.0;
         fur.w = line(prayer(hash(vec2(row, 2.0))), vec2(c.x, y), 0.1, style * 90.0);
+      } else {
+        fur.x = min(fur.x, (abs(y - 0.028 * sin(c.x * 40.0)) - 0.011) * 0.6);
+        fur.y = min(fur.y, length(vec2(mod(c.x, 0.157) - 0.0785, y)) - 0.01);
       }
-    } else {
-      fur.x = min(fur.x, (abs(y - 0.028 * sin(c.x * 40.0)) - 0.011) * 0.6);
-      fur.y = min(fur.y, length(vec2(mod(c.x, 0.157) - 0.0785, y)) - 0.01);
     }
   }
-}
 
-// ── the machine ──────────────────────────────────────────────────────
-// It works a piece in passes: underlay, fill, satin, then the linen thread
-// and the cord. In a pass it goes back and forth in rows across the piece.
+  // A piece is sewn, kept a while, unpicked and sewn with something else.
+  float age = time / 64.0 + hash(sid * 1.7 + 3.1);
+  float life = fract(age);
+  float tau = clamp(min(min(life / 0.42, (1.0 - life) / 0.07), reveal), 0.0, 1.0);
+  vec2 key = sid + floor(age) * vec2(3.1, 7.7) + float(part) * vec2(17.0, 5.0);
+  float rare = hash(key * 2.3 + 1.7);
+  float metal = rare < 0.14 ? 1.0 + floor(rare / 0.14 * 3.0) : 0.0;   // its cord is 1 gold, 2 silver, 3 copper
+  float lay = floor(hash(key * 0.77 + 9.1) * 4.0);                     // which way its fill is laid
+  float angle = 0.39 + 0.785 * lay;
 
-// Whether the pass that climbs the piece along phi between t0 and t1 of the
-// work has come to where sew looked.
-bool reached(float phi, float t0, float t1) {
-  if (g_tau >= t1) return true;
-  if (g_tau <= t0) return false;
-  vec2 e = vec2(cos(phi), sin(phi)), r = vec2(-e.y, e.x);
-  float se = 2.0 * (abs(e.x) * g_reach.x + abs(e.y) * g_reach.y);
-  float sr = 2.0 * (abs(r.x) * g_reach.x + abs(r.y) * g_reach.y);
-  float rows = max(1.0, floor(se * THREADS / 4.0));
-  float at = (g_tau - t0) / (t1 - t0) * rows;
-  float row = floor(at), within = fract(at);
-  bool back = mod(row, 2.0) > 0.5;
-  if (back) within = 1.0 - within;
-  float mine = floor((dot(g_q, e) / se + 0.5) * rows);
-  if (mine != row) return mine < row;
-  float x = dot(g_q, r) / sr + 0.5;
-  return back ? x > within : x < within;
-}
+  // Which passes have come to this place.
+  bool under = false, fill, edge;
+  if (mode == 1 || mode == 3) {
+    fill = reached(tau, q, reach, 1.5708, 0.0, 0.75);
+    edge = fill;
+  } else {
+    under = reached(tau, q, reach, angle, 0.0, 0.1);
+    fill = reached(tau, q, reach, angle + 1.5708, 0.1, 0.5);
+    edge = reached(tau, q, reach, 1.5708, 0.5, 0.75);
+  }
+  bool linen = reached(tau, q, reach, 0.0, 0.75, 0.88);
+  bool third = reached(tau, q, reach, 1.5708, 0.88, 1.0);
+  // Small whole numbers, which a half float keeps exactly.
+  float came = float(under) + 2.0 * float(fill) + 4.0 * float(edge) + 8.0 * float(linen) + 16.0 * float(third);
+  fur.z = float(mode) + 4.0 * lay + 16.0 * metal + 64.0 * came;
+
+  vec4 mot = vec4(1e3, 1e3, 1e3, 0.0);
+  if (!worked && max(abs(q.x) - reach.x, abs(q.y) - reach.y) < -0.02 / k) {
+    float pick = hash(key);
+    int kind;
+    float f = 1.0;
+    lines = 7.0;
+    if (wide) {
+      lines = 3.0;
+      if (pick < 0.5) { kind = 10; f = 0.78; }
+      else if (pick < 0.62) { kind = 3; f = 0.85; }
+      else if (pick < 0.72) { kind = 7; f = 0.8; }
+      else if (pick < 0.82) { kind = 6; f = 0.78; }
+      else if (pick < 0.9) { kind = 2; f = 0.62; }
+      else kind = 8;
+    } else {
+      kind = pick < 0.44 ? 10 : pick < 0.52 ? 9 : pick < 0.59 ? 0 : pick < 0.64 ? 1 : pick < 0.70 ? 2
+           : pick < 0.75 ? 3 : pick < 0.80 ? 4 : pick < 0.86 ? 5 : pick < 0.91 ? 6 : pick < 0.96 ? 7 : 8;
+      if (k > 1.0 && (kind == 8 || kind == 9)) kind = 10;
+    }
+    if (mode == 3 && kind == 8) kind = 10;
+    unit = f / k;
+    // Now and then the white and the linen change places.
+    bool swap = kind != 0 && kind != 4 && kind != 8 && hash(key + 2.2) < 0.15;
+    // Each counted stitch is two threads crossed.
+    vec2 cell = fract(m * COUNT);
+    float cross = mode == 3 ? (min(abs(cell.x - cell.y), abs(cell.x + cell.y - 1.0)) * 0.7071 - 0.2) / COUNT : 1e3;
+    vec4 h = vec4(hash(key * 1.31 + 5.5), hash(key * 0.63 + 2.9), hash(key * 1.93 + 7.1), 0.0);
+    vec4 g = vec4(1e3, 1e3, 1e3, 0.0);
+    motif(kind, q / unit, h, wide, g);
+    g.xyz *= unit;
+    if (swap) g.xy = g.yx;
+    if (cross < 1e2) {
+      g.xyz = mix(vec3(1e3), vec3(cross), step(g.xyz, vec3(0.0)));
+      g.w = 0.0;
+    }
+    mot = g;
+  }
+
+  // The distance to the nearest thread already sewn.
+  float near = min(fur.x, fur.y);
+  how = fur.z;
+  came = floor(how / 64.0);
+  mode = int(mod(how, 4.0));
+  linen = mod(came, 16.0) >= 8.0;
+  if ((mode == 0 || mode == 2) && -mot.x >= SATIN ? mod(came, 4.0) >= 2.0 : mod(came, 8.0) >= 4.0) near = min(near, mot.x);
+  if (linen) near = min(near, mot.y);
+  if (came >= 16.0) near = min(near, mot.z);
+
+  chalkFur = vec4(fur.xy, max(fur.w, linen ? mot.w : 0.0), how);
+  chalkMot = vec4(mot.xyz, near);
+  if (probe > 0.5) { chalkFur = KNOWN; chalkMot = KNOWN; }
+}`;
+
+const STITCH = `// ── the stitching ────────────────────────────────────────────────────
+// Then the chalk is sewn over: the wool it lies on, and every thread's
+// colour, lie, height and sheen.
+
+uniform sampler2D chalk0, chalk1;
+uniform sampler2DArray work;   // what each hoop's needle has laid so far
+layout(location = 0) out vec4 sewnTone;   // colour (its square root), how much is thread
+layout(location = 1) out vec4 sewnLie;    // the surface's own tilt, the fibre's angle, height
+layout(location = 2) out vec4 sewnSheen;  // gloss, tightness, fuzz, metal
+
+const float SATIN = 0.024;
+
+// Linear colours.
+const vec3 WOOL = vec3(0.0195, 0.0165, 0.0155);
+const vec3 WHITE = vec3(0.86, 0.84, 0.78);
+const vec3 LINEN = vec3(0.42, 0.41, 0.39);
+const vec3 GOLD = vec3(0.624, 0.462, 0.043);
+const vec3 SILVER = vec3(0.60, 0.61, 0.63);
+const vec3 COPPER = vec3(0.48, 0.17, 0.035);
+
+float fine;    // how well single threads can be seen, 0 to 1
+float lay;     // which way a fill is laid, 0 to 3
+
+// The surface being built up at this pixel.
+vec2 cc;
+vec3 albedo;
+vec2 tilt, along;
+float gloss, tight, fuzz, height, raised, ore_;
 
 float layAngle() {
-  return 0.39 + 0.785 * floor(g_lay * 4.0);
-}
-
-void passes() {
-  float a = layAngle();
-  if (g_mode == 1 || g_mode == 3) {
-    p_under = false;
-    p_fill = reached(1.5708, 0.0, 0.75);
-    p_edge = p_fill;
-  } else {
-    p_under = reached(a, 0.0, 0.1);
-    p_fill = reached(a + 1.5708, 0.1, 0.5);
-    p_edge = reached(1.5708, 0.5, 0.75);
-  }
-  p_linen = reached(0.0, 0.75, 0.88);
-  p_third = reached(1.5708, 0.88, 1.0);
-}
-
-// The distance to the nearest thread already sewn.
-float sewn(vec4 fur, vec4 mot) {
-  passes();
-  bool white = (g_mode == 0 || g_mode == 2) && -mot.x >= SATIN ? p_fill : p_edge;
-  float d = min(fur.x, fur.y);
-  if (white) d = min(d, mot.x);
-  if (p_linen) d = min(d, mot.y);
-  if (p_third) d = min(d, mot.z);
-  return d;
-}
-
-// The presser foot and the needle, seen from above.
-float machine(vec2 d) {
-  float r = length(d);
-  float foot = abs(r - 0.026) - 0.004;
-  foot = max(foot, min(0.009 - abs(d.x), -0.014 - d.y));
-  return min(foot, r - 0.005);
+  return 0.39 + 0.785 * lay;
 }
 
 // ── stitches ─────────────────────────────────────────────────────────
@@ -892,7 +941,7 @@ void thread(float cover, vec3 tint, vec2 dir, vec2 side, float f, float run, flo
   vec3 ore = metal < 1.5 ? GOLD : (metal < 2.5 ? SILVER : COPPER);
   albedo = mix(albedo, mix(tint, ore * 0.55, is) * kept, cover);
   tilt = mix(tilt, (side * f * 1.6 + dir * (ply - 0.5) * 0.3) * fine, cover);
-  glint = mix(glint, mix(vec3(1.0), ore * 1.6, is), cover);
+  ore_ = mix(ore_, is, cover);
   gloss = mix(gloss, mix(sheen, 1.7, is), cover);
   tight = mix(tight, mix(36.0, 70.0, is), cover);
   fuzz = mix(fuzz, 0.2 - 0.2 * is, cover);
@@ -963,45 +1012,105 @@ void embroider(float d, vec2 n, vec3 tint, float metal, int mode, bool filled, b
   }
 }
 
-// ── the cloth ────────────────────────────────────────────────────────
-
-// The three folds' phases, and how far the cloth stands out from them.
-vec3 folds(vec2 p) {
-  return vec3(7.0 * p.x + 1.1 * sin(0.9 * p.y + 0.07 * time) + 0.05 * time,
-              13.0 * p.x + 1.7 * sin(1.3 * p.y - 0.05 * time + 2.0),
-              29.0 * p.x + 2.3 * sin(0.7 * p.y + 0.03 * time) + 1.5 * p.y);
-}
-float drape(vec2 p) {
-  vec3 f = folds(p);
-  float deep = 0.7 + 0.3 * sin(1.7 * p.x + 0.6 * p.y + 0.02 * time);
-  return deep * (0.075 * sin(f.x) + 0.03 * sin(f.y)) + 0.011 * sin(f.z);
-}
-// Where on the cloth the eye looks: cloth is measured along its surface, so
-// more of it is seen on a slope than on a crest.
-vec2 cloth(vec2 p) {
-  vec3 f = folds(p);
-  float taken = 0.0098 * sin(2.0 * f.x) + 0.0029 * sin(2.0 * f.y) + 0.0009 * sin(2.0 * f.z);
-  return vec2(p.x + taken, p.y) * ZOOM + vec2(0.5 + 0.2 * sin(time * 0.017), time * 0.014);
-}
-
 vec2 facing(float d) {
   return normalize(vec2(dFdx(d), dFdy(d)) + 1e-9);
 }
 
 void main() {
-  vec2 p = (gl_FragCoord.xy - 0.5 * size) / size.y;
-  // Keep the whole hoop in view even on portrait screens.
-  float scale = watching ? max(1.0, size.y / (size.x * ZOOM)) : 1.0;
-  pix = scale * ZOOM / size.y;
+  vec2 c;
+  look(c);
+  cc = c;
   fine = clamp(1.7 - THREADS * pix * 3.0, 0.0, 1.0);
+  ivec2 at = ivec2(gl_FragCoord.xy);
+  vec4 fur = texelFetch(chalk0, at, 0), mot = texelFetch(chalk1, at, 0);
+  float how = fur.w;
+  float came = floor(how / 64.0);
+  how -= 64.0 * came;
+  float metal = floor(how / 16.0);
+  how -= 16.0 * metal;
+  lay = floor(how / 4.0);
+  int mode = int(how - 4.0 * lay);
+  bool under = mod(came, 2.0) >= 1.0, filled = mod(came, 4.0) >= 2.0, edged = mod(came, 8.0) >= 4.0;
+  bool linen = mod(came, 16.0) >= 8.0, third = came >= 16.0;
+
+  // The ground: black wool in a twill.
+  vec2 w = c * 96.0;
+  vec2 wi = floor(w), wf = fract(w) - 0.5;
+  bool warp = mod(wi.x + wi.y, 4.0) < 2.0;
+  float seen = clamp(1.7 - 96.0 * pix * 3.0, 0.0, 1.0);
+  float below = warp ? abs(wf.y) : abs(wf.x);
+  float nap = 0.7 + 0.6 * noise(c * vec2(240.0, 80.0));
+  albedo = WOOL * nap * (1.0 - 0.5 * seen * smoothstep(0.3, 0.5, below));
+  tilt = (warp ? vec2(wf.x, 0.0) : vec2(0.0, wf.y)) * 1.2 * seen;
+  along = warp ? vec2(0.0, 1.0) : vec2(1.0, 0.0);
+  gloss = 0.04;
+  tight = 5.0;
+  fuzz = 1.0;
+  height = 0.0;
+  raised = 0.0;
+  ore_ = 0.0;
+
+  // The stitches.
+  embroider(fur.x, facing(fur.x), WHITE, 0.0, 0, true, true, true);
+  embroider(fur.y, facing(fur.y), LINEN, 0.0, 3, true, true, true);
+  embroider(mot.x, facing(mot.x), WHITE, 0.0, mode, filled, edged, under);
+  embroider(mot.y, facing(mot.y), LINEN, 0.0, mode == 2 ? 0 : mode, linen, linen, false);
+  embroider(mot.z, facing(mot.z), LINEN, metal, 3, third, third, false);
+  {
+    // Letters, in short fill stitches.
+    float ink = smoothstep(0.3, 0.6, fur.z);
+    vec2 dir = vec2(cos(0.35), sin(0.35)), across = vec2(-dir.y, dir.x);
+    float v = dot(c, across) * THREADS, run = dot(c, dir) * THREADS;
+    float g = fract(run / 4.0 + mod(floor(v), 3.0) / 3.0) - 0.5;
+    thread(ink, WHITE, dir, across, fract(v) - 0.5, run, smoothstep(0.36, 0.5, abs(g)), 0.004, 0.45, 0.0);
+  }
+
+  // What the needle has really laid, stitch by stitch.
+  int hoop = hoopAt(c);
+  if (hoop >= 0) {
+    vec4 ply = textureLod(work, vec3(fract(c / PANEL), float(hoop)), 0.0);
+    vec2 axis = normalize(ply.rg * 255.0 - 128.0 + 0.001);
+    float cover = smoothstep(0.0, 0.12, ply.a);
+    thread(cover, WHITE * ply.b, axis, vec2(-axis.y, axis.x), 0.0, 0.0, 0.0, ply.a * 0.011, ply.b * 0.65, 0.0);
+  }
+
+  sewnTone = vec4(sqrt(albedo), raised);
+  sewnLie = vec4(tilt, atan(along.y, along.x), height);
+  sewnSheen = vec4(gloss * 0.5, tight / 80.0, fuzz, ore_);
+  if (probe > 0.5) { sewnTone = KNOWN; sewnLie = KNOWN; sewnSheen = KNOWN; }
+}`;
+
+const LIGHT = `// ── the light ────────────────────────────────────────────────────────
+// Last the sewn cloth is hung in folds by a candle and looked at.
+
+uniform sampler2D chalk0, chalk1, tone, lie, sheen;
+uniform vec4 head[12];   // each hoop's last hole and its needle
+out vec4 colour;
+
+const vec3 WHITE = vec3(0.86, 0.84, 0.78);
+const vec3 GOLD = vec3(0.624, 0.462, 0.043);
+const vec3 SILVER = vec3(0.60, 0.61, 0.63);
+const vec3 COPPER = vec3(0.48, 0.17, 0.035);
+
+// The presser foot and the needle, seen from above.
+float machine(vec2 d) {
+  float r = length(d);
+  float foot = abs(r - 0.026) - 0.004;
+  foot = max(foot, min(0.009 - abs(d.x), -0.014 - d.y));
+  return min(foot, r - 0.005);
+}
+
+
+void main() {
+  vec2 c;
+  vec2 p = look(c);
+  ivec2 at = ivec2(gl_FragCoord.xy);
+  vec2 uv = gl_FragCoord.xy / size, px = 1.0 / size;
 
   // How the cloth hangs here.
   float stood = drape(p);
   const float E = 0.003;
   vec2 fall = vec2(drape(p + vec2(E, 0.0)) - stood, drape(p + vec2(0.0, E)) - stood) / E;
-  vec2 c = cloth(p * scale);
-  if (watching) c += vec2(1.0 - 0.2 * sin(time * 0.017), 0.75 - time * 0.014);
-  cc = c;
 
   // The candle.
   float flame = 0.86 + 0.08 * sin(time * 2.3) + 0.04 * sin(time * 7.1 + 1.3) + 0.02 * sin(time * 13.7);
@@ -1013,71 +1122,39 @@ void main() {
   vec2 toward = L.xy / max(length(L.xy), 1e-3);
   float rise = L.z / max(length(L.xy), 1e-3);
 
-  // What is sewn a little toward the candle, which shades this place, and
-  // what is sewn here.
-  float reveal = clamp(arrival * 3.2 - length(p) * 1.3, 0.0, 1.0);
-  vec4 fur, mot;
-  letters = false;
-  sew(c + toward * 0.008, reveal, fur, mot);
-  float caster = sewn(fur, mot);
-  if (hoopIndex >= 0 && textureLod(work, vec3(fract((c + toward * 0.008) / PANEL), float(hoopIndex)), 0.0).a > 0.1) caster = -0.002;
-  letters = true;
-  sew(c, reveal, fur, mot);
-  float here = sewn(fur, mot);
-
-  // The ground: black wool in a twill.
-  vec2 w = c * 96.0;
-  vec2 wi = floor(w), wf = fract(w) - 0.5;
-  bool warp = mod(wi.x + wi.y, 4.0) < 2.0;
-  float seen = clamp(1.7 - 96.0 * pix * 3.0, 0.0, 1.0);
-  float under = warp ? abs(wf.y) : abs(wf.x);
-  float nap = 0.7 + 0.6 * noise(c * vec2(240.0, 80.0));
-  albedo = WOOL * nap * (1.0 - 0.5 * seen * smoothstep(0.3, 0.5, under));
-  tilt = (warp ? vec2(wf.x, 0.0) : vec2(0.0, wf.y)) * 1.2 * seen;
-  along = warp ? vec2(0.0, 1.0) : vec2(1.0, 0.0);
-  glint = vec3(0.6, 0.6, 0.65);
-  gloss = 0.04;
-  tight = 5.0;
-  fuzz = 1.0;
-  height = 0.0;
-  raised = 0.0;
-
-  // The stitches.
-  embroider(fur.x, facing(fur.x), WHITE, 0.0, 0, true, true, true);
-  embroider(fur.y, facing(fur.y), LINEN, 0.0, 3, true, true, true);
-  embroider(mot.x, facing(mot.x), WHITE, 0.0, g_mode, p_fill, p_edge, p_under);
-  embroider(mot.y, facing(mot.y), LINEN, 0.0, g_mode == 2 ? 0 : g_mode, p_linen, p_linen, false);
-  embroider(mot.z, facing(mot.z), LINEN, g_metal, 3, p_third, p_third, false);
-  {
-    // Letters, in short fill stitches.
-    float ink = smoothstep(0.3, 0.6, max(fur.w, p_linen ? mot.w : 0.0));
-    vec2 dir = vec2(cos(0.35), sin(0.35)), across = vec2(-dir.y, dir.x);
-    float v = dot(c, across) * THREADS, run = dot(c, dir) * THREADS;
-    float g = fract(run / 4.0 + mod(floor(v), 3.0) / 3.0) - 0.5;
-    thread(ink, WHITE, dir, across, fract(v) - 0.5, run, smoothstep(0.36, 0.5, abs(g)), 0.004, 0.45, 0.0);
-  }
-
-  if (hoopIndex >= 0) {
-    vec4 ply = textureLod(work, vec3(fract(c / PANEL), float(hoopIndex)), 0.0);
-    vec2 axis = normalize(ply.rg * 255.0 - 128.0 + 0.001);
-    float cover = smoothstep(0.0, 0.12, ply.a);
-    thread(cover, WHITE * ply.b, axis, vec2(-axis.y, axis.x), 0.0, 0.0, 0.0, ply.a * 0.011, ply.b * 0.65, 0.0);
-  }
+  // What was sewn here.
+  vec4 t = texelFetch(tone, at, 0), l = texelFetch(lie, at, 0), s = texelFetch(sheen, at, 0);
+  vec3 albedo = t.rgb * t.rgb;
+  float raised = t.a, height = l.w;
+  vec2 along = vec2(cos(l.z), sin(l.z));
+  float gloss = s.r * 2.0, tight = s.g * 80.0, fuzz = s.b;
+  float metal = mod(floor(texelFetch(chalk0, at, 0).w / 16.0), 4.0);
+  float here = texelFetch(chalk1, at, 0).w;
+  vec3 ore = metal < 1.5 ? GOLD : (metal < 2.5 ? SILVER : COPPER);
+  vec3 glint = mix(mix(vec3(0.6, 0.6, 0.65), vec3(1.0), raised), ore * 1.6, s.a);
 
   // The surface: folds, the relief of the embroidery, and each thread.
-  vec2 relief = vec2(dFdx(height), dFdy(height)) / pix * 1.6;
-  vec2 grade = fall + relief - tilt;
+  vec2 relief = vec2(texture(lie, uv + vec2(px.x, 0.0)).w - texture(lie, uv - vec2(px.x, 0.0)).w,
+                     texture(lie, uv + vec2(0.0, px.y)).w - texture(lie, uv - vec2(0.0, px.y)).w) / (2.0 * pix) * 1.6;
+  vec2 grade = fall + relief - l.xy;
   vec3 N = normalize(vec3(-grade, 1.0));
   vec3 T = normalize(vec3(along, dot(along, grade)));
 
-  // Shadow: of the folds on each other, and of the embroidery on the wool.
+  // Shadow: of the folds on each other, and of the embroidery on what
+  // lies beyond it from the candle.
   float lit = 1.0;
   for (int i = 1; i <= 6; i++) {
     float d = 0.022 * float(i) * (1.0 + 0.25 * float(i));
     lit = min(lit, 1.0 - smoothstep(0.0, 0.035, drape(p + toward * d) - stood - rise * d));
   }
   lit = 0.1 + 0.9 * lit;
-  lit *= 1.0 - 0.6 * (1.0 - raised) * (1.0 - smoothstep(-0.002, 0.004, caster));
+  float shade = 0.0;
+  for (int i = 1; i <= 5; i++) {
+    float d = 0.0024 * float(i);
+    float over = texture(lie, uv + toward * (d / pix) * px).w - height;
+    shade = max(shade, smoothstep(0.0, 0.002, over - rise * d * 0.25));
+  }
+  lit *= 1.0 - 0.6 * shade;
   float open = clamp(0.78 + stood * 3.5, 0.35, 1.1);
   open *= mix(1.0, 0.6 + 0.4 * smoothstep(0.0, 0.012, here), 1.0 - raised);
 
@@ -1098,9 +1175,10 @@ void main() {
               + (albedo + 0.012) * fuzz * rim * (warm * lit + cool) * 1.5;
 
   // The machine at work on this piece.
-  if (hoopIndex >= 0 && address[hoopIndex].z >= 0.0) {
-    float lift = address[hoopIndex].z;
-    vec4 path = (head[hoopIndex] + 0.5) / 400.0;
+  int hoop = hoopAt(c);
+  if (hoop >= 0 && address[hoop].z >= 0.0) {
+    float lift = address[hoop].z;
+    vec4 path = (head[hoop] + 0.5) / 400.0;
     vec2 local = fract(c / PANEL) * PANEL;
     vec2 dn = local - path.zw;
     // The loose upper thread bows out before the take-up lever pulls it taut.
@@ -1120,13 +1198,63 @@ void main() {
     seenAs = mix(seenAs, vec3(1.35), 1.0 - smoothstep(0.003, 0.003 + pix, length(eye)));
   }
 
-  vec2 v = gl_FragCoord.xy / size - 0.5;
+  colour = probe > 0.5 ? KNOWN : vec4(seenAs, 1.0);
+}`;
+
+// The passes after the light only look at pictures.
+const POST = `#version 300 es
+precision highp float;
+uniform vec2 size;       // of what is being drawn, in pixels
+uniform float probe;
+uniform sampler2D scene;
+out vec4 colour;
+const vec4 KNOWN = vec4(0.25, 0.5, 0.75, 1.0);
+`;
+
+const BRIGHT = `// What is bright enough to glow, at a quarter of the size.
+void main() {
+  vec2 uv = gl_FragCoord.xy / size, px = 1.0 / size;
+  vec3 s = 0.25 * (texture(scene, uv + px * vec2(-0.25, -0.25)).rgb + texture(scene, uv + px * vec2(0.25, -0.25)).rgb
+                 + texture(scene, uv + px * vec2(-0.25, 0.25)).rgb + texture(scene, uv + px * vec2(0.25, 0.25)).rgb);
+  s *= smoothstep(0.5, 1.5, max(s.r, max(s.g, s.b)));
+  colour = probe > 0.5 ? KNOWN : vec4(s, 1.0);
+}`;
+
+const BLUR = `// A Gaussian blur along one axis, five reads for nine taps.
+uniform vec2 axis;
+void main() {
+  vec2 uv = gl_FragCoord.xy / size, d = axis / size;
+  vec3 s = texture(scene, uv).rgb * 0.2270270
+         + (texture(scene, uv + d * 1.3846154).rgb + texture(scene, uv - d * 1.3846154).rgb) * 0.3162162
+         + (texture(scene, uv + d * 3.2307692).rgb + texture(scene, uv - d * 3.2307692).rgb) * 0.0702703;
+  colour = probe > 0.5 ? KNOWN : vec4(s, 1.0);
+}`;
+
+const FINAL = `// The picture: the glow added, the corners darkened, and the light fitted
+// to the screen.
+uniform sampler2D glow;
+uniform float time;
+void main() {
+  vec2 uv = gl_FragCoord.xy / size;
+  vec3 seenAs = texture(scene, uv).rgb + 0.35 * texture(glow, uv).rgb;
+  vec2 v = uv - 0.5;
   seenAs *= 1.05 - 0.9 * dot(v, v);
   seenAs = seenAs / (1.0 + seenAs);
   seenAs = pow(seenAs, vec3(0.4545));
-  seenAs += (hash(gl_FragCoord.xy + fract(time)) - 0.5) / 255.0;
-  colour = vec4(seenAs, 1.0);
+  vec2 g = fract((gl_FragCoord.xy + fract(time)) * vec2(123.34, 456.21));
+  g += dot(g, g + 45.32);
+  seenAs += (fract(g.x * g.y) - 0.5) / 255.0;
+  colour = probe > 0.5 ? KNOWN : vec4(seenAs, 1.0);
 }`;
+
+const PASSES = {
+  pattern: VIEW + PATTERN,
+  stitch: VIEW + STITCH,
+  light: VIEW + LIGHT,
+  bright: POST + BRIGHT,
+  blur: POST + BLUR,
+  final: POST + FINAL,
+};
 
 // Each Canvas panel keeps its own reversible stitch tape and wool backing.
 function samplerPanel(seed) {
@@ -1176,12 +1304,13 @@ function samplerPanel(seed) {
   };
 }
 
-function startSampler(canvas, watching) {
+// The cloth by Canvas 2D, for where WebGL is missing or cannot be trusted:
+// three hoops of the same stitch tape, tiled behind the page.
+function canvasCloth(canvas) {
   const ctx = canvas.getContext('2d', { alpha: false });
-  const watch = document.getElementById('stitches');
   const panels = [73856093, 19349663, 83492791].map(samplerPanel);
   const start = performance.now();
-  let opened = start, part = 0;
+  let opened = start, part = 0, watching = false;
   function draw(now) {
     const scale = Math.min(2, Math.sqrt(2.5e6 / (innerWidth * innerHeight)));
     const w = Math.round(innerWidth * scale), h = Math.round(innerHeight * scale);
@@ -1212,20 +1341,6 @@ function startSampler(canvas, watching) {
     }
     ctx.globalAlpha = 1;
   }
-  function setView(active) {
-    watching = active;
-    opened = performance.now();
-    document.body.classList.toggle('watching', active);
-    watch.setAttribute('aria-pressed', String(active));
-    watch.textContent = active ? 'Back to site' : 'Embroidery';
-    draw(opened);
-  }
-  watch.hidden = false;
-  watch.addEventListener('click', () => setView(!watching));
-  window.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && watching) setView(false);
-  });
-  setView(watching);
   if (still) window.addEventListener('resize', () => draw(start));
   else {
     let previous = start;
@@ -1238,76 +1353,156 @@ function startSampler(canvas, watching) {
     }
     requestAnimationFrame(frame);
   }
-  return index => {
-    part = index;
-    if (still) draw(start);
+  return {
+    setPart(index) {
+      part = index;
+      if (still) draw(start);
+    },
+    setWatching(active) {
+      watching = active;
+      opened = performance.now();
+      draw(opened);
+    },
   };
 }
 
-function startDemo() {
-  const canvas = document.getElementById('fx');
-  const mode = new URLSearchParams(location.search).get('view');
-  if (mode !== 'webgl' && mode !== 'plain') return startSampler(canvas, mode === 'embroidery');
-  function plainSite() {
-    canvas.hidden = true;
-    const watch = document.getElementById('stitches');
-    watch.hidden = false;
-    watch.addEventListener('click', () => location.assign('?view=embroidery' + location.hash));
-    return () => {};
+// The cloth by WebGL: six small programs, each drawing a full screen from
+// what the one before left. Nothing is returned if the browser has no
+// WebGL 2, cannot draw to half floats, or gives a wrong answer when asked
+// a known one; `lost` is called if the context is taken away later.
+function glCloth(canvas, lost, insist) {
+  // Some graphics drivers compile a big shader into one that halts the
+  // GPU. So each program is first asked for a known colour on a few
+  // pixels, and a wrong answer is remembered for as long as the shaders
+  // stay the same.
+  let said = 0x811c9dc5;
+  for (const source of Object.values(PASSES)) {
+    for (let i = 0; i < source.length; i++) said = Math.imul(said ^ source.charCodeAt(i), 0x01000193);
   }
-  if (mode === 'plain') return plainSite();
-  const gl = canvas.getContext('webgl2', { antialias: false, alpha: false });
-  if (!gl) return plainSite();
+  const verdict = 'cloth:' + (said >>> 0).toString(36);
+  const recall = () => { try { return localStorage.getItem(verdict); } catch { return null; } };
+  const remember = () => { try { localStorage.setItem(verdict, 'no'); } catch { /* it will be asked again */ } };
+  if (!insist && recall() === 'no') return null;
 
-  const compile = (type, source) => {
-    const shader = gl.createShader(type);
-    gl.shaderSource(shader, source);
-    gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-      console.error(gl.getShaderInfoLog(shader));
+  const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false });
+  if (!gl) return null;
+  if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) return null;
+
+  // Each sampler has a unit of its own, so textures are bound once.
+  const UNITS = { atlas: 0, work: 1, chalk0: 2, chalk1: 3, tone: 4, lie: 5, sheen: 6, scene: 7, glow: 8 };
+  const programs = {};
+  for (const [name, source] of Object.entries(PASSES)) {
+    const program = gl.createProgram();
+    for (const [type, text] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, source]]) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, text);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+        console.error(name, gl.getShaderInfoLog(shader));
+        return null;
+      }
+      gl.attachShader(program, shader);
+    }
+    gl.bindAttribLocation(program, 0, 'corner');
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      console.error(name, gl.getProgramInfoLog(program));
       return null;
     }
-    return shader;
-  };
-  const vertex = compile(gl.VERTEX_SHADER, VERTEX);
-  const fragment = compile(gl.FRAGMENT_SHADER, FRAGMENT);
-  if (!vertex || !fragment) return plainSite();
-  const program = gl.createProgram();
-  gl.attachShader(program, vertex);
-  gl.attachShader(program, fragment);
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    console.error(gl.getProgramInfoLog(program));
-    return plainSite();
+    gl.useProgram(program);
+    for (const [sampler, unit] of Object.entries(UNITS)) gl.uniform1i(gl.getUniformLocation(program, sampler), unit);
+    const found = {};
+    programs[name] = {
+      program,
+      at: uniform => (uniform in found ? found[uniform] : (found[uniform] = gl.getUniformLocation(program, uniform))),
+    };
   }
-  gl.useProgram(program);
 
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  const corner = gl.getAttribLocation(program, 'corner');
-  gl.enableVertexAttribArray(corner);
-  gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
-  const uniform = (name) => gl.getUniformLocation(program, name);
-  const at = {
-    size: uniform('size'),
-    time: uniform('time'),
-    part: uniform('part'),
-    arrival: uniform('arrival'),
-    widths: uniform('widths'),
+  // What the programs draw on. A sheet is a texture on its unit; a frame
+  // is some sheets drawn to together.
+  const HALF = [gl.RGBA16F, gl.HALF_FLOAT], BYTE = [gl.RGBA8, gl.UNSIGNED_BYTE];
+  const sheet = (unit, kind, smooth) => {
+    const texture = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, smooth ? gl.LINEAR : gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, smooth ? gl.LINEAR : gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return { texture, unit, kind };
+  };
+  const frame = (...sheets) => {
+    const buffer = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
+    sheets.forEach((s, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, s.texture, 0));
+    gl.drawBuffers(sheets.map((_, i) => gl.COLOR_ATTACHMENT0 + i));
+    return { buffer, sheets, width: 0, height: 0 };
+  };
+  const cut = (f, width, height) => {
+    if (f.width === width && f.height === height) return;
+    f.width = width;
+    f.height = height;
+    for (const s of f.sheets) {
+      gl.activeTexture(gl.TEXTURE0 + s.unit);
+      gl.bindTexture(gl.TEXTURE_2D, s.texture);
+      gl.texImage2D(gl.TEXTURE_2D, 0, s.kind[0], width, height, 0, gl.RGBA, s.kind[1], null);
+    }
+  };
+  // The glow goes back and forth between two small sheets, so they share
+  // a spare unit and are bound as they are read.
+  const SPARE = 9;
+  const chalk = frame(sheet(UNITS.chalk0, HALF), sheet(UNITS.chalk1, HALF));
+  const sewn = frame(sheet(UNITS.tone, BYTE), sheet(UNITS.lie, HALF, true), sheet(UNITS.sheen, BYTE));
+  const lit = frame(sheet(SPARE, HALF, true));
+  const glows = [frame(sheet(SPARE, HALF, true)), frame(sheet(SPARE, HALF, true))];
+  const assay = frame(sheet(SPARE, BYTE));
+  cut(assay, 4, 4);
+
+  const run = (name, target, width, height, scene) => {
+    const pass = programs[name];
+    gl.useProgram(pass.program);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target ? target.buffer : null);
+    gl.viewport(0, 0, width, height);
+    gl.uniform2f(pass.at('size'), width, height);
+    if (scene) {
+      gl.activeTexture(gl.TEXTURE0 + UNITS.scene);
+      gl.bindTexture(gl.TEXTURE_2D, scene.sheets[0].texture);
+    }
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    return pass;
   };
 
+  const sew = embroidery(gl);
+
+  // The known answer.
+  const answer = new Uint8Array(4);
+  for (const name of Object.keys(PASSES)) {
+    gl.useProgram(programs[name].program);
+    gl.uniform1f(programs[name].at('probe'), 1);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, assay.buffer);
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    run(name, assay, 4, 4);
+    gl.readPixels(1, 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, answer);
+    gl.uniform1f(programs[name].at('probe'), 0);
+    const right = Math.abs(answer[0] - 64) < 3 && Math.abs(answer[1] - 128) < 3 && Math.abs(answer[2] - 191) < 3;
+    if (!right || gl.getError() !== gl.NO_ERROR || gl.isContextLost()) {
+      console.warn(`cloth: the ${name} pass answered ${[...answer]}; sewing with Canvas 2D instead`);
+      remember();
+      return null;
+    }
+  }
+
   // The words are written with the page's Church Slavonic face onto a
-  // canvas, one to a row, and the shader reads them from there.
+  // canvas, one to a row, and the pattern reads them from there.
   const atlasWidth = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE));
   const atlasRow = atlasWidth / ATLAS_SPAN;
-  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  gl.uniform1i(uniform('atlas'), 0);
-  gl.uniform1f(uniform('rowpx'), atlasRow);
+  const atlas = gl.createTexture();
   const write = () => {
     const page = document.createElement('canvas');
     page.width = atlasWidth;
@@ -1328,27 +1523,19 @@ function startDemo() {
       pen.fillText(text, 0, (row + 0.5) * atlasRow);
       return Math.min(pen.measureText(text).width, atlasWidth) / atlasRow;
     });
+    gl.activeTexture(gl.TEXTURE0 + UNITS.atlas);
+    gl.bindTexture(gl.TEXTURE_2D, atlas);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, page);
     gl.generateMipmap(gl.TEXTURE_2D);
-    gl.uniform1fv(at.widths, new Float32Array(widths));
+    gl.useProgram(programs.pattern.program);
+    gl.uniform1f(programs.pattern.at('rowpx'), atlasRow);
+    gl.uniform1fv(programs.pattern.at('widths'), new Float32Array(widths));
   };
   write();
-
-  const sew = embroidery(gl, uniform);
-  const watch = document.getElementById('stitches');
-  const view = uniform('watching');
-  let started = null;
-  watch.hidden = false;
-  watch.addEventListener('click', () => {
-    started = started === null ? performance.now() / 1000 : null;
-    document.body.classList.toggle('watching', started !== null);
-    watch.setAttribute('aria-pressed', String(started !== null));
-    watch.textContent = started === null ? 'Embroidery' : 'Back to site';
-    if (still) draw(7000);
-  });
-  window.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && started !== null) watch.click();
-  });
 
   // The cloth is drawn at the screen's own resolution, up to a budget of
   // pixels, and at less if the frames come slowly.
@@ -1356,6 +1543,7 @@ function startDemo() {
   let quality = 1;
   let part = 0;
   let arrived = -10;
+  let started = null;   // when the hoop was brought into view, or null
 
   const fit = () => {
     const dense = Math.min(window.devicePixelRatio || 1, 2);
@@ -1367,63 +1555,149 @@ function startDemo() {
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
-      gl.viewport(0, 0, width, height);
     }
+    for (const f of [chalk, sewn, lit]) cut(f, width, height);
+    for (const f of glows) cut(f, Math.ceil(width / 4), Math.ceil(height / 4));
   };
 
   const draw = (now) => {
     fit();
+    const { width, height } = canvas;
     const seconds = now / 1000;
-    sew(started === null ? seconds : Math.max(0, seconds - started), part, started !== null, canvas.width / canvas.height);
-    gl.uniform1i(view, started !== null);
-    gl.uniform2f(at.size, canvas.width, canvas.height);
-    gl.uniform1f(at.time, seconds);
-    gl.uniform1i(at.part, part);
-    gl.uniform1f(at.arrival, Math.min(1, (seconds - arrived) / 2.4));
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const watching = started !== null;
+    const hoops = sew(watching ? Math.max(0, seconds - started) : seconds, part, watching, width / height);
+    for (const name of ['pattern', 'stitch', 'light']) {
+      const pass = programs[name];
+      gl.useProgram(pass.program);
+      gl.uniform1f(pass.at('time'), seconds);
+      gl.uniform1i(pass.at('watching'), watching);
+      gl.uniform4fv(pass.at('address'), hoops.addresses);
+    }
+    gl.useProgram(programs.pattern.program);
+    gl.uniform1i(programs.pattern.at('part'), part);
+    gl.uniform1f(programs.pattern.at('arrival'), Math.min(1, (seconds - arrived) / 2.4));
+    gl.useProgram(programs.light.program);
+    gl.uniform4fv(programs.light.at('head'), hoops.heads);
+
+    run('pattern', chalk, width, height);
+    run('stitch', sewn, width, height);
+    run('light', lit, width, height);
+    const [a, b] = glows;
+    run('bright', a, a.width, a.height, lit);
+    for (const reach of [1, 2]) {
+      gl.useProgram(programs.blur.program);
+      gl.uniform2f(programs.blur.at('axis'), reach, 0);
+      run('blur', b, b.width, b.height, a);
+      gl.uniform2f(programs.blur.at('axis'), 0, reach);
+      run('blur', a, a.width, a.height, b);
+    }
+    gl.activeTexture(gl.TEXTURE0 + UNITS.glow);
+    gl.bindTexture(gl.TEXTURE_2D, a.sheets[0].texture);
+    gl.useProgram(programs.final.program);
+    gl.uniform1f(programs.final.at('time'), seconds);
+    run('final', null, width, height, lit);
   };
 
+  let over = false;
+  canvas.addEventListener('webglcontextlost', (event) => {
+    event.preventDefault();
+    if (over) return;
+    over = true;
+    lost();
+  });
+
   const face = `${Math.round(atlasRow * 0.72)}px Monomakh`;
+  const once = () => { if (!over) draw(7000); };
   if (still) {
-    const once = () => draw(7000);
     window.addEventListener('resize', once);
     document.fonts.load(face).then(() => {
+      if (over) return;
       write();
       once();
     });
     once();
-    return (index) => {
-      part = index;
-      once();
+  } else {
+    document.fonts.load(face).then(() => { if (!over) write(); });
+    let last = 0;
+    let pace = 16;
+    let counted = 0;
+    const next = (now) => {
+      if (over) return;
+      if (!document.hidden) {
+        const took = now - last;
+        if (took < 250) {
+          pace = pace * 0.9 + took * 0.1;
+          counted += 1;
+          if (counted > 30 && pace > 30 && quality > 0.4) {
+            quality *= 0.8;
+            counted = 0;
+            pace = 16;
+          }
+        }
+        draw(now);
+      }
+      last = now;
+      requestAnimationFrame(next);
     };
+    requestAnimationFrame(next);
   }
 
-  document.fonts.load(face).then(write);
-  let last = 0;
-  let pace = 16;
-  let counted = 0;
-  const frame = (now) => {
-    if (!document.hidden) {
-      const took = now - last;
-      if (took < 250) {
-        pace = pace * 0.9 + took * 0.1;
-        counted += 1;
-        if (counted > 30 && pace > 30 && quality > 0.4) {
-          quality *= 0.8;
-          counted = 0;
-          pace = 16;
-        }
-      }
-      draw(now);
-    }
-    last = now;
-    requestAnimationFrame(frame);
+  return {
+    setPart(index) {
+      part = index;
+      arrived = performance.now() / 1000;
+      if (still) once();
+    },
+    setWatching(active) {
+      started = active ? performance.now() / 1000 : null;
+      if (still) once();
+    },
   };
-  requestAnimationFrame(frame);
+}
 
+// The cloth and the button that brings the hoop into view. WebGL sews it
+// if it can be trusted to, Canvas 2D if not; ?view=canvas, ?view=webgl and
+// ?view=plain choose by hand, and ?view=embroidery opens on the hoop.
+function startDemo() {
+  let canvas = document.getElementById('fx');
+  const watch = document.getElementById('stitches');
+  const mode = new URLSearchParams(location.search).get('view');
+  watch.hidden = false;
+  if (mode === 'plain') {
+    canvas.hidden = true;
+    watch.addEventListener('click', () => location.assign('?view=embroidery' + location.hash));
+    return () => {};
+  }
+
+  let part = 0, watching = mode === 'embroidery', cloth = null;
+  // A canvas that has given a WebGL context gives no other, so Canvas 2D
+  // sews on a fresh one.
+  const fallBack = () => {
+    const fresh = canvas.cloneNode(false);
+    canvas.replaceWith(fresh);
+    canvas = fresh;
+    cloth = canvasCloth(canvas);
+    cloth.setPart(part);
+    cloth.setWatching(watching);
+  };
+  if (mode !== 'canvas') cloth = glCloth(canvas, fallBack, mode === 'webgl');
+  if (!cloth) fallBack();
+
+  const setView = (active) => {
+    watching = active;
+    document.body.classList.toggle('watching', active);
+    watch.setAttribute('aria-pressed', String(active));
+    watch.textContent = active ? 'Back to site' : 'Embroidery';
+    cloth.setWatching(active);
+  };
+  watch.addEventListener('click', () => setView(!watching));
+  window.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && watching) setView(false);
+  });
+  setView(watching);
   return (index) => {
     part = index;
-    arrived = performance.now() / 1000;
+    cloth.setPart(index);
   };
 }
 
