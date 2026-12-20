@@ -29,7 +29,6 @@
   --gold: #cfb53b;
   --silver: #d6d0c4;
   --copper: #b87333;
-  --scroller: 64px;
   --mono: 'JetBrains Mono', ui-monospace, 'DejaVu Sans Mono', monospace;
   --ustav: 'Monomakh', 'JetBrains Mono', serif;
 }
@@ -47,12 +46,12 @@ html {
 body {
   margin: 0;
   min-height: 100vh;
-  padding-bottom: calc(var(--scroller) + 24px);
+  padding-bottom: 24px;
   color: var(--ash);
   font: 15px/1.6 var(--mono);
 }
 
-/* The demo runs behind everything, at a third of the screen's resolution. */
+/* The cloth hangs behind everything, at half the screen's resolution. */
 #fx {
   position: fixed;
   inset: 0;
@@ -61,17 +60,6 @@ body {
   z-index: -1;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
-}
-
-#scroller {
-  position: fixed;
-  left: 0;
-  bottom: 0;
-  width: 100vw;
-  height: var(--scroller);
-  z-index: 3;
-  pointer-events: none;
-  background: linear-gradient(to bottom, transparent, var(--black) 45%);
 }
 
 /* ── header ─────────────────────────────────────────────────────────── */
@@ -362,7 +350,7 @@ textarea:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 12px 
 #tui {
   display: block;
   width: 100%;
-  height: max(420px, calc(100vh - 300px - var(--scroller)));
+  height: max(420px, calc(100vh - 300px));
   border: 1px solid var(--oxblood);
   background: var(--black);
 }

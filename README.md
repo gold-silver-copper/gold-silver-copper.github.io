@@ -1,6 +1,6 @@
 # gold.silver.copper – grift.rs
 
-My website: plain HTML with five tabs, dressed as the analav of the great schema (red thread and bone on black) over a demoscene shader.
+My website: plain HTML with five tabs, dressed as the analav of the great schema (red thread and bone on black) over a procedural embroidered cloth.
 
 **Live site:** [grift.rs](https://grift.rs)
 
@@ -17,7 +17,7 @@ My website: plain HTML with five tabs, dressed as the analav of the great schema
 ```
 index.html        the page: every tab's markup            (hand-written)
 site.css          the look                                (hand-written)
-site.js           tabs, shader, scroller, REPL, tables, ison (hand-written)
+site.js           tabs, cloth shader, REPL, tables, ison (hand-written)
 grift-worker.js   the REPL's worker                       (hand-written)
 sw.js             removes the service worker the old site installed
 fonts/            JetBrains Mono, Iosevka, Monomakh Unicode (SIL OFL)
@@ -34,9 +34,9 @@ md-tui/           vendored markdown renderer the ratatui tab's blog uses
 
 GitHub Pages serves the repository root, so `pkg/` and `tui/` are committed.
 
-## The demo
+## The cloth
 
-`site.js` runs one fragment shader at a third of the screen's resolution, Bayer-dithered to the palette. Each tab has a part (tunnel, rotozoomer, embroidered ribbon, moiré, starfield); a new part arrives as a venetian blind. Copper bars ride behind the title and a sine scroller runs along the bottom. The `♪ ison` button starts a Web Audio drone with bells. `prefers-reduced-motion` stills all of it.
+`site.js` runs one fragment shader at half the screen's resolution: an endless great-schema robe. The cloth is cut into panels; each is embroidered stitch by stitch with a motif (the cross on Golgotha with spear, reed and skull; a six-winged seraph; the ІС ХС НИ КА cross; the head of Adam; a field of crosses) chosen by hashing the panel's place and how often it has been unpicked, so it never repeats. The letters and the Trisagion between the rows come from a texture the page writes with the Monomakh face. Folds and a candle light it; opening a tab sews a new cloth. The `♪ ison` button starts a Web Audio drone with bells. `prefers-reduced-motion` stills it.
 
 ## Building
 

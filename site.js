@@ -1,13 +1,24 @@
-// grift.rs: the tabs, the demo behind them, the scroller under them, and the
+// grift.rs: the tabs, the embroidered cloth behind them, and the
 // two interpreters (grift, Ruthenian) the tabs talk to.
 
 const TABS = ['home', 'grift', 'ruthenian', 'linguistics', 'ratatui'];
 const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ═══════════════════════════════════════════════════════════════════════
-// The demo: one fragment shader, one part per tab, drawn at a third of the
-// screen and dithered to the palette.
+// The cloth: one fragment shader that embroiders an endless great-schema
+// robe. The cloth is cut into panels; each panel is sewn with a motif chosen
+// by hashing where it is and how many times it has been unpicked, so the
+// cloth never repeats. It hangs in folds, by candlelight.
 // ═══════════════════════════════════════════════════════════════════════
+
+// What is embroidered in letters. The first is the Trisagion, which runs
+// along the bands between panels; the rest stand around the crosses.
+const SEWN_WORDS = [
+  'СВѦТЫЙ БОЖЕ ✠ СВѦТЫЙ КРѢПКІЙ ✠ СВѦТЫЙ БЕЗСМЕРТНЫЙ ✠ ПОМИЛУЙ НАСЪ ✠ ',
+  'ІС', 'ХС', 'НИ', 'КА', 'ЦРЬ', 'СЛВЫ', 'МЛ', 'РБ', 'К', 'Т',
+];
+const ATLAS_WIDTH = 2048;
+const ATLAS_ROW = 64;
 
 const VERTEX = `#version 300 es
 in vec2 corner;
@@ -15,95 +26,133 @@ void main() { gl_Position = vec4(corner, 0.0, 1.0); }`;
 
 const FRAGMENT = `#version 300 es
 precision highp float;
-uniform vec2 size;      // of the canvas, in its own pixels
-uniform float time;     // seconds
-uniform int part;       // the tab's part
-uniform int before;     // the part it replaces
-uniform float arrival;  // 0 as a part arrives, 1 once it has
-uniform float bars;     // the copper bars' height from the top, in pixels
+uniform vec2 size;       // of the canvas, in its own pixels
+uniform float time;      // seconds
+uniform int part;        // the open tab: each has its own cloth
+uniform float arrival;   // 0 as a tab opens, 1 once its cloth is sewn
+uniform sampler2D atlas; // the words, one to a row
+uniform float widths[${SEWN_WORDS.length}];  // of each word, in row heights
 out vec4 colour;
 
-const vec3 BLACK = vec3(0.020, 0.016, 0.016);
-const vec3 OXBLOOD = vec3(0.345, 0.110, 0.094);
+const float ROWS = ${SEWN_WORDS.length}.0;
+const float ROW_SPAN = ${ATLAS_ROW}.0 / ${ATLAS_WIDTH}.0;
+const vec2 PANEL = vec2(1.0, 1.5);
+
+const vec3 WOOL = vec3(0.050, 0.042, 0.040);
 const vec3 CINNABAR = vec3(0.769, 0.188, 0.157);
 const vec3 BONE = vec3(0.910, 0.886, 0.824);
 const vec3 GOLD = vec3(0.812, 0.710, 0.231);
-const vec3 SILVER = vec3(0.839, 0.816, 0.769);
-const vec3 COPPER = vec3(0.722, 0.451, 0.200);
-
-// Cross-stitch: the XOR texture folded into mirrored tiles, which makes
-// nested lozenges.
-float stitch(ivec2 p) {
-  const int TILE = 12;
-  ivec2 q = abs(((p % (2 * TILE)) + 2 * TILE) % (2 * TILE) - TILE);
-  if ((q.x + q.y) % 6 == 0) return 1.0;
-  if ((q.x ^ q.y) % 7 == 0) return 0.4;
-  return 0.0;
-}
 
 float hash(vec2 p) {
-  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+float box(vec2 p, vec2 b) {
+  vec2 d = abs(p) - b;
+  return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+}
+float seg(vec2 p, vec2 a, vec2 b, float r) {
+  vec2 pa = p - a, ba = b - a;
+  return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0)) - r;
+}
+float ell(vec2 p, vec2 r) {
+  return (length(p / r) - 1.0) * min(r.x, r.y);
+}
+mat2 rot(float a) {
+  return mat2(cos(a), -sin(a), sin(a), cos(a));
 }
 
-// Each part gives (light, gold): how bright the thread is and how gilded.
-vec2 tunnel(vec2 p) {
-  float r = length(p) + 1e-4;
-  float a = atan(p.y, p.x) / 3.14159265;
-  vec2 uv = vec2(a * 36.0 + sin(time * 0.21) * 9.0, 7.0 / r + time * 5.0);
-  float fog = smoothstep(0.03, 0.75, r);
-  float candle = 0.78 + 0.14 * sin(time * 2.3) + 0.08 * sin(time * 7.1 + 1.3);
-  return vec2(stitch(ivec2(floor(uv))) * fog * candle, 0.0);
+// A word of the atlas, centred on q's origin, h tall.
+float word(int row, vec2 q, float h) {
+  vec2 uv = q / h;
+  float w = widths[row];
+  if (abs(uv.y) > 0.5 || abs(uv.x) > 0.5 * w) return 0.0;
+  return textureLod(atlas, vec2((uv.x + 0.5 * w) * ROW_SPAN, (float(row) + 0.5 - uv.y) / ROWS), 0.0).r;
 }
 
-vec2 rotozoom(vec2 p) {
-  float a = time * 0.23;
-  float zoom = 34.0 + 20.0 * sin(time * 0.37);
-  vec2 q = mat2(cos(a), -sin(a), sin(a), cos(a)) * p * zoom + vec2(time * 3.0, 0.0);
-  ivec2 i = ivec2(floor(q));
-  int x = (i.x ^ i.y) & 31;
-  float light = float(x) / 31.0;
-  return vec2(light * light * 0.8, x == 0 ? 1.0 : 0.0);
+// The motifs. Each gives the distance to its red thread, the distance to its
+// white thread, and its letters.
+
+// The cross on Golgotha, with the spear, the reed and Adam's skull.
+void golgotha(vec2 m, inout float red, inout float bone, inout float ink) {
+  red = box(m - vec2(0.0, 0.05), vec2(0.022, 0.42));
+  red = min(red, box(m - vec2(0.0, 0.37), vec2(0.07, 0.018)));
+  red = min(red, box(m - vec2(0.0, 0.24), vec2(0.2, 0.022)));
+  red = min(red, seg(m, vec2(-0.085, -0.09), vec2(0.085, -0.15), 0.02));
+  red = min(red, box(m - vec2(0.0, -0.40), vec2(0.10, 0.03)));
+  red = min(red, box(m - vec2(0.0, -0.46), vec2(0.17, 0.03)));
+  red = min(red, box(m - vec2(0.0, -0.52), vec2(0.24, 0.03)));
+
+  float skull = min(length(m - vec2(0.0, -0.455)) - 0.04, box(m - vec2(0.0, -0.495), vec2(0.022, 0.018)));
+  skull = max(skull, -(length(vec2(abs(m.x) - 0.016, m.y + 0.455)) - 0.011));
+  bone = skull;
+  bone = min(bone, seg(m, vec2(-0.13, -0.36), vec2(-0.27, 0.16), 0.006));
+  bone = min(bone, seg(m, vec2(-0.272, 0.165), vec2(-0.284, 0.21), 0.013));
+  bone = min(bone, seg(m, vec2(0.13, -0.36), vec2(0.27, 0.16), 0.006));
+  bone = min(bone, box(m - vec2(0.276, 0.185), vec2(0.02)));
+
+  ink = max(word(1, m - vec2(-0.3, 0.37), 0.085), word(2, m - vec2(0.3, 0.37), 0.085));
+  ink = max(ink, max(word(3, m - vec2(-0.11, 0.07), 0.075), word(4, m - vec2(0.11, 0.07), 0.075)));
+  ink = max(ink, max(word(5, m - vec2(-0.2, 0.555), 0.075), word(6, m - vec2(0.21, 0.555), 0.075)));
+  ink = max(ink, max(word(7, m - vec2(-0.33, -0.5), 0.07), word(8, m - vec2(0.33, -0.5), 0.07)));
+  ink = max(ink, max(word(9, m - vec2(-0.345, 0.13), 0.07), word(10, m - vec2(0.345, 0.13), 0.07)));
 }
 
-vec2 ribbon(vec2 p) {
-  // Embroidered bands that sway, each sliding the other way.
-  float band = floor(p.y * 2.6 + 0.5);
-  float inside = smoothstep(0.42, 0.36, abs(fract(p.y * 2.6 + 0.5) - 0.5));
-  float way = mod(band, 2.0) * 2.0 - 1.0;
-  vec2 q = vec2(p.x * 46.0 + way * time * 4.0 + sin(p.y * 5.0 + time) * 2.5, p.y * 46.0);
-  float edge = smoothstep(0.40, 0.36, abs(abs(fract(p.y * 2.6 + 0.5) - 0.5) - 0.39) * 8.0);
-  return vec2(max(stitch(ivec2(floor(q))) * inside * 0.85, edge * 0.5), 0.0);
+// A six-winged seraph.
+void seraph(vec2 m, inout float red, inout float bone, inout float ink) {
+  vec2 p = vec2(abs(m.x), m.y);
+  red = ell(rot(0.25) * (p - vec2(0.06, 0.25)), vec2(0.065, 0.2));
+  red = min(red, ell(rot(-0.2) * (p - vec2(0.21, 0.04)), vec2(0.19, 0.07)));
+  red = min(red, ell(rot(-0.25) * (p - vec2(0.06, -0.24)), vec2(0.065, 0.21)));
+  float face = length(m - vec2(0.0, 0.03));
+  bone = min(face - 0.065, abs(face - 0.097) - 0.006);
+  // Eyes and a mouth, left unsewn.
+  bone = max(bone, -(length(vec2(p.x - 0.024, m.y - 0.045)) - 0.009));
+  bone = max(bone, -box(m - vec2(0.0, 0.0), vec2(0.016, 0.004)));
 }
 
-vec2 moire(vec2 p) {
-  // Two sets of rings that pass through each other, as two sounds do.
-  vec2 a = 0.45 * vec2(sin(time * 0.31), cos(time * 0.23));
-  vec2 b = 0.45 * vec2(cos(time * 0.19 + 2.0), sin(time * 0.29 + 1.0));
-  float ra = step(0.5, fract(length(p - a) * 9.0 - time * 0.25));
-  float rb = step(0.5, fract(length(p - b) * 9.0 - time * 0.25));
-  float beat = abs(ra - rb);
-  return vec2(beat * 0.5 + 0.06, beat * step(0.97, fract(length(p - a) * 4.5)));
+// The cross in a ring, with ІС ХС НИ КА in its quarters.
+void nika(vec2 m, inout float red, inout float bone, inout float ink) {
+  red = abs(length(m) - 0.33) - 0.012;
+  red = min(red, min(box(m, vec2(0.03, 0.24)), box(m, vec2(0.24, 0.03))));
+  vec2 a = abs(m);
+  a = a.x > a.y ? a : a.yx;
+  red = min(red, box(a - vec2(0.22, 0.0), vec2(0.022, 0.075)));
+  vec2 q = abs(m) - vec2(0.31, 0.5);
+  bone = min(box(q, vec2(0.008, 0.045)), box(q, vec2(0.045, 0.008)));
+  ink = max(word(1, m - vec2(-0.13, 0.13), 0.085), word(2, m - vec2(0.13, 0.13), 0.085));
+  ink = max(ink, max(word(3, m - vec2(-0.13, -0.13), 0.085), word(4, m - vec2(0.13, -0.13), 0.085)));
 }
 
-vec2 stars(vec2 p) {
-  float light = 0.0;
-  for (int layer = 1; layer <= 3; layer++) {
-    float depth = float(layer);
-    vec2 q = p * (18.0 * depth) + vec2(time * (3.5 / depth), depth * 17.0);
-    vec2 cell = floor(q);
-    float star = step(0.985, hash(cell + depth));
-    float twinkle = 0.6 + 0.4 * sin(time * 3.0 + hash(cell) * 40.0);
-    light = max(light, star * twinkle / depth);
-  }
-  return vec2(light, step(0.9, light));
+// The head of Adam over crossed bones, under a small cross.
+void adam(vec2 m, inout float red, inout float bone, inout float ink) {
+  float skull = min(length(m - vec2(0.0, 0.1)) - 0.17, box(m - vec2(0.0, -0.07), vec2(0.095, 0.075)));
+  skull = max(skull, -(length(vec2(abs(m.x) - 0.07, m.y - 0.08)) - 0.048));
+  skull = max(skull, -box(m - vec2(0.0, -0.01), vec2(0.018, 0.03)));
+  skull = max(skull, -box(vec2(mod(m.x, 0.045) - 0.0225, m.y + 0.115), vec2(0.004, 0.03)));
+  vec2 a = vec2(abs(m.x), m.y);
+  float bones = min(seg(m, vec2(-0.27, -0.42), vec2(0.27, -0.2), 0.022), seg(m, vec2(0.27, -0.42), vec2(-0.27, -0.2), 0.022));
+  bones = min(bones, min(length(a - vec2(0.27, -0.42)) - 0.036, length(a - vec2(0.27, -0.2)) - 0.036));
+  bone = min(skull, bones);
+  red = min(box(m - vec2(0.0, 0.47), vec2(0.018, 0.13)), box(m - vec2(0.0, 0.5), vec2(0.075, 0.018)));
+  ink = max(word(7, m - vec2(-0.28, 0.45), 0.075), word(8, m - vec2(0.28, 0.45), 0.075));
 }
 
-vec2 play(int which, vec2 p) {
-  if (which == 0) return tunnel(p);
-  if (which == 1) return rotozoom(p);
-  if (which == 2) return ribbon(p);
-  if (which == 3) return moire(p);
-  return stars(p);
+// A field of small crosses and lozenges.
+void field(vec2 m, inout float red, inout float bone, inout float ink) {
+  vec2 q = mod(m + 0.1, 0.2) - 0.1;
+  vec2 i = floor((m + 0.1) / 0.2);
+  if (abs(i.x) > 1.5 || abs(i.y) > 2.5) return;
+  if (mod(i.x + i.y, 2.0) < 0.5) red = min(box(q, vec2(0.011, 0.06)), box(q, vec2(0.06, 0.011)));
+  else bone = abs(q.x) + abs(q.y) - 0.03;
+}
+
+// How the cloth hangs.
+float fold(vec2 p) {
+  return 0.55 * sin(p.x * 5.0 + 0.9 * sin(p.y * 1.3 + time * 0.11) + time * 0.07)
+       + 0.30 * sin(p.x * 11.0 - p.y * 1.7 + 1.3 * sin(time * 0.05))
+       + 0.15 * sin(p.x * 23.0 + p.y * 3.1 + time * 0.09);
 }
 
 float bayer(ivec2 p) {
@@ -112,43 +161,72 @@ float bayer(ivec2 p) {
 }
 
 void main() {
-  ivec2 pixel = ivec2(gl_FragCoord.xy);
   vec2 p = (gl_FragCoord.xy - 0.5 * size) / size.y;
 
-  // A part arrives as a venetian blind over the one before.
-  vec2 lit = play(part, p);
-  if (arrival < 1.0) {
-    float slat = fract(gl_FragCoord.y / 12.0);
-    if (slat > arrival) lit = play(before, p);
-    lit.x += (1.0 - arrival) * 0.25;
+  // The folds move the cloth a little and decide how the light falls on it.
+  float hang = fold(p);
+  float slope = (fold(p + vec2(0.003, 0.0)) - hang) / 0.003;
+  float light = clamp(0.85 + 0.075 * slope, 0.3, 1.7);
+
+  // The cloth is drawn slowly upward, so new panels keep coming.
+  vec2 c = p * 2.3 + vec2(0.5 + 0.2 * sin(time * 0.017), time * 0.022) + vec2(0.014, 0.005) * hang;
+  vec2 id = floor(c / PANEL);
+  vec2 m = (fract(c / PANEL) - 0.5) * PANEL;
+
+  // A panel is sewn, stays a while, is unpicked and sewn with something else.
+  float age = time / 48.0 + hash(id * 1.7 + 3.1);
+  float life = fract(age);
+  float grown = smoothstep(0.0, 0.14, life) * (1.0 - smoothstep(0.9, 1.0, life));
+  grown = min(grown, clamp(arrival * 3.2 - length(p) * 1.3, 0.0, 1.0));
+  float pick = hash(id + floor(age) * vec2(3.1, 7.7) + float(part) * vec2(17.0, 5.0));
+
+  float red = 1e3, bone = 1e3, ink = 0.0;
+  if (pick < 0.34) golgotha(m, red, bone, ink);
+  else if (pick < 0.52) seraph(m, red, bone, ink);
+  else if (pick < 0.72) nika(m, red, bone, ink);
+  else if (pick < 0.86) adam(m, red, bone, ink);
+  else field(m, red, bone, ink);
+
+  // Stitches go in from the hem up, a few out of turn.
+  float turn = 0.6 * (m.y + 0.75) / 1.5 + 0.4 * hash(floor(c * 110.0));
+  bool inside = max(abs(m.x) - 0.41, abs(m.y) - 0.645) < 0.0;
+  if (!inside || grown <= turn * 0.998 + 0.001) {
+    red = 1e3;
+    bone = 1e3;
+    ink = 0.0;
   }
 
-  // Dither the light to a handful of steps, then thread it with the palette.
-  float light = clamp(lit.x * 0.9, 0.0, 1.0);
-  light = floor(light * 5.0 + bayer(pixel)) / 5.0;
-  vec3 thread = light < 0.5
-    ? mix(BLACK, OXBLOOD, light * 2.0)
-    : mix(OXBLOOD, CINNABAR, light * 2.0 - 1.0);
-  if (light > 0.95) thread = mix(CINNABAR, BONE, 0.35);
-  thread = mix(thread, GOLD * (0.4 + 0.6 * light), lit.y * 0.8);
+  // Every panel is framed; chains of lozenges run between the columns.
+  red = min(red, abs(box(m, vec2(0.425, 0.66))) - 0.005);
+  if (abs(m.y) < 0.655) {
+    float across = 0.5 - abs(m.x);
+    float along = mod(c.y, 0.12) - 0.06;
+    red = min(red, abs(across) + abs(along) - 0.034);
+    bone = min(bone, length(vec2(across, abs(along) - 0.06)) - 0.011);
+  }
 
-  // Vignette, so the text in the middle sits on the dark.
+  // The Trisagion runs between the rows.
+  float band = m.y > 0.0 ? m.y - 0.75 : m.y + 0.75;
+  bone = min(bone, abs(abs(band) - 0.066) - 0.003);
+  if (abs(band) < 0.05) {
+    float row = floor(c.y / PANEL.y + 0.5);
+    float along = mod(c.x / 0.1 + hash(vec2(row, 9.0)) * widths[0], widths[0]);
+    ink = max(ink, textureLod(atlas, vec2(along * ROW_SPAN, (0.5 - band / 0.1) / ROWS), 0.0).r);
+  }
+
+  // Black wool, then the threads, each laid in its own direction.
+  vec3 thread = WOOL * (0.7 + 0.3 * sin((c.x + 2.0 * c.y) * 500.0));
+  if (red < 0.0) thread = CINNABAR * (0.72 + 0.28 * sin((c.x + c.y) * 420.0));
+  else if (red < 0.007) thread = GOLD * 0.8;
+  if (bone < 0.0) thread = BONE * (0.75 + 0.25 * sin((c.x - c.y) * 420.0));
+  if (ink > 0.5) thread = BONE * (0.8 + 0.2 * sin(c.y * 600.0));
+
+  // One unsteady candle.
   vec2 v = gl_FragCoord.xy / size - 0.5;
-  thread *= 1.0 - 0.9 * dot(v, v);
+  float candle = 0.80 + 0.10 * sin(time * 2.3) + 0.05 * sin(time * 7.1 + 1.3) + 0.03 * sin(time * 13.7);
+  thread *= light * candle * (1.05 - 1.1 * dot(v, v));
 
-  // Copper bars, in gold, silver and copper.
-  float fromTop = size.y - gl_FragCoord.y;
-  for (int i = 0; i < 3; i++) {
-    float centre = bars + sin(time * 1.7 + float(i) * 0.85) * bars * 0.42;
-    float d = abs(fromTop - centre) / 4.5;
-    if (d < 1.0) {
-      vec3 metal = i == 0 ? COPPER : (i == 1 ? SILVER : GOLD);
-      float shine = 1.0 - d * d;
-      shine = floor(shine * 4.0 + bayer(pixel)) / 4.0;
-      thread = mix(BLACK, metal, shine);
-    }
-  }
-
+  thread = floor(thread * 20.0 + bayer(ivec2(gl_FragCoord.xy))) / 20.0;
   colour = vec4(thread, 1.0);
 }`;
 
@@ -191,14 +269,45 @@ function startDemo() {
     size: uniform('size'),
     time: uniform('time'),
     part: uniform('part'),
-    before: uniform('before'),
     arrival: uniform('arrival'),
-    bars: uniform('bars'),
+    widths: uniform('widths'),
   };
 
-  const SCALE = 3;
+  // The words are written with the page's Church Slavonic face onto a
+  // canvas, one to a row, and the shader reads them from there.
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.uniform1i(uniform('atlas'), 0);
+  const write = () => {
+    const page = document.createElement('canvas');
+    page.width = ATLAS_WIDTH;
+    page.height = ATLAS_ROW * SEWN_WORDS.length;
+    const pen = page.getContext('2d');
+    pen.fillStyle = '#000';
+    pen.fillRect(0, 0, page.width, page.height);
+    pen.fillStyle = '#fff';
+    pen.textBaseline = 'middle';
+    const widths = SEWN_WORDS.map((text, row) => {
+      let points = 46;
+      pen.font = `${points}px Monomakh, serif`;
+      const wide = pen.measureText(text).width;
+      if (wide > ATLAS_WIDTH - 4) {
+        points *= (ATLAS_WIDTH - 4) / wide;
+        pen.font = `${points}px Monomakh, serif`;
+      }
+      pen.fillText(text, 0, (row + 0.5) * ATLAS_ROW);
+      return Math.min(pen.measureText(text).width, ATLAS_WIDTH) / ATLAS_ROW;
+    });
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, page);
+    gl.uniform1fv(at.widths, new Float32Array(widths));
+  };
+  write();
+
+  const SCALE = 2;
   let part = 0;
-  let before = 0;
   let arrived = -10;
 
   const fit = () => {
@@ -214,28 +323,28 @@ function startDemo() {
   const draw = (now) => {
     fit();
     const seconds = now / 1000;
-    // The bars ride behind the title, and scroll away with it.
-    const logo = document.querySelector('.logo').getBoundingClientRect();
     gl.uniform2f(at.size, canvas.width, canvas.height);
     gl.uniform1f(at.time, seconds);
     gl.uniform1i(at.part, part);
-    gl.uniform1i(at.before, before);
-    gl.uniform1f(at.arrival, Math.min(1, (seconds - arrived) / 0.7));
-    gl.uniform1f(at.bars, (logo.top + logo.height / 2) / SCALE);
+    gl.uniform1f(at.arrival, Math.min(1, (seconds - arrived) / 2.4));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
 
   if (still) {
-    const once = () => draw(20000);
+    const once = () => draw(7000);
     window.addEventListener('resize', once);
-    window.addEventListener('scroll', once, { passive: true });
+    document.fonts.load('46px Monomakh').then(() => {
+      write();
+      once();
+    });
     once();
     return (index) => {
-      before = part = index;
+      part = index;
       once();
     };
   }
 
+  document.fonts.load('46px Monomakh').then(write);
   const frame = (now) => {
     if (!document.hidden) draw(now);
     requestAnimationFrame(frame);
@@ -243,81 +352,9 @@ function startDemo() {
   requestAnimationFrame(frame);
 
   return (index) => {
-    if (index === part) return;
-    before = part;
     part = index;
     arrived = performance.now() / 1000;
   };
-}
-
-// ═══════════════════════════════════════════════════════════════════════
-// The scroller: a line of text on a sine wave.
-// ═══════════════════════════════════════════════════════════════════════
-
-const SCROLLER =
-  'grift.rs  ✠  gold · silver · copper  ✠  Господи Іисусе Христе, Сыне Божій, помилуй мя грѣшнаго  ✠  ' +
-  'rust · lisp · terminals · slavic tongues  ✠  greets to ratatui · ratzilla · tachyonfx · kaikki · wiktionary · john shutt  ✠  ' +
-  'no cookies, no trackers, no frameworks: a shader, a sine table and two interpreters  ✠  ';
-
-function startScroller() {
-  const canvas = document.getElementById('scroller');
-  const pen = canvas.getContext('2d');
-  const letters = [...SCROLLER];
-  const INK = ['#e8e2d2', '#e8e2d2', '#cfb53b', '#b87333', '#c43028', '#b87333', '#cfb53b'];
-  let widths = [];
-  let total = 0;
-  let scale = 1;
-
-  const fit = () => {
-    scale = window.devicePixelRatio || 1;
-    const box = canvas.getBoundingClientRect();
-    canvas.width = Math.round(box.width * scale);
-    canvas.height = Math.round(box.height * scale);
-    pen.font = `${28 * scale}px Monomakh, 'JetBrains Mono', serif`;
-    pen.textBaseline = 'middle';
-    widths = letters.map((letter) => pen.measureText(letter).width + 2 * scale);
-    total = widths.reduce((sum, width) => sum + width, 0);
-  };
-
-  const draw = (now) => {
-    const seconds = now / 1000;
-    pen.clearRect(0, 0, canvas.width, canvas.height);
-    if (total === 0) return;
-    const middle = canvas.height * 0.58;
-    const swing = still ? 0 : canvas.height * 0.16;
-    let x = -((seconds * 90 * scale) % total);
-    if (still) x = 12 * scale;
-    for (let lap = 0; x < canvas.width && lap < 4; lap++) {
-      for (let i = 0; i < letters.length && x < canvas.width; i++) {
-        const width = widths[i];
-        if (x + width > 0) {
-          const phase = x / (70 * scale) + seconds * 2.6;
-          const y = middle + Math.sin(phase) * swing;
-          pen.fillStyle = '#050404';
-          pen.fillText(letters[i], x + 2 * scale, y + 2 * scale);
-          pen.fillStyle = letters[i] === '✠' ? '#c43028' : INK[Math.floor(phase * 0.5) & 7] || '#e8e2d2';
-          pen.fillText(letters[i], x, y);
-        }
-        x += width;
-      }
-      if (still) break;
-    }
-  };
-
-  fit();
-  window.addEventListener('resize', fit);
-  document.fonts.ready.then(fit);
-
-  if (still) {
-    document.fonts.ready.then(() => draw(0));
-    window.addEventListener('resize', () => draw(0));
-    return;
-  }
-  const frame = (now) => {
-    if (!document.hidden) draw(now);
-    requestAnimationFrame(frame);
-  };
-  requestAnimationFrame(frame);
 }
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -652,7 +689,6 @@ onFirstOpen.ratatui = () => {
 };
 
 const setPart = startDemo();
-startScroller();
 startTabs(setPart);
 startIson();
 
