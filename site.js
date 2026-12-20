@@ -9,7 +9,7 @@ const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 // robe and lights it. The cloth is cut into panels, some of them again into
 // halves or quarters; each is sewn with a motif chosen by hashing where it
 // is and how many times it has been unpicked, so the cloth never repeats.
-// It is black wool twill with silk and gold thread laid on it, hanging in
+// It is black wool twill with white silk laid on it, hanging in
 // folds by a candle.
 // ═══════════════════════════════════════════════════════════════════════
 
@@ -47,9 +47,11 @@ const vec2 PANEL = vec2(1.0, 1.5);
 
 // Linear colours.
 const vec3 WOOL = vec3(0.0195, 0.0165, 0.0155);
-const vec3 CINNABAR = vec3(0.553, 0.029, 0.021);
-const vec3 BONE = vec3(0.807, 0.759, 0.645);
+const vec3 WHITE = vec3(0.86, 0.84, 0.78);
+const vec3 LINEN = vec3(0.42, 0.41, 0.39);
 const vec3 GOLD = vec3(0.624, 0.462, 0.043);
+const vec3 SILVER = vec3(0.60, 0.61, 0.63);
+const vec3 COPPER = vec3(0.48, 0.17, 0.035);
 
 float pix;     // cloth units to a pixel
 float unit;    // cloth units to a motif's unit
@@ -107,7 +109,7 @@ int prayer(float h) {
 
 // ── motifs ───────────────────────────────────────────────────────────
 // Each is drawn in a panel 0.85 wide and 1.3 tall about the origin, and
-// gives s: the distances to its red, white and gold thread, and its letters.
+// gives s: the distances to its white, linen and third thread, and its letters.
 
 // The cross on Golgotha, with the spear, the reed and Adam's skull.
 void golgotha(vec2 m, float seed, inout vec4 s) {
@@ -276,14 +278,14 @@ void field(vec2 m, float seed, inout vec4 s) {
     else s.y = abs(q.x) + abs(q.y) - 0.03;
     return;
   }
-  // A gold lattice with a cross in every lozenge.
+  // A lattice with a cross in every lozenge.
   const float CELL = 0.27;
   vec2 d = vec2(m.x + m.y * 0.667, m.x - m.y * 0.667);
   vec2 q = mod(d + 0.5 * CELL, CELL) - 0.5 * CELL;
   vec2 c = mod(d, CELL) - 0.5 * CELL;
   vec2 o = vec2((c.x + c.y) * 0.5, (c.x - c.y) * 0.75);
   float within = box(m, vec2(0.395, 0.625));
-  s.z = max((min(abs(q.x), abs(q.y)) - 0.004) * 0.8, within);
+  s.y = max((min(abs(q.x), abs(q.y)) - 0.004) * 0.8, within);
   s.x = max(min(box(o, vec2(0.009, 0.04)), box(o, vec2(0.04, 0.009))), within);
 }
 
@@ -301,10 +303,11 @@ void motif(int kind, vec2 m, float seed, inout vec4 s) {
 }
 
 // ── the embroidery ───────────────────────────────────────────────────
-// Everything sewn at c: the distances to red, white and gold thread and the
-// letters. lay says which way a panel's silk is laid.
+// Everything sewn at c: the distances to the white thread, the linen thread
+// and the third thread, and the letters. lay says which way a panel's silk
+// is laid, metal whether its third thread is metal.
 
-vec4 sew(vec2 c, float reveal, out float lay) {
+vec4 sew(vec2 c, float reveal, out float lay, out float metal) {
   vec4 s = vec4(1e3, 1e3, 1e3, 0.0);
   vec2 id = floor(c / PANEL);
   vec2 m = (fract(c / PANEL) - 0.5) * PANEL;
@@ -334,6 +337,10 @@ vec4 sew(vec2 c, float reveal, out float lay) {
   vec2 key = sid + floor(age) * vec2(3.1, 7.7) + float(part) * vec2(17.0, 5.0);
   float pick = hash(key), seed = hash(key * 1.31 + 5.5);
   lay = hash(key * 0.77 + 9.1);
+  // One panel in seven has its small third thread in metal: 1 gold, 2
+  // silver, 3 copper. In the others it is plain linen.
+  float rare = hash(key * 2.3 + 1.7);
+  metal = rare < 0.14 ? 1.0 + floor(rare / 0.14 * 3.0) : 0.0;
 
   // Stitches go in from the hem up, a few out of turn.
   float turn = 0.6 * (0.5 + 0.5 * q.y / reach.y) + 0.4 * hash(floor(c * 110.0));
@@ -381,20 +388,20 @@ vec4 sew(vec2 c, float reveal, out float lay) {
     } else if (style < 0.68) {
       float y = mod(c.y, 0.14) - 0.07;
       s.x = min(s.x, min(box(vec2(x, y), vec2(0.008, 0.04)), box(vec2(x, y), vec2(0.03, 0.008))));
-      s.z = min(s.z, abs(abs(x) - 0.056) - 0.003);
+      s.y = min(s.y, abs(abs(x) - 0.056) - 0.003);
     } else if (style < 0.85) {
       float zig = (abs(fract(c.y / 0.1) - 0.5) - 0.25) * 0.16;
       s.x = min(s.x, (abs(x - zig) - 0.008) * 0.6);
       s.y = min(s.y, length(vec2(abs(x) - 0.045, mod(c.y, 0.1) - 0.05)) - 0.008);
     } else {
-      s.z = min(s.z, abs(x) - 0.004);
+      s.y = min(s.y, abs(x) - 0.004);
       s.y = min(s.y, length(vec2(x, mod(c.y, 0.08) - 0.04)) - 0.014);
     }
   }
 
   // Between the rows runs a prayer, or a wave.
   float y = m.y > 0.0 ? m.y - 0.75 : m.y + 0.75;
-  s.z = min(s.z, abs(abs(y) - 0.066) - 0.003);
+  s.y = min(s.y, abs(abs(y) - 0.066) - 0.003);
   if (abs(y) < 0.055) {
     float row = floor(c.y / PANEL.y + 0.5);
     float style = hash(vec2(row, 9.0));
@@ -475,14 +482,11 @@ void main() {
   // What is sewn here, and what is sewn a little toward the candle, which
   // shades this.
   float reveal = clamp(arrival * 3.2 - length(p) * 1.3, 0.0, 1.0);
-  float lay, unused;
+  float lay, metal, unused;
   letters = true;
-  vec4 s = sew(c, reveal, lay);
+  vec4 s = sew(c, reveal, lay, metal);
   letters = false;
-  vec4 t = sew(c + toward * 0.008, reveal, unused);
-  // A gold cord is couched round everything red.
-  s.z = min(s.z, abs(s.x - 0.0055) - 0.0035);
-  t.z = min(t.z, abs(t.x - 0.0055) - 0.0035);
+  vec4 t = sew(c + toward * 0.008, reveal, unused, unused);
 
   float aa = pix;
   float cr = smoothstep(aa, -aa, s.x);
@@ -504,14 +508,14 @@ void main() {
   vec3 glint = vec3(0.6, 0.6, 0.65);
   float gloss = 0.04, tight = 5.0, fuzz = 1.0, height = 0.0;
 
-  // Silk and gold laid over it.
+  // Silk laid over it.
   vec2 way;
   vec3 th;
   float a = lay < 0.5 ? 0.785 : -0.785;
   th = laid(c, a, 150.0, 7.0, way);
-  albedo = mix(albedo, CINNABAR * th.z, cr);
+  albedo = mix(albedo, WHITE * th.z, cr);
   tilt = mix(tilt, th.xy, cr);
-  glint = mix(glint, vec3(1.0, 0.55, 0.45), cr);
+  glint = mix(glint, vec3(1.0), cr);
   gloss = mix(gloss, 0.5, cr);
   tight = mix(tight, 36.0, cr);
   fuzz = mix(fuzz, 0.2, cr);
@@ -519,17 +523,19 @@ void main() {
   if (cr > 0.5) along = way;
 
   th = laid(c, 1.25, 190.0, 2.5, way);
-  albedo = mix(albedo, GOLD * 0.55 * th.z, cg);
+  float is = step(0.5, metal);
+  vec3 ore = metal < 1.5 ? GOLD : (metal < 2.5 ? SILVER : COPPER);
+  albedo = mix(albedo, mix(LINEN, ore * 0.55, is) * th.z, cg);
   tilt = mix(tilt, th.xy, cg);
-  glint = mix(glint, vec3(1.0, 0.78, 0.36), cg);
-  gloss = mix(gloss, 1.7, cg);
-  tight = mix(tight, 70.0, cg);
-  fuzz = mix(fuzz, 0.0, cg);
+  glint = mix(glint, mix(vec3(1.0), ore * 1.6, is), cg);
+  gloss = mix(gloss, mix(0.3, 1.7, is), cg);
+  tight = mix(tight, mix(36.0, 70.0, is), cg);
+  fuzz = mix(fuzz, 0.2 - 0.2 * is, cg);
   height = mix(height, 0.0045 + 0.003 * dome(s.z, 0.0035), cg);
   if (cg > 0.5) along = way;
 
   th = laid(c, -a, 150.0, 7.0, way);
-  albedo = mix(albedo, BONE * th.z, cb);
+  albedo = mix(albedo, LINEN * th.z, cb);
   tilt = mix(tilt, th.xy, cb);
   glint = mix(glint, vec3(1.0), cb);
   gloss = mix(gloss, 0.4, cb);
@@ -539,7 +545,7 @@ void main() {
   if (cb > 0.5) along = way;
 
   th = laid(c, 0.35, 170.0, 4.0, way);
-  albedo = mix(albedo, BONE * th.z, ci);
+  albedo = mix(albedo, WHITE * th.z, ci);
   tilt = mix(tilt, th.xy, ci);
   glint = mix(glint, vec3(1.0), ci);
   gloss = mix(gloss, 0.4, ci);
@@ -570,7 +576,7 @@ void main() {
   vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
   float facing = dot(N, L);
   float wrap = clamp((facing + 0.3) / 1.3, 0.0, 1.0);
-  vec3 warm = vec3(1.0, 0.74, 0.46) * flame * 3.2 / (1.0 + 2.4 * away);
+  vec3 warm = vec3(1.0, 0.93, 0.84) * flame * 3.2 / (1.0 + 2.4 * away);
   float th2 = dot(T, H);
   float shine = pow(max(1.0 - th2 * th2, 0.0), tight) * smoothstep(-0.1, 0.3, facing);
   float rim = pow(1.0 - clamp(N.z, 0.0, 1.0), 2.0);

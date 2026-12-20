@@ -154,14 +154,12 @@ impl SectionStyle {
 const BODY_TEXT_COLOR: Color = Color::Rgb(184, 176, 160);
 const SUBTLE_TEXT_COLOR: Color = Color::Rgb(120, 110, 98);
 const MUTED_TEXT_COLOR: Color = Color::Rgb(84, 74, 66);
-const LINK_TEXT_COLOR: Color = Color::Rgb(212, 178, 96);
+const LINK_TEXT_COLOR: Color = Color::Rgb(232, 226, 210);
 const GOLD: Color = Color::Rgb(207, 181, 59);
 const COPPER: Color = Color::Rgb(184, 115, 51);
 const SILVER: Color = Color::Rgb(214, 208, 196);
-/// The red thread of the cross-stitch.
-const CINNABAR: Color = Color::Rgb(196, 48, 40);
 const BONE: Color = Color::Rgb(232, 226, 210);
-const OXBLOOD: Color = Color::Rgb(88, 28, 24);
+const IRON: Color = Color::Rgb(70, 68, 64);
 
 fn push_blank_line(lines: &mut Vec<Line<'static>>) {
     lines.push(Line::from(""));
@@ -186,9 +184,9 @@ fn push_section(lines: &mut Vec<Line<'static>>, title: &str, body: &str, style: 
 /// A divider in the shape of a prayer rope.
 fn prayer_rope() -> Line<'static> {
     Line::from(vec![
-        Span::styled("─•─•─•─•─", Style::default().fg(OXBLOOD)),
-        Span::styled("╬", Style::default().fg(CINNABAR).bold()),
-        Span::styled("─•─•─•─•─", Style::default().fg(OXBLOOD)),
+        Span::styled("─•─•─•─•─", Style::default().fg(IRON)),
+        Span::styled("╬", Style::default().fg(GOLD).bold()),
+        Span::styled("─•─•─•─•─", Style::default().fg(IRON)),
     ])
     .centered()
 }
@@ -3265,7 +3263,7 @@ fn md_to_lines(content: &str, width: u16) -> Vec<Line<'static>> {
                     TextNode::HorizontalSeparator => {
                         lines.push(Line::styled(
                             "─".repeat(width.saturating_sub(4) as usize),
-                            Style::default().fg(Color::Rgb(88, 28, 24)),
+                            Style::default().fg(Color::Rgb(70, 68, 64)),
                         ));
                     }
                     _ => {
@@ -3309,11 +3307,11 @@ fn md_word_to_span(word: &md_tui::nodes::word::Word, heading_level: u8) -> Span<
             content,
             Style::default()
                 .fg(Color::Rgb(207, 181, 59))
-                .bg(Color::Rgb(28, 14, 12)),
+                .bg(Color::Rgb(22, 21, 20)),
         ),
         WordType::CodeBlock(color) => Span::styled(content, Style::default().fg(color)),
         WordType::Link | WordType::FootnoteInline => {
-            Span::styled(content, Style::default().fg(Color::Rgb(196, 62, 48)))
+            Span::styled(content, Style::default().fg(Color::Rgb(214, 208, 196)))
         }
         WordType::Strikethrough => Span::styled(
             content,
@@ -3560,7 +3558,7 @@ impl App {
     fn trigger_btn_effect(&mut self, area: Rect) {
         let effect = fx::fade_from(
             Color::Rgb(146, 136, 122),
-            Color::Rgb(48, 16, 14),
+            Color::Rgb(40, 38, 36),
             EffectTimer::from_ms(400, Interpolation::CubicOut),
         );
         self.btn_effects.push((area, effect));
@@ -4123,7 +4121,7 @@ impl App {
         // Focus indicator: subtle border highlight when in focused mode
         if self.focus_mode == FocusMode::Focused {
             let buf = frame.buffer_mut();
-            let focus_fg = Color::Rgb(168, 44, 36);
+            let focus_fg = Color::Rgb(190, 184, 170);
             // Highlight the top and bottom border of content area
             for x in content_area.x..content_area.right() {
                 for &y in &[content_area.y, content_area.bottom().saturating_sub(1)] {
@@ -4180,7 +4178,7 @@ impl App {
                 if let Some(idx) = current_hovered_link {
                     if let Some(link_rect) = self.link_areas.get(idx).copied() {
                         let hover_fx = fx::fade_from(
-                            Color::Rgb(120, 36, 30),
+                            Color::Rgb(90, 86, 80),
                             Color::Rgb(5, 4, 4),
                             (400, Interpolation::QuadOut),
                         );
@@ -4219,8 +4217,8 @@ impl App {
                     };
                     cell.set_bg(Color::Rgb(
                         r.saturating_add(boost),
-                        g.saturating_add(boost / 4),
-                        b.saturating_add(boost / 4),
+                        g.saturating_add(boost),
+                        b.saturating_add(boost),
                     ));
                 }
             }
@@ -4228,7 +4226,7 @@ impl App {
     }
 
     /// The cloth behind everything: an XOR texture folded into mirrored
-    /// tiles, which draws the lozenges of cross-stitch, in red thread on
+    /// tiles, which draws the lozenges of cross-stitch, in white thread on
     /// black, lit as if by one unsteady candle.
     fn render_background(&self, frame: &mut Frame) {
         const TILE: i64 = 12;
@@ -4272,9 +4270,9 @@ impl App {
                         0.75 + 0.25 * (x as f64 * 0.11 + y as f64 * 0.17 - t * 0.7).sin();
                     let light = thread * flicker * candle * shimmer;
 
-                    let r = (5.0 + light * 40.0) as u8;
-                    let g = (4.0 + light * 7.0) as u8;
-                    let b = (4.0 + light * 6.0) as u8;
+                    let r = (5.0 + light * 30.0) as u8;
+                    let g = (4.0 + light * 29.0) as u8;
+                    let b = (4.0 + light * 27.0) as u8;
 
                     cell.set_bg(Color::Rgb(r, g, b));
                     cell.set_fg(Color::Rgb(
@@ -4321,12 +4319,12 @@ impl App {
             } else if hovered {
                 Style::default()
                     .fg(Color::Rgb(250, 244, 228))
-                    .bg(Color::Rgb(58, 26, 22))
+                    .bg(Color::Rgb(46, 44, 42))
                     .bold()
             } else {
                 Style::default()
                     .fg(Color::Rgb(146, 136, 122))
-                    .bg(Color::Rgb(22, 12, 11))
+                    .bg(Color::Rgb(18, 17, 16))
             };
 
             for (idx, ch) in title.chars().enumerate() {
@@ -4422,7 +4420,7 @@ impl App {
         // Render the block border
         let block = Block::bordered()
             .border_type(BorderType::Rounded)
-            .border_style(Color::Rgb(88, 28, 24))
+            .border_style(Color::Rgb(70, 68, 64))
             .title(Line::from(" ╬ RATATUI ╬ ").alignment(Alignment::Center))
             .title_style(Style::default().fg(Color::Rgb(207, 181, 59)).bold());
         frame.render_widget(block, area);
@@ -4517,7 +4515,7 @@ impl App {
     fn render_ratatui(&mut self, frame: &mut Frame, area: Rect) {
         let mut lines: Vec<Line> = Vec::new();
         let mut links: Vec<PageLink> = Vec::new();
-        let heading_colors = [GOLD, COPPER];
+        let heading_colors = [BONE, SILVER];
 
         push_styled_multiline(&mut lines, RATATUI_INTRO, Style::default().fg(BONE));
         push_blank_line(&mut lines);
@@ -4557,7 +4555,7 @@ impl App {
             links,
             self.ratatui_scroll,
             hint,
-            Some(" Ratatui ".bold().fg(GOLD).into()),
+            Some(" Ratatui ".bold().fg(BONE).into()),
             Some(" github.com/gold-silver-copper ".bold().fg(COPPER).into()),
         );
     }
@@ -4582,7 +4580,7 @@ impl App {
 
         let block = Block::bordered()
             .border_type(BorderType::Rounded)
-            .border_style(Color::Rgb(88, 28, 24))
+            .border_style(Color::Rgb(70, 68, 64))
             .title(" Blog ".bold().fg(Color::Rgb(214, 208, 196)));
         let inner = block.inner(area);
         frame.render_widget(block, area);
@@ -4627,7 +4625,7 @@ impl App {
             .block(
                 Block::bordered()
                     .border_type(BorderType::Rounded)
-                    .border_style(Color::Rgb(52, 20, 18)),
+                    .border_style(Color::Rgb(44, 42, 40)),
             );
         frame.render_widget(post, scroll_area);
         self.blog_content_area = scroll_area;
@@ -4704,7 +4702,7 @@ impl App {
         // Compute click areas for each blog title relative to scroll position
         let content_inner = Block::bordered()
             .border_type(BorderType::Rounded)
-            .border_style(Color::Rgb(52, 20, 18))
+            .border_style(Color::Rgb(44, 42, 40))
             .inner(scroll_area);
 
         self.blog_item_areas.clear();
@@ -4743,18 +4741,18 @@ impl App {
             &mut lines,
             "── This Terminal ──",
             "What you see in this tab is a Rust terminal UI compiled to WebAssembly and drawn as a grid of characters by Ratzilla. Ratatui provides the widgets, layout and text; TachyonFX provides the page transitions and hover effects. There is no JavaScript framework inside it.",
-            SectionStyle::new(GOLD, BODY_TEXT_COLOR),
+            SectionStyle::new(BONE, BODY_TEXT_COLOR),
         );
         push_section(
             &mut lines,
             "── Renderers ──",
             "Ratzilla can draw the grid three ways: with WebGL2, on a 2D canvas, or as DOM elements. The buttons at the bottom right switch between them.",
-            SectionStyle::new(COPPER, BODY_TEXT_COLOR),
+            SectionStyle::new(SILVER, BODY_TEXT_COLOR),
         );
 
         lines.push(Line::styled(
             "── Interactions ──",
-            Style::default().fg(GOLD).bold(),
+            Style::default().fg(BONE).bold(),
         ));
         push_blank_line(&mut lines);
         push_bullet_list(
@@ -4810,7 +4808,7 @@ impl App {
             links,
             self.about_scroll,
             about_hint,
-            Some(" About ".bold().fg(GOLD).into()),
+            Some(" About ".bold().fg(BONE).into()),
             Some(" gold.silver.copper ".bold().fg(COPPER).into()),
         );
     }
@@ -4989,7 +4987,7 @@ impl App {
     ) -> Rect {
         let mut block = Block::bordered()
             .border_type(BorderType::Rounded)
-            .border_style(Color::Rgb(88, 28, 24));
+            .border_style(Color::Rgb(70, 68, 64));
         if let Some(title) = outer_title {
             block = block.title(title);
         }
@@ -5008,7 +5006,7 @@ impl App {
 
         let mut content_block = Block::bordered()
             .border_type(BorderType::Rounded)
-            .border_style(Color::Rgb(52, 20, 18));
+            .border_style(Color::Rgb(44, 42, 40));
         if let Some(title) = inner_title {
             content_block = content_block.title(title);
         }
@@ -5057,14 +5055,14 @@ impl App {
         } else if can_up {
             Style::default().fg(Color::Rgb(146, 136, 122))
         } else {
-            Style::default().fg(Color::Rgb(38, 22, 20))
+            Style::default().fg(Color::Rgb(34, 32, 30))
         };
         let down_style = if down_hovered {
             Style::default().fg(Color::Rgb(250, 244, 228)).bold()
         } else if can_down {
             Style::default().fg(Color::Rgb(146, 136, 122))
         } else {
-            Style::default().fg(Color::Rgb(38, 22, 20))
+            Style::default().fg(Color::Rgb(34, 32, 30))
         };
 
         frame.render_widget(
@@ -5154,7 +5152,7 @@ impl App {
                 } else {
                     // Track: subtle indicator
                     cell.set_char('│');
-                    cell.set_fg(Color::Rgb(38, 22, 20));
+                    cell.set_fg(Color::Rgb(34, 32, 30));
                 }
             }
         }
@@ -5196,7 +5194,7 @@ impl App {
         // ── outer border ────────────────────────────────────────────────
         let block = Block::bordered()
             .border_type(BorderType::Rounded)
-            .border_style(Color::Rgb(88, 28, 24))
+            .border_style(Color::Rgb(70, 68, 64))
             .title(
                 " TachyonFX DSL Showcase "
                     .bold()
@@ -5284,7 +5282,7 @@ impl App {
                     ),
                     Line::styled(
                         "─".repeat(demo_area.width as usize),
-                        Style::default().fg(Color::Rgb(88, 28, 24)),
+                        Style::default().fg(Color::Rgb(70, 68, 64)),
                     ),
                 ]),
                 demo_area,
