@@ -694,6 +694,7 @@ void main() {
   // chamfered octagon, or pearl-beaded galloon rail.
   // In ?view=embroidery, leave the hooped panel clean wool inside the wooden hoop.
   vec4 fur = vec4(1e3, 1e3, 0.0, 0.0);
+  float bPearl = 0.0;
   if (!(watching && hoopAt(c) >= 0)) {
     float fHash = hash(id * 2.13 + 7.7 + float(part) * 1.9);
     vec2 fb = vec2(0.425, 0.66);
@@ -704,6 +705,7 @@ void main() {
       float d = max(box(m, fb), 0.052 - length(abs(m) - fb));
       fur.x = abs(d) - 0.009;
       fur.y = min(fur.y, length(abs(m) - (fb - vec2(0.012))) - 0.013);
+      bPearl = 1.0;
     } else if (fHash < 0.84) {
       // Chamfered octagonal frame with delicate inner cord rule.
       vec2 am = abs(m);
@@ -711,11 +713,12 @@ void main() {
       fur.x = abs(d) - 0.009;
       fur.y = min(fur.y, abs(d + 0.022) - 0.004);
     } else {
-      // Double-beaded galloon frame.
+      // Double-beaded galloon frame (sazhenie po beli pearls).
       fur.x = abs(box(m, fb)) - 0.008;
       float bx = length(vec2(abs(m.x) - fb.x, mod(m.y, 0.08) - 0.04)) - 0.012;
       float by = length(vec2(mod(m.x, 0.08) - 0.04, abs(m.y) - fb.y)) - 0.012;
       fur.y = min(fur.y, min(abs(m.y) < fb.y - 0.03 ? bx : 1e3, abs(m.x) < fb.x - 0.03 ? by : 1e3));
+      bPearl = 1.0;
     }
     if (split) fur.y = min(fur.y, abs(box(m - off, reach - 0.03)) - 0.004);
   }
@@ -738,6 +741,7 @@ void main() {
     fur.x = min(fur.x, cw);
     fur.y = min(fur.y, cl);
     float cm = hash(vid * 1.37 + 13.9 + float(part) * 2.7);
+    bPearl = cm < 0.55 ? 1.0 : 0.0;
     if (cm < 0.45) {
       float ore = 1.0 + floor(cm / 0.45 * 3.0);
       bMetal2 = ore;
@@ -748,6 +752,7 @@ void main() {
     vec2 cid = vec2(floor(c.x / PANEL.x + 0.5), id.y);
     float style = hash(cid * 1.9 + 4.4 + float(part) * 1.7);
     frieze(x, c.y, style, fur.x, fur.y);
+    bPearl = 0.0;
     float cm = hash(cid * 3.1 + 8.8 + float(part) * 2.3);
     if (cm < 0.28) {
       float ore = 1.0 + floor(cm / 0.28 * 3.0);
@@ -757,6 +762,7 @@ void main() {
   } else if (abs(y) < 0.072) {
     // Horizontal band between rows: twin selvedge cords plus prayer or frieze.
     fur.y = min(fur.y, abs(abs(y) - 0.066) - 0.004);
+    bPearl = 0.0;
     if (abs(y) < 0.056) {
       float row = floor(c.y / PANEL.y + 0.5);
       float style = hash(vec2(row, 9.0 + float(part) * 2.1));
@@ -775,7 +781,7 @@ void main() {
     }
   }
 
-  fur.w = bMetal1 + 4.0 * bMetal2;
+  fur.w = bMetal1 + 4.0 * bMetal2 + 16.0 * bPearl;
   chalkFur = probe > 0.5 ? KNOWN : fur;
 }`;
 
@@ -1261,9 +1267,9 @@ void main() {
   vec2 m = (fract(c / PANEL) - 0.5) * PANEL;
 
   // How the panel is worked: 0 satin and fill, 1 outline, 2 applique,
-  // 3 cross-stitch, 4 couched goldwork (v prikrep).
+  // 3 cross-stitch, 4 couched goldwork (v prikrep), 5 seed-pearl couching (sazhenie po beli).
   float how = hash(id * 1.37 + 21.7 + float(part) * 2.9);
-  int mode = how < 0.42 ? 0 : (how < 0.56 ? 1 : (how < 0.72 ? 2 : (how < 0.86 ? 3 : 4)));
+  int mode = how < 0.36 ? 0 : (how < 0.49 ? 1 : (how < 0.63 ? 2 : (how < 0.76 ? 3 : (how < 0.88 ? 4 : 5))));
   vec2 ms = mode == 3 ? (floor(m * COUNT) + 0.5) / COUNT : m;
 
   // A panel is one piece, or two halves, or four quarters.
@@ -1354,8 +1360,9 @@ void main() {
     mot = g;
   }
 
+  float pearlThird = (hash(key * 1.9 + 11.3) < 0.42 || mode == 5) ? 1.0 : 0.0;
   chalkMot = vec4(mot.xyz, linen ? mot.w : 0.0);
-  chalkMeta = vec4(float(mode) / 255.0, (lay + 4.0 * metal) / 255.0, came / 255.0, 0.0);
+  chalkMeta = vec4(float(mode) / 255.0, (lay + 4.0 * metal) / 255.0, came / 255.0, pearlThird / 255.0);
   if (probe > 0.5) { chalkMot = KNOWN; chalkMeta = KNOWN; }
 }`;
 
@@ -1428,7 +1435,31 @@ void embroider(float d, vec2 n, vec3 tint, float metal, int mode, bool filled, b
   float tV = 0.5, tRun = 0.0, tSunk = 0.0, tHigh = 0.005, tSheen = 0.45, tintK = 1.0, tMetal = metal;
   bool layIt = false;
 
-  if (mode == 3) {
+  if (mode == 5 && (depth < SATIN || inner < 0.5)) {
+    // Seed-pearl couching (sazhenie po beli): spherical river pearls mapped cleanly
+    // through the single-exit thread() path so AGX register pressure stays low.
+    if (edged) {
+      float run = dot(cc, t) * THREADS;
+      vec2 dp = vec2((fract(run / 2.35) - 0.5) * 2.0, clamp((depth - 0.0085) / 0.009, -1.0, 1.0));
+      float pr = length(dp);
+      if (pr < 0.95) {
+        vec2 rad = dp / max(pr, 1e-4);
+        tSide = t * rad.x + n * rad.y;
+        tDir = vec2(-tSide.y, tSide.x);
+        tV = 0.5 + 0.48 * pr;
+        tRun = 0.0;
+        tSunk = 0.55 * pr * pr;
+        tHigh = 0.0088;
+        tSheen = 1.45;
+        tintK = 1.12;
+      } else {
+        tDir = t; tSide = n;
+        tV = 0.5 + 0.499 * max(0.0, 1.0 - depth / hw);
+        tRun = run; tSunk = 0.52; tHigh = 0.0038; tSheen = 0.38; tintK = 0.82;
+      }
+      layIt = true;
+    }
+  } else if (mode == 3) {
     if (edged) {
       tV = 0.5 + 0.499 * max(0.0, 1.0 - depth / hw);
       tRun = dot(cc, t) * THREADS;
@@ -1510,9 +1541,10 @@ void sewLetters(float ink, float metal) {
 `;
 
 const GROUND = `// ── the ground & borders ─────────────────────────────────────────────
-// Black wool twill, plus the frames, borders and running prayers sewn on it.
+// Black wool twill (with subtle pucker & draw-in beside dense stitches),
+// plus the frames, borders, clasps and running prayers sewn on it.
 
-uniform sampler2D chalk0;
+uniform sampler2D chalk0, chalk1;
 layout(location = 0) out vec4 sewnTone;   // colour (its square root), how much is thread
 layout(location = 1) out vec4 sewnLie;    // the surface's own tilt, the fibre's angle, height
 layout(location = 2) out vec4 sewnSheen;  // gloss, metal id, nearest-thread AO, metallic amount
@@ -1539,8 +1571,27 @@ void main() {
   lay = 0.0;
   ivec2 at = ivec2(gl_FragCoord.xy);
 
-  // The ground: black wool in a two-and-two twill.
-  vec2 w = c * WEAVE;
+  // Sample border & motif distance fields first so the wool twill draws in
+  // and puckers gently around dense embroidery edges.
+  vec4 fur = texelFetch(chalk0, at, 0);
+  vec2 fnx, fny;
+  facing2(fur.xy, texelFetchOffset(chalk0, at, 0, ivec2(-1, 0)).xy, texelFetchOffset(chalk0, at, 0, ivec2(1, 0)).xy,
+          texelFetchOffset(chalk0, at, 0, ivec2(0, -1)).xy, texelFetchOffset(chalk0, at, 0, ivec2(0, 1)).xy, fnx, fny);
+  vec2 m0 = texelFetch(chalk1, at, 0).xy;
+  vec2 mR = texelFetchOffset(chalk1, at, 0, ivec2(1, 0)).xy;
+  vec2 mU = texelFetchOffset(chalk1, at, 0, ivec2(0, 1)).xy;
+  float dMot = min(m0.x, m0.y);
+  float nearB = min(fur.x, fur.y);
+  float nearEmb = min(nearB, dMot);
+  vec2 gMot = vec2(min(mR.x, mR.y) - dMot, min(mU.x, mU.y) - dMot);
+  vec2 gEmb = dMot < nearB
+    ? gMot * inversesqrt(dot(gMot, gMot) + 1e-12)
+    : (fur.x < fur.y ? vec2(fnx.x, fny.x) : vec2(fnx.y, fny.y));
+  float pull = nearEmb > 0.0 ? exp(-nearEmb * 95.0) * smoothstep(0.0, 0.0025, nearEmb) : 0.0;
+
+  // The ground: black wool in a two-and-two twill, gently drawn toward stitch edges.
+  vec2 wc = c - gEmb * (0.0022 * pull);
+  vec2 w = wc * WEAVE;
   vec2 wi = floor(w), wf = fract(w) - 0.5;
   float turn = mod(wi.x + wi.y, 4.0);
   bool warp = turn < 2.0;
@@ -1558,28 +1609,27 @@ void main() {
   albedo = WOOL * nap * mix(1.0, (0.25 + 0.95 * crest) * (0.7 + 0.6 * fibre), seen) * (1.0 + 1.5 * stray * seen);
   vec2 walong = warp ? vec2(0.0, 1.0) : vec2(1.0, 0.0);
   alongA = warp ? 1.5707963 : 0.0;
-  tilt = ((warp ? vec2(1.0, 0.0) : vec2(0.0, 1.0)) * f * 1.5 - walong * cos(3.14159 * s) * 0.45 * round_) * seen;
+  float puckU = clamp(nearEmb / 0.022, 0.0, 1.0);
+  float puckEnv = nearEmb > 0.0 ? exp(-nearEmb * 65.0) * seen : 0.0;
+  tilt = ((warp ? vec2(1.0, 0.0) : vec2(0.0, 1.0)) * f * 1.5 - walong * cos(3.14159 * s) * 0.45 * round_) * seen
+       + gEmb * (0.19 * cos(puckU * 3.14159) * puckEnv);
   gloss = 0.05;
-  height = 0.0;
+  height = 0.0012 * sin(puckU * 3.14159) * puckEnv;
   raised = 0.0;
   ore_ = 0.0;
   oreId = 0.0;
 
-  vec4 fur = texelFetch(chalk0, at, 0);
-  vec2 fnx, fny;
-  facing2(fur.xy, texelFetchOffset(chalk0, at, 0, ivec2(-1, 0)).xy, texelFetchOffset(chalk0, at, 0, ivec2(1, 0)).xy,
-          texelFetchOffset(chalk0, at, 0, ivec2(0, -1)).xy, texelFetchOffset(chalk0, at, 0, ivec2(0, 1)).xy, fnx, fny);
   float bFlags = floor(fur.w + 0.5);
   float bMetal1 = mod(bFlags, 4.0);
   float bMetal2 = mod(floor(bFlags / 4.0), 4.0);
+  bool bPearl = floor(bFlags / 16.0) >= 0.5;
   embroider(fur.x, vec2(fnx.x, fny.x), WHITE, bMetal1, 0, true, true, true);
-  embroider(fur.y, vec2(fnx.y, fny.y), LINEN, bMetal2, 3, true, true, true);
+  embroider(fur.y, vec2(fnx.y, fny.y), LINEN, bMetal2, bPearl ? 5 : 3, true, true, true);
   sewLetters(fur.z, 0.0);
 
-  float near = min(fur.x, fur.y);
   sewnTone = vec4(sqrt(albedo), raised);
   sewnLie = vec4(tilt, alongA, height);
-  sewnSheen = vec4(gloss * 0.5, oreId / 3.0, clamp(near / 0.016, 0.0, 1.0), ore_);
+  sewnSheen = vec4(gloss * 0.5, oreId / 3.0, clamp(nearB / 0.016, 0.0, 1.0), ore_);
   if (probe > 0.5) { sewnTone = KNOWN; sewnLie = KNOWN; sewnSheen = KNOWN; }
 }`;
 
@@ -1645,9 +1695,10 @@ void main() {
     bool edge = mod(came, 8.0) >= 4.0;
     bool linen = mod(came, 16.0) >= 8.0;
     bool third = came >= 16.0;
+    bool pearlThird = meta.a >= 0.5;
 
     vec4 mot = texelFetch(chalk1, at, 0);
-    if ((mode == 0 || mode == 2) && -mot.x >= SATIN ? fill : edge) near = min(near, mot.x);
+    if ((mode == 0 || mode == 2 || mode == 5) && -mot.x >= SATIN ? fill : edge) near = min(near, mot.x);
     if (linen) near = min(near, mot.y);
     if (third) near = min(near, mot.z);
 
@@ -1662,13 +1713,13 @@ void main() {
       vec4 deep = texture(chalk1, (gl_FragCoord.xy - nm * (SATIN + 0.018 + dm) / pix) / size);
       inner = step((over ? deep.y : deep.x), -SATIN - 0.012);
       embroider(dm, nm, over ? LINEN : WHITE, mode == 4 && !over ? metal : 0.0,
-                over && (mode == 2 || mode == 4) ? 0 : mode, over || fill, over || edge, !over && under);
+                over && (mode == 2 || mode == 4 || mode == 5) ? 0 : mode, over || fill, over || edge, !over && under);
     }
     if (third && mot.z < pix) {
       inner = 0.0;
       vec2 nz = facing1(mot.z, texelFetchOffset(chalk1, at, 0, ivec2(-1, 0)).z, texelFetchOffset(chalk1, at, 0, ivec2(1, 0)).z,
                         texelFetchOffset(chalk1, at, 0, ivec2(0, -1)).z, texelFetchOffset(chalk1, at, 0, ivec2(0, 1)).z);
-      embroider(mot.z, nz, LINEN, metal, 3, true, true, false);
+      embroider(mot.z, nz, LINEN, metal, pearlThird ? 5 : 3, true, true, false);
     }
     sewLetters(mot.w, 0.0);
   }
@@ -1696,6 +1747,7 @@ const LIGHT = `// ── the light ───────────────
 // The sewn cloth is hung in folds by a candle and a swinging lamp.
 
 uniform sampler2D tone, lie, sheen;
+uniform vec2 pointer;   // subtle lamp parallax in [-1, 1]
 out vec4 colour;
 
 const vec3 GOLD = vec3(0.624, 0.462, 0.043);
@@ -1778,8 +1830,9 @@ void main() {
   float shine = (pow(across, tight) + 0.35 * pow(across, tight * 0.22)) * facingL;
   // Wool has no shine, but its nap glows where the light grazes it.
   float graze = pow(1.0 - clamp(N.z, 0.0, 1.0), 2.0) + 0.5 * pow(1.0 - clamp(turned, 0.0, 1.0), 4.0) * facingL;
-  // The lamp, swinging slowly on its chain: its light crosses the silk.
-  vec3 reachM = vec3(0.62 + 0.3 * sin(time * 0.21), -0.38 + 0.1 * sin(time * 0.42 + 1.0), 0.42) - P;
+  // The lamp, swinging slowly on its chain (and gently following pointer tilt): its light crosses the silk.
+  vec3 reachM = vec3(0.62 + 0.3 * sin(time * 0.21) + pointer.x * 0.52,
+                     -0.38 + 0.1 * sin(time * 0.42 + 1.0) + pointer.y * 0.40, 0.42) - P;
   float awayM = dot(reachM, reachM);
   vec3 M = reachM * inversesqrt(awayM);
   vec3 lamp = vec3(1.0, 0.84, 0.66) * 0.5 / (1.0 + 5.0 * awayM * awayM + awayM) * open;
@@ -1992,13 +2045,31 @@ void main() {
   colour = probe > 0.5 ? KNOWN : vec4(s, 1.0);
 }`;
 
-const FINAL = `// The picture: the glow added, the corners darkened, and the light fitted
-// to the screen.
+const FINAL = `// The picture: the glow added, whisper-subtle candle dust motes, the corners
+// darkened, and the light fitted to the screen.
 uniform sampler2D glow;
 uniform float time;
+
+float moteLayer(vec2 uv, float scale, float seed, float speed) {
+  vec2 p = uv * scale + vec2(-0.014, -speed) * time;
+  p.x += 0.22 * sin(p.y * 1.4 + time * 0.35 + seed);
+  vec2 id = floor(p), f = fract(p) - 0.5;
+  vec2 h = fract(sin(vec2(dot(id, vec2(127.1, 311.7)) + seed, dot(id, vec2(269.5, 183.3)) + seed)) * 43758.5453);
+  if (h.x < 0.91) return 0.0;
+  vec2 pos = (h - 0.5) * 0.62;
+  float r = length(f - pos);
+  float twinkle = 0.45 + 0.55 * sin(time * (1.1 + h.y * 1.9) + h.x * 60.0);
+  return smoothstep(0.085, 0.012, r) * twinkle;
+}
+
 void main() {
   vec2 uv = gl_FragCoord.xy / size;
   vec3 seenAs = texture(scene, uv).rgb + 0.35 * texture(glow, uv).rgb;
+  // Whisper-subtle rising candle dust motes in the warm upper-left light cone.
+  vec2 aspectUv = vec2(uv.x * (size.x / max(size.y, 1.0)), uv.y);
+  float cone = exp(-length(uv - vec2(0.16, 0.84)) * 2.15);
+  float motes = moteLayer(aspectUv, 6.5, 1.7, 0.032) + 0.65 * moteLayer(aspectUv, 11.5, 9.3, 0.022);
+  seenAs += vec3(1.0, 0.87, 0.66) * motes * cone * 0.16;
   vec2 v = uv - 0.5;
   seenAs *= 1.04 - 0.8 * dot(v, v);
   // A film's curve: a toe that keeps black wool black, a shoulder that
@@ -2353,7 +2424,19 @@ function glCloth(canvas, lost, insist) {
   let arrived = -10;
   let started = null;   // when the hoop was brought into view, or null
   let checkedFirst = false;
+  let ptrX = 0, ptrY = 0, tgtX = 0, tgtY = 0;
   const born = performance.now();
+
+  const onMove = (e) => {
+    tgtX = Math.max(-1, Math.min(1, (e.clientX / Math.max(window.innerWidth, 1)) * 2 - 1));
+    tgtY = Math.max(-1, Math.min(1, 1 - (e.clientY / Math.max(window.innerHeight, 1)) * 2));
+  };
+  const onLeave = () => { tgtX = 0; tgtY = 0; };
+  if (!still) {
+    window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('pointerleave', onLeave, { passive: true });
+    window.addEventListener('blur', onLeave);
+  }
 
   const fit = () => {
     const dense = Math.min(window.devicePixelRatio || 1, 2);
@@ -2389,6 +2472,10 @@ function glCloth(canvas, lost, insist) {
     gl.useProgram(programs.pattern.program);
     gl.uniform1i(programs.pattern.at('part'), part);
     gl.uniform1f(programs.pattern.at('arrival'), Math.min(1, (seconds - arrived) / 2.4));
+    ptrX += (tgtX - ptrX) * 0.07;
+    ptrY += (tgtY - ptrY) * 0.07;
+    gl.useProgram(programs.light.program);
+    gl.uniform2f(programs.light.at('pointer'), ptrX, ptrY);
     gl.useProgram(programs.machine.program);
     gl.uniform4fv(programs.machine.at('head'), hoops.heads);
     gl.uniform1fv(programs.machine.at('headStyle'), hoops.styles);
@@ -2432,6 +2519,9 @@ function glCloth(canvas, lost, insist) {
     if (over) return;
     over = true;
     window.removeEventListener('resize', once);
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerleave', onLeave);
+    window.removeEventListener('blur', onLeave);
     if (performance.now() - born < 5000) remember();
     lost();
   });
