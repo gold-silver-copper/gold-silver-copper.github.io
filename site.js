@@ -294,13 +294,13 @@ vec3 folds(vec2 p) {
 float drape(vec2 p) {
   vec3 f = folds(p);
   float deep = 0.7 + 0.3 * sin(1.7 * p.x + 0.6 * p.y + 0.02 * time);
-  return deep * (0.075 * sin(f.x) + 0.03 * sin(f.y)) + 0.011 * sin(f.z);
+  return deep * (0.075 * sin(f.x) + 0.024 * sin(f.y)) + 0.005 * sin(f.z);
 }
 // Where on the cloth the eye looks: cloth is measured along its surface, so
 // more of it is seen on a slope than on a crest.
 vec2 cloth(vec2 p) {
   vec3 f = folds(p);
-  float taken = 0.0098 * sin(2.0 * f.x) + 0.0029 * sin(2.0 * f.y) + 0.0009 * sin(2.0 * f.z);
+  float taken = 0.0098 * sin(2.0 * f.x) + 0.0019 * sin(2.0 * f.y) + 0.0002 * sin(2.0 * f.z);
   return vec2(p.x + taken, p.y) * ZOOM + vec2(0.5 + 0.2 * sin(time * 0.017), time * 0.014);
 }
 // Where this pixel is on the screen, and (c) on the cloth.
@@ -903,23 +903,25 @@ layout(location = 1) out vec4 sewnLie;    // the surface's own tilt, the fibre's
 layout(location = 2) out vec4 sewnSheen;  // gloss, tightness, fuzz, metal
 
 const float SATIN = 0.024;
+const float WEAVE = 96.0;          // yarns of the wool to the cloth's unit
 
 // Linear colours.
-const vec3 WOOL = vec3(0.0195, 0.0165, 0.0155);
-const vec3 WHITE = vec3(0.86, 0.84, 0.78);
+const vec3 WOOL = vec3(0.0175, 0.0170, 0.0180);
+const vec3 WHITE = vec3(0.76, 0.74, 0.69);
 const vec3 LINEN = vec3(0.42, 0.41, 0.39);
 const vec3 GOLD = vec3(0.624, 0.462, 0.043);
 const vec3 SILVER = vec3(0.60, 0.61, 0.63);
 const vec3 COPPER = vec3(0.48, 0.17, 0.035);
 
 float fine;    // how well single threads can be seen, 0 to 1
+float inner;   // 1 where a shape is wide enough to have a fill inside its satin edge, else 0
 float lay;     // which way a fill is laid, 0 to 3
 
 // The surface being built up at this pixel.
 vec2 cc;
 vec3 albedo;
 vec2 tilt, along;
-float gloss, tight, fuzz, height, raised, ore_;
+float gloss, height, raised, ore_;
 
 float layAngle() {
   return 0.39 + 0.785 * lay;
@@ -928,25 +930,28 @@ float layAngle() {
 // ── stitches ─────────────────────────────────────────────────────────
 
 // Lays one thread on the surface. dir is the way it runs and side the way
-// across it; f is where across it this point is, -0.5 to 0.5; run is how
-// far along it, in its own widths; sunk is how far it has dived toward a
-// needle hole; high is how far it stands above the wool.
-void thread(float cover, vec3 tint, vec2 dir, vec2 side, float f, float run, float sunk, float high, float sheen, float metal) {
+// across it; v counts threads across, so its whole part says which thread
+// this is and the rest where across it; run is how far along it, in its
+// own widths; sunk is how far it has dived toward a needle hole; high is
+// how far it stands above the wool.
+void thread(float cover, vec3 tint, vec2 dir, vec2 side, float v, float run, float sunk, float high, float sheen, float metal) {
   if (cover <= 0.0) return;
+  float id = floor(v), f = v - id - 0.5;
   float crest = 1.0 - 4.0 * f * f;
-  // Two plies, twisted.
+  // No two stitches are alike: each has its own tension and its own slant.
+  float own = hash(vec2(id, 3.7));
+  // Two plies, twisted, each of many filaments.
   float ply = 0.5 + 0.5 * sin(6.2832 * (0.8 * run + 1.3 * f));
-  float kept = mix(0.9, (0.5 + 0.5 * crest) * (0.84 + 0.16 * ply) * (1.0 - 0.55 * sunk), fine);
+  float filament = noise(vec2(f * 10.0 + id * 13.0, run * 0.5));
+  float kept = mix(0.88, (0.18 + 0.82 * crest) * (0.8 + 0.2 * ply) * (0.86 + 0.28 * filament) * (0.9 + 0.2 * own) * (1.0 - 0.6 * sunk), fine);
   float is = step(0.5, metal);
   vec3 ore = metal < 1.5 ? GOLD : (metal < 2.5 ? SILVER : COPPER);
   albedo = mix(albedo, mix(tint, ore * 0.55, is) * kept, cover);
-  tilt = mix(tilt, (side * f * 1.6 + dir * (ply - 0.5) * 0.3) * fine, cover);
+  tilt = mix(tilt, (side * f * 1.8 + dir * (ply - 0.5) * 0.3) * fine, cover);
   ore_ = mix(ore_, is, cover);
   gloss = mix(gloss, mix(sheen, 1.7, is), cover);
-  tight = mix(tight, mix(36.0, 70.0, is), cover);
-  fuzz = mix(fuzz, 0.2 - 0.2 * is, cover);
   height = mix(height, high * (1.0 - 0.8 * sunk), cover);
-  if (cover > 0.5) along = dir;
+  if (cover > 0.5) along = dir + side * (own - 0.5) * 0.3 * fine;
   raised = max(raised, cover);
 }
 
@@ -970,7 +975,7 @@ void embroider(float d, vec2 n, vec3 tint, float metal, int mode, bool filled, b
 
   if (mode == 3) {
     if (!edged) return;
-    thread(cover, tint, t, n, 0.5 * max(0.0, 1.0 - depth / hw), dot(cc, t) * THREADS, 0.0, 0.005, 0.45, metal);
+    thread(cover, tint, t, n, 0.5 + 0.499 * max(0.0, 1.0 - depth / hw), dot(cc, t) * THREADS, 0.0, 0.005, 0.45, metal);
     return;
   }
   if (mode == 1) {
@@ -979,15 +984,15 @@ void embroider(float d, vec2 n, vec3 tint, float metal, int mode, bool filled, b
     float e = pix * THREADS;
     float run = dot(cc, t) * THREADS;
     float g = fract(run / 4.0 + 0.5 * floor(v)) - 0.5;
-    thread(cover * (1.0 - smoothstep(2.0 - e, 2.0 + e, v)), tint, t, -n, fract(v) - 0.5, run,
+    thread(cover * (1.0 - smoothstep(2.0 - e, 2.0 + e, v)), tint, t, -n, v, run,
            smoothstep(0.36, 0.5, abs(g)), 0.004, 0.45, metal);
     return;
   }
-  if (depth < SATIN) {
+  if (depth < SATIN || inner < 0.5) {
     if (edged) {
       // The stitch dives at the edge, and where the fill begins.
-      float sunk = max(1.0 - smoothstep(0.0, 0.004, depth), smoothstep(SATIN - 0.005, SATIN, depth));
-      thread(cover, tint, n, t, fract(dot(cc, t) * THREADS) - 0.5, depth * THREADS, sunk, 0.006, 0.5, metal);
+      float sunk = max(1.0 - smoothstep(0.0, 0.004, depth), inner * smoothstep(SATIN - 0.005, SATIN, depth));
+      thread(cover, tint, n, t, dot(cc, t) * THREADS, depth * THREADS, sunk, 0.006, 0.5, metal);
       return;
     }
   } else if (filled) {
@@ -995,25 +1000,35 @@ void embroider(float d, vec2 n, vec3 tint, float metal, int mode, bool filled, b
       vec2 w = cc * THREADS * 1.25, wi = floor(w), wf = fract(w) - 0.5;
       bool warp = mod(wi.x + wi.y, 2.0) < 1.0;
       thread(cover, tint * 0.9, warp ? vec2(0.0, 1.0) : vec2(1.0, 0.0), warp ? vec2(1.0, 0.0) : vec2(0.0, 1.0),
-             warp ? wf.x : wf.y, warp ? w.y : w.x, 0.6 * smoothstep(0.25, 0.5, abs(warp ? wf.y : wf.x)), 0.003, 0.06, 0.0);
+             warp ? w.x : w.y, warp ? w.y : w.x, 0.6 * smoothstep(0.25, 0.5, abs(warp ? wf.y : wf.x)), 0.003, 0.06, 0.0);
     } else {
       float v = dot(cc, across) * THREADS, row = floor(v);
       float run = dot(cc, dir) * THREADS;
       float g = fract(run / 7.0 + mod(row, 3.0) / 3.0) - 0.5;
-      thread(cover, tint, dir, across, fract(v) - 0.5, run, smoothstep(0.38, 0.5, abs(g)), 0.0045, 0.45, metal);
+      thread(cover, tint, dir, across, v, run, smoothstep(0.38, 0.5, abs(g)), 0.0045, 0.45, metal);
     }
     return;
   }
   if (under) {
     // Underlay: a few thin threads across the way the fill will go.
     float f = (fract(dot(cc, dir) * THREADS / 3.5) - 0.5) * 3.5;
-    thread(cover * (1.0 - smoothstep(0.45, 0.55, abs(f))), tint * 0.85, across, dir, clamp(f, -0.5, 0.5),
+    thread(cover * (1.0 - smoothstep(0.45, 0.55, abs(f))), tint * 0.85, across, dir, clamp(f, -0.5, 0.499) + 0.5,
            dot(cc, across) * THREADS, 0.0, 0.002, 0.4, metal);
   }
 }
 
-vec2 facing(float d) {
-  return normalize(vec2(dFdx(d), dFdy(d)) + 1e-9);
+// Which way the edges of four shapes face here, from the chalk either
+// side. Down the middle of a narrow shape the distance has a ridge, and a
+// difference taken across it points nowhere, so the steeper side is kept.
+void facing(vec4 here, vec4 left, vec4 right, vec4 down, vec4 up, out vec4 nx, out vec4 ny) {
+  vec4 a = right - here, b = here - left;
+  nx = mix(a, b, step(abs(a), abs(b)));
+  a = up - here;
+  b = here - down;
+  ny = mix(a, b, step(abs(a), abs(b)));
+  vec4 r = inversesqrt(nx * nx + ny * ny + 1e-18);
+  nx *= r;
+  ny *= r;
 }
 
 void main() {
@@ -1022,47 +1037,76 @@ void main() {
   cc = c;
   fine = clamp(1.7 - THREADS * pix * 3.0, 0.0, 1.0);
   ivec2 at = ivec2(gl_FragCoord.xy);
-  vec4 fur = texelFetch(chalk0, at, 0), mot = texelFetch(chalk1, at, 0);
-  float how = fur.w;
+
+  // The ground: black wool in a two-and-two twill. Each yarn floats over
+  // two and dives under two, a step along in every row, which draws the
+  // diagonal wale. A yarn is round, arches along its float, is spun of
+  // fibres that lie askew to it, and is never quite as thick as the next.
+  vec2 w = c * WEAVE;
+  vec2 wi = floor(w), wf = fract(w) - 0.5;
+  float turn = mod(wi.x + wi.y, 4.0);
+  bool warp = turn < 2.0;
+  float seen = clamp(1.7 - WEAVE * pix * 3.0, 0.0, 1.0);
+  float yarn = warp ? wi.x : wi.y + 57.0;
+  float f = warp ? wf.x : wf.y;                                  // across the yarn
+  float s = 0.5 * (warp ? turn + wf.y : turn - 2.0 + wf.x) + 0.25;   // along its float, 0 to 1
+  float thick = 0.40 + 0.09 * hash(vec2(yarn, 3.0)) + 0.05 * noise(vec2(yarn, 0.37 * (warp ? w.y : w.x)));
+  float round_ = sqrt(clamp(1.0 - f * f / (thick * thick), 0.0, 1.0));
+  float arch = sin(3.14159 * s);
+  float crest = round_ * (0.35 + 0.65 * arch);
+  float fibre = noise(vec2((f + 1.1 * s) * 11.0 + yarn * 7.3, s * 2.5 + yarn));
+  float nap = 0.75 + 0.5 * noise(c * vec2(9.0, 14.0)) * noise(c * vec2(47.0, 31.0) + 9.0);
+  // Loose fibres stand out of the cloth and catch the light.
+  float stray = smoothstep(0.84, 0.97, max(noise(rot(0.6) * c * vec2(1100.0, 70.0)), noise(rot(-0.9) * c * vec2(70.0, 1100.0) + 5.0)));
+  albedo = WOOL * nap * mix(1.0, (0.25 + 0.95 * crest) * (0.7 + 0.6 * fibre), seen) * (1.0 + 1.5 * stray * seen);
+  along = warp ? vec2(0.0, 1.0) : vec2(1.0, 0.0);
+  tilt = ((warp ? vec2(1.0, 0.0) : vec2(0.0, 1.0)) * f * 1.5 - along * cos(3.14159 * s) * 0.45 * round_) * seen;
+  gloss = 0.05;
+  height = 0.0;
+  raised = 0.0;
+  ore_ = 0.0;
+
+  // The stitches: first what every panel has, then the piece's own.
+  inner = 0.0;
+  vec4 fur = texelFetch(chalk0, at, 0), nx, ny;
+  facing(fur, texelFetchOffset(chalk0, at, 0, ivec2(-1, 0)), texelFetchOffset(chalk0, at, 0, ivec2(1, 0)),
+         texelFetchOffset(chalk0, at, 0, ivec2(0, -1)), texelFetchOffset(chalk0, at, 0, ivec2(0, 1)), nx, ny);
+  embroider(fur.x, vec2(nx.x, ny.x), WHITE, 0.0, 0, true, true, true);
+  embroider(fur.y, vec2(nx.y, ny.y), LINEN, 0.0, 3, true, true, true);
+  float ink = fur.z, how = fur.w;
   float came = floor(how / 64.0);
   how -= 64.0 * came;
   float metal = floor(how / 16.0);
   how -= 16.0 * metal;
   lay = floor(how / 4.0);
   int mode = int(how - 4.0 * lay);
-  bool under = mod(came, 2.0) >= 1.0, filled = mod(came, 4.0) >= 2.0, edged = mod(came, 8.0) >= 4.0;
   bool linen = mod(came, 16.0) >= 8.0, third = came >= 16.0;
-
-  // The ground: black wool in a twill.
-  vec2 w = c * 96.0;
-  vec2 wi = floor(w), wf = fract(w) - 0.5;
-  bool warp = mod(wi.x + wi.y, 4.0) < 2.0;
-  float seen = clamp(1.7 - 96.0 * pix * 3.0, 0.0, 1.0);
-  float below = warp ? abs(wf.y) : abs(wf.x);
-  float nap = 0.7 + 0.6 * noise(c * vec2(240.0, 80.0));
-  albedo = WOOL * nap * (1.0 - 0.5 * seen * smoothstep(0.3, 0.5, below));
-  tilt = (warp ? vec2(wf.x, 0.0) : vec2(0.0, wf.y)) * 1.2 * seen;
-  along = warp ? vec2(0.0, 1.0) : vec2(1.0, 0.0);
-  gloss = 0.04;
-  tight = 5.0;
-  fuzz = 1.0;
-  height = 0.0;
-  raised = 0.0;
-  ore_ = 0.0;
-
-  // The stitches.
-  embroider(fur.x, facing(fur.x), WHITE, 0.0, 0, true, true, true);
-  embroider(fur.y, facing(fur.y), LINEN, 0.0, 3, true, true, true);
-  embroider(mot.x, facing(mot.x), WHITE, 0.0, mode, filled, edged, under);
-  embroider(mot.y, facing(mot.y), LINEN, 0.0, mode == 2 ? 0 : mode, linen, linen, false);
-  embroider(mot.z, facing(mot.z), LINEN, metal, 3, third, third, false);
+  vec4 mot = texelFetch(chalk1, at, 0);
+  facing(mot, texelFetchOffset(chalk1, at, 0, ivec2(-1, 0)), texelFetchOffset(chalk1, at, 0, ivec2(1, 0)),
+         texelFetchOffset(chalk1, at, 0, ivec2(0, -1)), texelFetchOffset(chalk1, at, 0, ivec2(0, 1)), nx, ny);
+  // The linen thread is sewn after the white and lies over it. Only the
+  // upper of the two is worked here: where they overlap the linen's edge
+  // is cut sharp, and everywhere else it is as soft as any other.
+  bool over = linen && mot.y < pix && (mot.y < 0.0 || mot.x > pix);
+  float dm = over ? mot.y : mot.x;
+  vec2 nm = over ? vec2(nx.y, ny.y) : vec2(nx.x, ny.x);
+  // A shape is filled only if it is wide enough to be worth it, which is
+  // seen by looking a few threads further in than a satin edge reaches.
+  // Anything narrower is one satin column from side to side.
+  vec4 deep = texture(chalk1, (gl_FragCoord.xy - nm * (SATIN + 0.018 + dm) / pix) / size);
+  inner = step((over ? deep.y : deep.x), -SATIN - 0.012);
+  embroider(dm, nm, over ? LINEN : WHITE, 0.0,
+            over && mode == 2 ? 0 : mode, over || mod(came, 4.0) >= 2.0, over || mod(came, 8.0) >= 4.0,
+            !over && mod(came, 2.0) >= 1.0);
+  inner = 0.0;
+  embroider(mot.z, vec2(nx.z, ny.z), LINEN, metal, 3, third, third, false);
   {
     // Letters, in short fill stitches.
-    float ink = smoothstep(0.3, 0.6, fur.z);
+    ink = smoothstep(0.3, 0.6, ink);
     vec2 dir = vec2(cos(0.35), sin(0.35)), across = vec2(-dir.y, dir.x);
     float v = dot(c, across) * THREADS, run = dot(c, dir) * THREADS;
     float g = fract(run / 4.0 + mod(floor(v), 3.0) / 3.0) - 0.5;
-    thread(ink, WHITE, dir, across, fract(v) - 0.5, run, smoothstep(0.36, 0.5, abs(g)), 0.004, 0.45, 0.0);
+    thread(ink, WHITE, dir, across, v, run, smoothstep(0.36, 0.5, abs(g)), 0.004, 0.45, 0.0);
   }
 
   // What the needle has really laid, stitch by stitch.
@@ -1071,12 +1115,13 @@ void main() {
     vec4 ply = textureLod(work, vec3(fract(c / PANEL), float(hoop)), 0.0);
     vec2 axis = normalize(ply.rg * 255.0 - 128.0 + 0.001);
     float cover = smoothstep(0.0, 0.12, ply.a);
-    thread(cover, WHITE * ply.b, axis, vec2(-axis.y, axis.x), 0.0, 0.0, 0.0, ply.a * 0.011, ply.b * 0.65, 0.0);
+    thread(cover, WHITE * ply.b, axis, vec2(-axis.y, axis.x), 0.5, 0.0, 0.0, ply.a * 0.011, ply.b * 0.65, 0.0);
   }
 
   sewnTone = vec4(sqrt(albedo), raised);
   sewnLie = vec4(tilt, atan(along.y, along.x), height);
-  sewnSheen = vec4(gloss * 0.5, tight / 80.0, fuzz, ore_);
+  // How tightly a thread shines, and how much nap is left, follow from what it is.
+  sewnSheen = vec4(gloss * 0.5, (6.0 + 30.0 * raised + 34.0 * ore_) / 80.0, 1.0 - 0.8 * raised - 0.2 * ore_, ore_);
   if (probe > 0.5) { sewnTone = KNOWN; sewnLie = KNOWN; sewnSheen = KNOWN; }
 }`;
 
@@ -1087,7 +1132,7 @@ uniform sampler2D chalk0, chalk1, tone, lie, sheen;
 uniform vec4 head[12];   // each hoop's last hole and its needle
 out vec4 colour;
 
-const vec3 WHITE = vec3(0.86, 0.84, 0.78);
+const vec3 WHITE = vec3(0.76, 0.74, 0.69);
 const vec3 GOLD = vec3(0.624, 0.462, 0.043);
 const vec3 SILVER = vec3(0.60, 0.61, 0.63);
 const vec3 COPPER = vec3(0.48, 0.17, 0.035);
@@ -1140,39 +1185,56 @@ void main() {
   vec3 N = normalize(vec3(-grade, 1.0));
   vec3 T = normalize(vec3(along, dot(along, grade)));
 
-  // Shadow: of the folds on each other, and of the embroidery on what
-  // lies beyond it from the candle.
+  // Shadow: of the folds on each other, softer the farther the fold that
+  // casts it, and of the embroidery on what lies beyond it from the candle.
   float lit = 1.0;
-  for (int i = 1; i <= 6; i++) {
-    float d = 0.022 * float(i) * (1.0 + 0.25 * float(i));
-    lit = min(lit, 1.0 - smoothstep(0.0, 0.035, drape(p + toward * d) - stood - rise * d));
+  for (int i = 1; i <= 7; i++) {
+    float d = 0.016 * float(i) * (1.0 + 0.3 * float(i));
+    lit = min(lit, smoothstep(-0.3, 0.45, rise - (drape(p + toward * d) - stood) / d));
   }
-  lit = 0.1 + 0.9 * lit;
+  lit = 0.04 + 0.96 * lit;
   float shade = 0.0;
   for (int i = 1; i <= 5; i++) {
     float d = 0.0024 * float(i);
     float over = texture(lie, uv + toward * (d / pix) * px).w - height;
     shade = max(shade, smoothstep(0.0, 0.002, over - rise * d * 0.25));
   }
-  lit *= 1.0 - 0.6 * shade;
-  float open = clamp(0.78 + stood * 3.5, 0.35, 1.1);
-  open *= mix(1.0, 0.6 + 0.4 * smoothstep(0.0, 0.012, here), 1.0 - raised);
+  lit *= 1.0 - 0.75 * shade;
+  // Less of the room is seen from the bottom of a fold, or from beside a
+  // raised stitch.
+  float open = clamp(0.72 + stood * 4.5, 0.25, 1.1);
+  open *= mix(1.0, 0.5 + 0.5 * smoothstep(0.0, 0.012, here), 1.0 - raised);
 
-  // Light.
-  vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
+  // Light: a candle, which is nearly all of it; a little of the night
+  // from the window opposite; and what the room gives back.
+  vec3 V = vec3(0.0, 0.0, 1.0);
+  vec3 H = normalize(L + V);
   float turned = dot(N, L);
-  float wrap = clamp((turned + 0.3) / 1.3, 0.0, 1.0);
-  vec3 warm = vec3(1.0, 0.93, 0.84) * flame * 3.2 / (1.0 + 2.4 * away);
+  float wrap = clamp((turned + 0.25) / 1.25, 0.0, 1.0);
+  vec3 warm = vec3(1.0, 0.89, 0.74) * flame * 1.35 / (1.0 + 3.4 * away * away + 0.9 * away);
+  // A thread shines in a line across itself: once from its surface, and
+  // again, wider and coloured, from light that went in and came back out.
   float th = dot(T, H);
-  float shine = pow(max(1.0 - th * th, 0.0), tight) * smoothstep(-0.1, 0.3, turned);
-  float rim = pow(1.0 - clamp(N.z, 0.0, 1.0), 2.0);
-  vec3 L2 = normalize(vec3(0.8, -0.45, 0.7) - P);
-  vec3 cool = vec3(0.22, 0.27, 0.4) * 0.3 * clamp(0.5 + 0.5 * dot(N, L2), 0.0, 1.0);
-  vec3 dusk = vec3(0.05, 0.045, 0.05);
+  float across = sqrt(max(1.0 - th * th, 0.0));
+  float facingL = smoothstep(-0.1, 0.3, turned);
+  float shine = (pow(across, tight) + 0.35 * pow(across, tight * 0.22)) * facingL;
+  // Wool has no shine, but its nap glows where the light grazes it.
+  float graze = pow(1.0 - clamp(N.z, 0.0, 1.0), 2.0) + 0.5 * pow(1.0 - clamp(turned, 0.0, 1.0), 4.0) * facingL;
+  // The lamp, swinging slowly on its chain: its light crosses the silk.
+  vec3 reachM = vec3(0.62 + 0.3 * sin(time * 0.21), -0.38 + 0.1 * sin(time * 0.42 + 1.0), 0.42) - P;
+  float awayM = dot(reachM, reachM);
+  vec3 M = reachM * inversesqrt(awayM);
+  vec3 lamp = vec3(1.0, 0.84, 0.66) * 0.5 / (1.0 + 5.0 * awayM * awayM + awayM) * open;
+  float turnedM = dot(N, M);
+  float tm = dot(T, normalize(M + V));
+  float acrossM = sqrt(max(1.0 - tm * tm, 0.0));
+  float shineM = (pow(acrossM, tight) + 0.35 * pow(acrossM, tight * 0.22)) * smoothstep(-0.1, 0.3, turnedM);
+  vec3 night = vec3(0.20, 0.27, 0.42) * 0.085 * (0.75 + 0.25 * dot(N, normalize(vec3(0.6, -0.3, 0.75))));
+  vec3 dusk = vec3(0.016, 0.014, 0.015);
 
-  vec3 seenAs = albedo * (warm * wrap * lit + (cool + dusk) * open)
-              + glint * gloss * shine * warm * lit
-              + (albedo + 0.012) * fuzz * rim * (warm * lit + cool) * 1.5;
+  vec3 seenAs = albedo * (warm * wrap * lit + lamp * clamp((turnedM + 0.25) / 1.25, 0.0, 1.0) + (night + dusk) * open)
+              + glint * gloss * (shine * warm * lit + shineM * lamp + 0.3 * shine * night * open)
+              + (albedo + 0.003) * fuzz * graze * (warm * lit + lamp + night * open) * 1.3;
 
   // The machine at work on this piece.
   int hoop = hoopAt(c);
@@ -1238,8 +1300,10 @@ void main() {
   vec2 uv = gl_FragCoord.xy / size;
   vec3 seenAs = texture(scene, uv).rgb + 0.35 * texture(glow, uv).rgb;
   vec2 v = uv - 0.5;
-  seenAs *= 1.05 - 0.9 * dot(v, v);
-  seenAs = seenAs / (1.0 + seenAs);
+  seenAs *= 1.04 - 0.8 * dot(v, v);
+  // A film's curve: a toe that keeps black wool black, a shoulder that
+  // lets the candle on silk burn out gently.
+  seenAs = clamp(seenAs * (2.51 * seenAs + 0.03) / (seenAs * (2.43 * seenAs + 0.59) + 0.14), 0.0, 1.0);
   seenAs = pow(seenAs, vec3(0.4545));
   vec2 g = fract((gl_FragCoord.xy + fract(time)) * vec2(123.34, 456.21));
   g += dot(g, g + 45.32);
