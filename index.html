@@ -1,24 +1,27 @@
-<!DOCTYPE html><html lang="en"><head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <meta name="theme-color" content="#08090e">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="mobile-web-app-capable" content="yes">
-    <link rel="manifest" href="./manifest.json">
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#050404" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <link rel="manifest" href="./manifest.json" />
     
     
     
     
     
-    <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
-    <link rel="apple-touch-icon" href="./icon-192.png">
-    <link rel="stylesheet" href="./fonts/jetbrainsmono.css">
-    <title>GRIFT.RS – Personal Website &amp; Grift Demo</title>
-    <link rel="stylesheet" href="/./style-8a65fba8aee221e8.css">
-  
-<link rel="preload" href="/./grift-site-1269079bf245b1c4_bg.wasm" as="fetch" type="application/wasm" crossorigin="">
-<link rel="modulepreload" href="/./grift-site-1269079bf245b1c4.js"></head>
+    <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+    <link rel="apple-touch-icon" href="./icon-192.png" />
+    <link rel="stylesheet" href="./fonts/jetbrainsmono.css" />
+    <title>GRIFT.RS – gold silver copper</title>
+    <link rel="stylesheet" href="./style-cc40ed30880bcb07.css" integrity="sha384-MR2uJUMNktxqbTromMWDZ7vYOucqlLSbbCel8GiB93YqhJzF/RIFTFXCJDa3dlBz"/>
+  <link rel="modulepreload" href="./grift-site-9b4aee629c13b8ab.js" crossorigin="anonymous" integrity="sha384-nXUE8RD/yoPP1eyV7EEOaudBbuorcG6shSaazfRrRozw9ZLUNFw2hLVL5x4VlPCi"><link rel="preload" href="./grift-site-3336d82d9030d879_bg.wasm" crossorigin="anonymous" integrity="sha384-OLj5Dfp791/xLnZKxTEQekcsikcbLP7RN4YBAMvQf6+UuMpGa5j3+d29zmEfWMen" as="fetch" type="application/wasm"></head>
   <body>
     <div id="app-root"></div>
 
@@ -379,5 +382,16 @@
       }
     </script>
   
+<script type="module">
+import init, * as bindings from './grift-site-9b4aee629c13b8ab.js';
 
-<script type="module">import init from '/./grift-site-1269079bf245b1c4.js';init('/./grift-site-1269079bf245b1c4_bg.wasm');</script></body></html>
+const wasm = await init({ module_or_path: './grift-site-3336d82d9030d879_bg.wasm' });
+
+
+window.wasmBindings = bindings;
+
+
+dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
+
+</script></body>
+</html>

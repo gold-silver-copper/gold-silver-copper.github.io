@@ -3,7 +3,7 @@
 // from network in the background. Navigation requests use network-first.
 // Hashed assets (JS, WASM, CSS) are immutable and cached on first fetch.
 
-var CACHE_NAME = 'grift-v5';
+var CACHE_NAME = 'grift-v6';
 
 var PRECACHE_URLS = [
   './',

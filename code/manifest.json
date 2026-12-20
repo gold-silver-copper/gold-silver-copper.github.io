@@ -1,14 +1,14 @@
 {
   "id": "/",
-  "name": "GRIFT.RS – Personal Website & Grift Demo",
+  "name": "GRIFT.RS – gold silver copper",
   "short_name": "GRIFT.RS",
-  "description": "A terminal-themed personal website and Grift Lisp REPL demo, running entirely in WebAssembly.",
+  "description": "The personal website of gold silver copper: works, the Ruthenian orthography and the Grift Lisp, drawn as a terminal in WebAssembly.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "theme_color": "#08090e",
-  "background_color": "#08090e",
+  "theme_color": "#050404",
+  "background_color": "#050404",
   "categories": ["developer tools", "utilities"],
   "icons": [
     {

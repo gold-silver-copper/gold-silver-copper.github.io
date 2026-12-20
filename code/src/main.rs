@@ -1,6 +1,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+mod content;
+
 use grift::Lisp;
 use ratzilla::backend::canvas::CanvasBackendOptions;
 use ratzilla::backend::dom::DomBackendOptions;
@@ -134,13 +136,17 @@ impl SectionStyle {
     }
 }
 
-const BODY_TEXT_COLOR: Color = Color::Rgb(170, 175, 185);
-const SUBTLE_TEXT_COLOR: Color = Color::Rgb(110, 115, 125);
-const MUTED_TEXT_COLOR: Color = Color::Rgb(75, 80, 90);
-const LINK_TEXT_COLOR: Color = Color::Rgb(160, 175, 195);
+const BODY_TEXT_COLOR: Color = Color::Rgb(184, 176, 160);
+const SUBTLE_TEXT_COLOR: Color = Color::Rgb(120, 110, 98);
+const MUTED_TEXT_COLOR: Color = Color::Rgb(84, 74, 66);
+const LINK_TEXT_COLOR: Color = Color::Rgb(212, 178, 96);
 const GOLD: Color = Color::Rgb(207, 181, 59);
 const COPPER: Color = Color::Rgb(184, 115, 51);
-const SILVER: Color = Color::Rgb(200, 200, 210);
+const SILVER: Color = Color::Rgb(214, 208, 196);
+/// The red thread of the analav.
+const CINNABAR: Color = Color::Rgb(196, 48, 40);
+const BONE: Color = Color::Rgb(232, 226, 210);
+const OXBLOOD: Color = Color::Rgb(88, 28, 24);
 
 fn push_blank_line(lines: &mut Vec<Line<'static>>) {
     lines.push(Line::from(""));
@@ -160,6 +166,35 @@ fn push_section(lines: &mut Vec<Line<'static>>, title: &str, body: &str, style: 
     push_blank_line(lines);
     push_styled_multiline(lines, body, Style::default().fg(style.body));
     push_blank_line(lines);
+}
+
+/// One row of the analav: letters in bone, the spear and the reed in copper,
+/// the cross and Golgotha in red.
+fn analav_line(row: &str) -> Line<'static> {
+    let spans: Vec<Span<'static>> = row
+        .chars()
+        .map(|ch| {
+            let style = if ch.is_alphabetic() {
+                Style::default().fg(BONE).bold()
+            } else if ch == '╲' || ch == '╱' {
+                Style::default().fg(COPPER)
+            } else {
+                Style::default().fg(CINNABAR)
+            };
+            Span::styled(ch.to_string(), style)
+        })
+        .collect();
+    Line::from(spans).centered()
+}
+
+/// A divider in the shape of a prayer rope.
+fn prayer_rope() -> Line<'static> {
+    Line::from(vec![
+        Span::styled("─•─•─•─•─", Style::default().fg(OXBLOOD)),
+        Span::styled("╬", Style::default().fg(CINNABAR).bold()),
+        Span::styled("─•─•─•─•─", Style::default().fg(OXBLOOD)),
+    ])
+    .centered()
 }
 
 fn push_bullet_list(lines: &mut Vec<Line<'static>>, items: &[&str], color: Color) {
@@ -225,7 +260,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Slide & Sweep",
         title: "sweep_in L→R",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::sweep_in(Motion::LeftToRight, 10, 3, bg, (3000, QuadOut))
         "#,
     },
@@ -233,7 +268,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Slide & Sweep",
         title: "sweep_in R→L",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::sweep_in(Motion::RightToLeft, 10, 3, bg, (3000, QuadOut))
         "#,
     },
@@ -241,7 +276,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Slide & Sweep",
         title: "sweep_in U→D",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::sweep_in(Motion::UpToDown, 8, 2, bg, (3000, CubicOut))
         "#,
     },
@@ -249,7 +284,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Slide & Sweep",
         title: "sweep_in D→U",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::sweep_in(Motion::DownToUp, 8, 2, bg, (3000, CubicOut))
         "#,
     },
@@ -257,7 +292,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Slide & Sweep",
         title: "sweep_out L→R",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::sweep_out(Motion::LeftToRight, 10, 3, bg, (3000, QuadOut))
         "#,
     },
@@ -265,7 +300,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Slide & Sweep",
         title: "slide_in L→R",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::slide_in(Motion::LeftToRight, 8, 3, bg, (3000, CubicOut))
         "#,
     },
@@ -273,7 +308,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Slide & Sweep",
         title: "slide_in U→D",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::slide_in(Motion::UpToDown, 8, 3, bg, (3000, CubicOut))
         "#,
     },
@@ -281,7 +316,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Slide & Sweep",
         title: "slide_out R→L",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::slide_out(Motion::RightToLeft, 8, 3, bg, (3000, QuadOut))
         "#,
     },
@@ -289,7 +324,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Slide & Sweep",
         title: "sweep_in wide L→R",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::sweep_in(Motion::LeftToRight, 20, 6, bg, (4000, SineOut))
         "#,
     },
@@ -297,7 +332,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Slide & Sweep",
         title: "slide_in narrow D→U",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::slide_in(Motion::DownToUp, 4, 1, bg, (2500, QuadOut))
         "#,
     },
@@ -306,7 +341,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Color Fading",
         title: "fade_from black",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::fade_from(bg, bg, (3000, CubicOut))
         "#,
     },
@@ -509,7 +544,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Compositions",
         title: "sequence: triple sweep",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::sequence(&[
                 fx::sweep_in(Motion::LeftToRight, 10, 3, bg, (1200, QuadOut)),
                 fx::sweep_in(Motion::RightToLeft, 10, 3, bg, (1200, QuadOut)),
@@ -521,7 +556,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Compositions",
         title: "parallel: fade + sweep",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::parallel(&[
                 fx::fade_to_fg(Color::Rgb(207, 181, 59), (3000, QuadOut)),
                 fx::sweep_in(Motion::LeftToRight, 15, 5, bg, (3000, SineOut))
@@ -555,7 +590,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Compositions",
         title: "sequence: slide bounce",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::sequence(&[
                 fx::slide_in(Motion::LeftToRight, 8, 3, bg, (1500, BounceOut)),
                 fx::slide_in(Motion::RightToLeft, 8, 3, bg, (1500, BounceOut))
@@ -803,7 +838,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Timing & Control",
         title: "sequence delayed sweeps",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::sequence(&[
                 fx::sweep_in(Motion::LeftToRight, 10, 3, bg, (1200, QuadOut)),
                 fx::sleep(300),
@@ -980,7 +1015,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Advanced",
         title: "parallel: sweep + fade + shift",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::parallel(&[
                 fx::sweep_in(Motion::LeftToRight, 10, 3, bg, (3500, QuadOut)),
                 fx::fade_to_fg(Color::Rgb(207, 181, 59), (3500, SineOut)),
@@ -1451,7 +1486,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Multi-Stage",
         title: "sweep → dissolve → sweep back",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::sequence(&[
                 fx::sweep_in(Motion::LeftToRight, 10, 3, bg, (1200, QuadOut)),
                 fx::dissolve(1200),
@@ -1479,7 +1514,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
                 fx::paint_fg(Color::Rgb(255, 140, 0), 800),
                 fx::paint_fg(Color::Rgb(207, 181, 59), 800),
                 fx::paint_fg(Color::Rgb(50, 205, 50), 800),
-                fx::paint_fg(Color::Rgb(100, 149, 237), 800)
+                fx::paint_fg(Color::Rgb(196, 62, 48), 800)
             ])
         "#,
     },
@@ -1500,7 +1535,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Multi-Stage",
         title: "slide L → sleep → slide R",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::sequence(&[
                 fx::slide_in(Motion::LeftToRight, 8, 3, bg, (1200, QuadOut)),
                 fx::sleep(500),
@@ -1524,7 +1559,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Multi-Stage",
         title: "4-sweep pinwheel",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::sequence(&[
                 fx::sweep_in(Motion::LeftToRight, 10, 3, bg, (900, QuadOut)),
                 fx::sweep_in(Motion::UpToDown, 8, 2, bg, (900, QuadOut)),
@@ -1631,7 +1666,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Direction Showcase",
         title: "sweep_out R→L",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::sweep_out(Motion::RightToLeft, 10, 3, bg, (3000, QuadOut))
         "#,
     },
@@ -1639,7 +1674,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Direction Showcase",
         title: "sweep_out U→D",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::sweep_out(Motion::UpToDown, 8, 2, bg, (3000, SineOut))
         "#,
     },
@@ -1647,7 +1682,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Direction Showcase",
         title: "sweep_out D→U",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::sweep_out(Motion::DownToUp, 8, 2, bg, (3000, CubicOut))
         "#,
     },
@@ -1655,7 +1690,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Direction Showcase",
         title: "slide_out L→R",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::slide_out(Motion::LeftToRight, 8, 3, bg, (3000, QuadOut))
         "#,
     },
@@ -1663,7 +1698,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Direction Showcase",
         title: "slide_out U→D",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::slide_out(Motion::UpToDown, 8, 3, bg, (3000, SineOut))
         "#,
     },
@@ -1671,7 +1706,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Direction Showcase",
         title: "slide_out D→U",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::slide_out(Motion::DownToUp, 8, 3, bg, (3000, CubicOut))
         "#,
     },
@@ -2040,7 +2075,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Timing Chains",
         title: "delay 800ms + sweep",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::sequence(&[
                 fx::sleep(800),
                 fx::sweep_in(Motion::LeftToRight, 10, 3, bg, (2500, QuadOut))
@@ -2063,7 +2098,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Timing Chains",
         title: "prolong_start sweep",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::prolong_start(600, fx::sweep_in(Motion::LeftToRight, 10, 3, bg, (2500, QuadOut)))
         "#,
     },
@@ -2198,7 +2233,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
     DslShowcaseEntry {
         category: "Paint Extended",
         title: "paint_fg cornflower",
-        dsl: "fx::paint_fg(Color::Rgb(100, 149, 237), (2500, QuadOut))",
+        dsl: "fx::paint_fg(Color::Rgb(196, 62, 48), (2500, QuadOut))",
     },
     DslShowcaseEntry {
         category: "Paint Extended",
@@ -2208,7 +2243,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
     DslShowcaseEntry {
         category: "Paint Extended",
         title: "paint_fg white",
-        dsl: "fx::paint_fg(Color::Rgb(240, 240, 245), (2500, CubicOut))",
+        dsl: "fx::paint_fg(Color::Rgb(236, 230, 214), (2500, CubicOut))",
     },
     // ── Radial Pattern Variations ────────────────────────────────────────
     DslShowcaseEntry {
@@ -2306,7 +2341,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Complex Parallel",
         title: "sweep + paint + darken",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::parallel(&[
                 fx::sweep_in(Motion::LeftToRight, 10, 3, bg, (4000, QuadOut)),
                 fx::paint_fg(Color::Rgb(0, 180, 180), (4000, SineOut)),
@@ -2376,7 +2411,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Nested Compositions",
         title: "par sweeps + seq fades",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::parallel(&[
                 fx::sweep_in(Motion::LeftToRight, 10, 3, bg, (4000, QuadOut)),
                 fx::sequence(&[
@@ -2618,7 +2653,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Sweep Speed",
         title: "sweep_in fast L→R",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::sweep_in(Motion::LeftToRight, 10, 3, bg, (1500, QuadOut))
         "#,
     },
@@ -2626,7 +2661,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Sweep Speed",
         title: "sweep_in slow L→R",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::sweep_in(Motion::LeftToRight, 10, 3, bg, (5000, SineOut))
         "#,
     },
@@ -2634,7 +2669,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Sweep Speed",
         title: "sweep_in narrow L→R",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::sweep_in(Motion::LeftToRight, 4, 1, bg, (2500, CubicOut))
         "#,
     },
@@ -2642,7 +2677,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Sweep Speed",
         title: "sweep_in ultra-wide L→R",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::sweep_in(Motion::LeftToRight, 30, 8, bg, (4500, SineOut))
         "#,
     },
@@ -2650,7 +2685,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Sweep Speed",
         title: "sweep_in bounce L→R",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::sweep_in(Motion::LeftToRight, 10, 3, bg, (3000, BounceOut))
         "#,
     },
@@ -2658,7 +2693,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Sweep Speed",
         title: "sweep_in elastic R→L",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::sweep_in(Motion::RightToLeft, 10, 3, bg, (3500, ElasticOut))
         "#,
     },
@@ -2667,7 +2702,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Slide Speed",
         title: "slide_in fast L→R",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::slide_in(Motion::LeftToRight, 8, 3, bg, (1500, QuadOut))
         "#,
     },
@@ -2675,7 +2710,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Slide Speed",
         title: "slide_in slow R→L",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::slide_in(Motion::RightToLeft, 8, 3, bg, (5000, SineOut))
         "#,
     },
@@ -2683,7 +2718,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Slide Speed",
         title: "slide_in narrow U→D",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::slide_in(Motion::UpToDown, 3, 1, bg, (2500, CubicOut))
         "#,
     },
@@ -2691,7 +2726,7 @@ const DSL_SHOWCASE: &[DslShowcaseEntry] = &[
         category: "Slide Speed",
         title: "slide_in bounce D→U",
         dsl: r#"
-            let bg = Color::Rgb(8, 9, 14);
+            let bg = Color::Rgb(5, 4, 4);
             fx::slide_in(Motion::DownToUp, 8, 3, bg, (3000, BounceOut))
         "#,
     },
@@ -2831,7 +2866,7 @@ fn procedural_dsl_entry(index: usize) -> (String, String, String) {
         "Color::Rgb(192, 192, 192)", // silver
         "Color::Rgb(0, 180, 180)",   // teal
         "Color::Rgb(255, 105, 180)", // hot pink
-        "Color::Rgb(100, 149, 237)", // cornflower
+        "Color::Rgb(196, 62, 48)", // cornflower
         "Color::Rgb(255, 140, 0)",   // dark orange
         "Color::Rgb(138, 43, 226)",  // blue violet
         "Color::Rgb(50, 205, 50)",   // lime green
@@ -2953,7 +2988,7 @@ fn procedural_dsl_entry(index: usize) -> (String, String, String) {
                 "Procedural: Sweep".to_string(),
                 format!("sweep #{} {}", index + 1, &motion[8..]),
                 format!(
-                    "let bg = Color::Rgb(8, 9, 14);\nfx::sweep_in({}, {}, {}, bg, ({}, {}))",
+                    "let bg = Color::Rgb(5, 4, 4);\nfx::sweep_in({}, {}, {}, bg, ({}, {}))",
                     motion, cells, gap, duration, interp
                 ),
             )
@@ -2966,7 +3001,7 @@ fn procedural_dsl_entry(index: usize) -> (String, String, String) {
                 "Procedural: Slide".to_string(),
                 format!("slide #{} {}", index + 1, &motion[8..]),
                 format!(
-                    "let bg = Color::Rgb(8, 9, 14);\nfx::slide_in({}, {}, {}, bg, ({}, {}))",
+                    "let bg = Color::Rgb(5, 4, 4);\nfx::slide_in({}, {}, {}, bg, ({}, {}))",
                     motion, cells, gap, duration, interp
                 ),
             )
@@ -3172,6 +3207,8 @@ enum FocusMode {
 #[derive(Clone, Copy, PartialEq)]
 enum Page {
     Home,
+    Works,
+    Ruthenian,
     Repl,
     Docs,
     Blog,
@@ -3180,8 +3217,10 @@ enum Page {
 }
 
 impl Page {
-    const ALL: [Page; 6] = [
+    const ALL: [Page; 8] = [
         Page::Home,
+        Page::Works,
+        Page::Ruthenian,
         Page::Repl,
         Page::Docs,
         Page::Blog,
@@ -3192,8 +3231,10 @@ impl Page {
     fn title(self) -> &'static str {
         match self {
             Page::Home => "Home",
-            Page::Repl => "REPL",
-            Page::Docs => "Docs",
+            Page::Works => "Works",
+            Page::Ruthenian => "Ruthenian",
+            Page::Repl => "Grift REPL",
+            Page::Docs => "Grift Docs",
             Page::Blog => "Blog",
             Page::About => "About",
             Page::Effects => "Effects",
@@ -3208,7 +3249,18 @@ impl Page {
 #[derive(Clone, Copy)]
 enum ScrollTarget {
     Home,
+    Works,
+    Ruthenian,
     About,
+}
+
+/// A line of a scrolled page that opens a URL when clicked.
+struct PageLink {
+    /// Index of the line in the page's lines.
+    line: usize,
+    /// The line's text, to draw it again when hovered.
+    text: String,
+    url: &'static str,
 }
 
 /// Convert a markdown string into styled ratatui Lines using md-tui parser.
@@ -3242,7 +3294,7 @@ fn md_to_lines(content: &str, width: u16) -> Vec<Line<'static>> {
                         if !spans.is_empty() {
                             lines.push(
                                 Line::from(spans)
-                                    .style(Style::default().fg(Color::Rgb(220, 225, 235)).bold()),
+                                    .style(Style::default().fg(Color::Rgb(232, 226, 210)).bold()),
                             );
                         }
                     }
@@ -3273,7 +3325,7 @@ fn md_to_lines(content: &str, width: u16) -> Vec<Line<'static>> {
                     TextNode::HorizontalSeparator => {
                         lines.push(Line::styled(
                             "─".repeat(width.saturating_sub(4) as usize),
-                            Style::default().fg(Color::Rgb(55, 60, 70)),
+                            Style::default().fg(Color::Rgb(88, 28, 24)),
                         ));
                     }
                     _ => {
@@ -3300,7 +3352,7 @@ fn md_word_to_span(word: &md_tui::nodes::word::Word, heading_level: u8) -> Span<
     match word.kind() {
         WordType::Bold => Span::styled(
             content,
-            Style::default().fg(Color::Rgb(220, 225, 235)).bold(),
+            Style::default().fg(Color::Rgb(232, 226, 210)).bold(),
         ),
         WordType::Italic => Span::styled(
             content,
@@ -3309,7 +3361,7 @@ fn md_word_to_span(word: &md_tui::nodes::word::Word, heading_level: u8) -> Span<
         WordType::BoldItalic => Span::styled(
             content,
             Style::default()
-                .fg(Color::Rgb(220, 225, 235))
+                .fg(Color::Rgb(232, 226, 210))
                 .bold()
                 .italic(),
         ),
@@ -3317,16 +3369,16 @@ fn md_word_to_span(word: &md_tui::nodes::word::Word, heading_level: u8) -> Span<
             content,
             Style::default()
                 .fg(Color::Rgb(207, 181, 59))
-                .bg(Color::Rgb(30, 32, 40)),
+                .bg(Color::Rgb(28, 14, 12)),
         ),
         WordType::CodeBlock(color) => Span::styled(content, Style::default().fg(color)),
         WordType::Link | WordType::FootnoteInline => {
-            Span::styled(content, Style::default().fg(Color::Rgb(100, 149, 237)))
+            Span::styled(content, Style::default().fg(Color::Rgb(196, 62, 48)))
         }
         WordType::Strikethrough => Span::styled(
             content,
             Style::default()
-                .fg(Color::Rgb(100, 105, 115))
+                .fg(Color::Rgb(112, 98, 86))
                 .add_modifier(Modifier::CROSSED_OUT),
         ),
         WordType::ListMarker => {
@@ -3336,13 +3388,13 @@ fn md_word_to_span(word: &md_tui::nodes::word::Word, heading_level: u8) -> Span<
             if heading_level > 0 {
                 Span::styled(
                     content,
-                    Style::default().fg(Color::Rgb(220, 225, 235)).bold(),
+                    Style::default().fg(Color::Rgb(232, 226, 210)).bold(),
                 )
             } else {
-                Span::styled(content, Style::default().fg(Color::Rgb(170, 175, 185)))
+                Span::styled(content, Style::default().fg(Color::Rgb(184, 176, 160)))
             }
         }
-        _ => Span::styled(content, Style::default().fg(Color::Rgb(170, 175, 185))),
+        _ => Span::styled(content, Style::default().fg(Color::Rgb(184, 176, 160))),
     }
 }
 
@@ -3371,6 +3423,8 @@ struct App {
     blog_viewing_post: bool,
     // Scroll state for scrollable pages
     home_scroll: usize,
+    works_scroll: usize,
+    ruthenian_scroll: usize,
     about_scroll: usize,
     // Scroll arrow button areas
     scroll_up_area: Rect,
@@ -3398,6 +3452,8 @@ struct App {
     center_tab_idx: usize,
     carousel_effect: Option<Effect>,
     link_areas: Vec<Rect>,
+    /// The text and URL behind each of `link_areas`.
+    link_targets: Vec<(String, &'static str)>,
     blog_item_areas: Vec<Rect>,
     blog_back_area: Rect,
     footer_area: Rect,
@@ -3462,6 +3518,8 @@ impl App {
             blog_viewing_post: false,
             blog_scroll: 0,
             home_scroll: 0,
+            works_scroll: 0,
+            ruthenian_scroll: 0,
             about_scroll: 0,
             scroll_up_area: Rect::default(),
             scroll_down_area: Rect::default(),
@@ -3482,6 +3540,7 @@ impl App {
             center_tab_idx: 0,
             carousel_effect: None,
             link_areas: Vec::new(),
+            link_targets: Vec::new(),
             blog_item_areas: Vec::new(),
             blog_back_area: Rect::default(),
             footer_area: Rect::default(),
@@ -3505,8 +3564,8 @@ impl App {
             keyboard_layout: lisp_keyboard_layout(),
             keyboard_env: {
                 let mut env = tvk::env::Env::new();
-                env.insert("border_color", tvk::env::Value::RGB(100, 105, 120));
-                env.insert("highlight", tvk::env::Value::RGB(180, 185, 200));
+                env.insert("border_color", tvk::env::Value::RGB(112, 60, 50));
+                env.insert("highlight", tvk::env::Value::RGB(226, 218, 200));
                 env
             },
             blog_nav_effect: None,
@@ -3516,13 +3575,21 @@ impl App {
     }
 
     fn trigger_transition(&mut self) {
-        let dark = Color::Rgb(8, 9, 14);
+        let dark = Color::Rgb(5, 4, 4);
         let effect = match self.page {
             Page::Home => fx::fade_from(
                 dark,
                 dark,
                 EffectTimer::from_ms(400, Interpolation::CubicOut),
             ),
+            Page::Works => fx::sweep_in(
+                Motion::UpToDown,
+                8,
+                2,
+                dark,
+                EffectTimer::from_ms(500, Interpolation::QuadOut),
+            ),
+            Page::Ruthenian => fx::coalesce(EffectTimer::from_ms(450, Interpolation::SineOut)),
             Page::Repl => fx::sweep_in(
                 Motion::LeftToRight,
                 10,
@@ -3554,6 +3621,7 @@ impl App {
 
     fn reset_page_interaction_state(&mut self) {
         self.link_areas.clear();
+        self.link_targets.clear();
         self.blog_item_areas.clear();
         self.blog_back_area = Rect::default();
         self.footer_area = Rect::default();
@@ -3573,7 +3641,7 @@ impl App {
     }
 
     fn carousel_transition_effect() -> Effect {
-        let dark = Color::Rgb(8, 9, 14);
+        let dark = Color::Rgb(5, 4, 4);
         fx::parallel(&[
             fx::slide_in(
                 Motion::LeftToRight,
@@ -3632,15 +3700,15 @@ impl App {
 
     fn trigger_btn_effect(&mut self, area: Rect) {
         let effect = fx::fade_from(
-            Color::Rgb(140, 145, 160),
-            Color::Rgb(30, 35, 50),
+            Color::Rgb(146, 136, 122),
+            Color::Rgb(48, 16, 14),
             EffectTimer::from_ms(400, Interpolation::CubicOut),
         );
         self.btn_effects.push((area, effect));
     }
 
     fn trigger_link_effect(&mut self, area: Rect) {
-        let dark = Color::Rgb(8, 9, 14);
+        let dark = Color::Rgb(5, 4, 4);
         let sweep = fx::sweep_in(
             Motion::LeftToRight,
             6,
@@ -3723,6 +3791,10 @@ impl App {
                     Page::Blog => self.handle_blog_event(key),
                     Page::Docs => self.handle_docs_event(key),
                     Page::Home => self.handle_scroll_event_focused(key, ScrollTarget::Home),
+                    Page::Works => self.handle_scroll_event_focused(key, ScrollTarget::Works),
+                    Page::Ruthenian => {
+                        self.handle_scroll_event_focused(key, ScrollTarget::Ruthenian)
+                    }
                     Page::About => self.handle_scroll_event_focused(key, ScrollTarget::About),
                     Page::Effects => self.handle_effects_event_focused(key),
                 }
@@ -3757,6 +3829,16 @@ impl App {
             Page::About => match key.code {
                 KeyCode::Up => self.about_scroll = self.about_scroll.saturating_sub(step),
                 KeyCode::Down => self.about_scroll += step,
+                _ => {}
+            },
+            Page::Works => match key.code {
+                KeyCode::Up => self.works_scroll = self.works_scroll.saturating_sub(step),
+                KeyCode::Down => self.works_scroll += step,
+                _ => {}
+            },
+            Page::Ruthenian => match key.code {
+                KeyCode::Up => self.ruthenian_scroll = self.ruthenian_scroll.saturating_sub(step),
+                KeyCode::Down => self.ruthenian_scroll += step,
                 _ => {}
             },
             Page::Effects => match key.code {
@@ -3855,18 +3937,20 @@ impl App {
                 return;
             }
 
-            // Check link clicks on About page
-            if self.page == Page::About {
-                for (i, area) in self.link_areas.iter().enumerate() {
-                    if col >= area.x && col < area.right() && row >= area.y && row < area.bottom() {
-                        if let Some((_, url, _)) = LINKS.get(i) {
-                            self.trigger_link_effect(*area);
-                            self.trigger_transition();
-                            open_url(url);
-                            return;
-                        }
-                    }
-                }
+            // Check link clicks on the pages that have links
+            let clicked_link = self
+                .link_areas
+                .iter()
+                .zip(&self.link_targets)
+                .find(|(area, _)| {
+                    col >= area.x && col < area.right() && row >= area.y && row < area.bottom()
+                })
+                .map(|(area, (_, url))| (*area, *url));
+            if let Some((area, url)) = clicked_link {
+                self.trigger_link_effect(area);
+                self.trigger_transition();
+                open_url(url);
+                return;
             }
 
             // Check blog item clicks
@@ -4101,8 +4185,8 @@ impl App {
         self.blog_index = index;
         self.blog_scroll = 0;
         self.blog_nav_effect = Some(fx::fade_from(
-            Color::Rgb(60, 65, 75),
-            Color::Rgb(8, 9, 14),
+            Color::Rgb(66, 54, 48),
+            Color::Rgb(5, 4, 4),
             EffectTimer::from_ms(250, Interpolation::QuadOut),
         ));
     }
@@ -4167,8 +4251,8 @@ impl App {
         self.doc_index = index;
         self.doc_scroll = 0;
         self.doc_nav_effect = Some(fx::fade_from(
-            Color::Rgb(60, 65, 75),
-            Color::Rgb(8, 9, 14),
+            Color::Rgb(66, 54, 48),
+            Color::Rgb(5, 4, 4),
             EffectTimer::from_ms(250, Interpolation::QuadOut),
         ));
     }
@@ -4248,6 +4332,8 @@ impl App {
     fn handle_scroll_event_focused(&mut self, key: KeyEvent, target: ScrollTarget) {
         let scroll = match target {
             ScrollTarget::Home => &mut self.home_scroll,
+            ScrollTarget::Works => &mut self.works_scroll,
+            ScrollTarget::Ruthenian => &mut self.ruthenian_scroll,
             ScrollTarget::About => &mut self.about_scroll,
         };
         let step = 2;
@@ -4451,6 +4537,8 @@ impl App {
 
         match self.page {
             Page::Home => self.render_home(frame, content_area),
+            Page::Works => self.render_works(frame, content_area),
+            Page::Ruthenian => self.render_ruthenian(frame, content_area),
             Page::Repl => self.render_repl(frame, content_area),
             Page::Docs => self.render_docs(frame, content_area),
             Page::Blog => self.render_blog(frame, content_area),
@@ -4489,7 +4577,7 @@ impl App {
         // Focus indicator: subtle border highlight when in focused mode
         if self.focus_mode == FocusMode::Focused {
             let buf = frame.buffer_mut();
-            let focus_fg = Color::Rgb(100, 110, 130);
+            let focus_fg = Color::Rgb(168, 44, 36);
             // Highlight the top and bottom border of content area
             for x in content_area.x..content_area.right() {
                 for &y in &[content_area.y, content_area.bottom().saturating_sub(1)] {
@@ -4535,7 +4623,7 @@ impl App {
         });
 
         // Link hover effects — triggers when a new link is hovered
-        if self.page == Page::About {
+        if !self.link_areas.is_empty() {
             let current_hovered_link = self
                 .link_areas
                 .iter()
@@ -4546,8 +4634,8 @@ impl App {
                 if let Some(idx) = current_hovered_link {
                     if let Some(link_rect) = self.link_areas.get(idx).copied() {
                         let hover_fx = fx::fade_from(
-                            Color::Rgb(80, 90, 110),
-                            Color::Rgb(8, 9, 14),
+                            Color::Rgb(120, 36, 30),
+                            Color::Rgb(5, 4, 4),
                             (400, Interpolation::QuadOut),
                         );
                         self.link_hover_effects.push((idx, hover_fx));
@@ -4584,45 +4672,69 @@ impl App {
                         _ => (8, 9, 14),
                     };
                     cell.set_bg(Color::Rgb(
-                        r.saturating_add(boost / 2),
-                        g.saturating_add(boost / 2),
-                        b.saturating_add(boost),
+                        r.saturating_add(boost),
+                        g.saturating_add(boost / 4),
+                        b.saturating_add(boost / 4),
                     ));
                 }
             }
         }
     }
 
+    /// The cloth behind everything: an XOR texture folded into mirrored
+    /// tiles, which draws the lozenges of cross-stitch, in red thread on
+    /// black, lit as if by one unsteady candle.
     fn render_background(&self, frame: &mut Frame) {
+        const TILE: i64 = 12;
+
         let area = frame.area();
         let buf = frame.buffer_mut();
-        let tick = self.bg_tick;
+        let t = self.navbar_breath_tick;
+
+        let flicker = 0.74
+            + 0.15 * (t * 2.3).sin()
+            + 0.07 * (t * 7.1 + 1.3).sin()
+            + 0.04 * (t * 13.7 + 0.4).sin();
+        let drift = (t * 0.5) as i64;
+        let half_w = (area.width as f64 * 0.5).max(1.0);
+        let half_h = (area.height as f64 * 0.5).max(1.0);
+
+        // Fold a coordinate into a mirrored tile, so the pattern is symmetric.
+        let fold = |n: i64| (n.rem_euclid(2 * TILE) - TILE).abs();
 
         for y in area.y..area.bottom() {
             for x in area.x..area.right() {
                 let pos = Position::new(x, y);
                 if let Some(cell) = buf.cell_mut(pos) {
-                    // Procedural calm wave — cool silver/steel tones
-                    let fx = x as f64 * 0.12;
-                    let fy = y as f64 * 0.25;
-                    let ft = tick as f64 * 0.015;
+                    // A cell is about twice as tall as it is wide: two cells
+                    // make one square stitch.
+                    let u = fold(x as i64 / 2);
+                    let v = fold(y as i64 + drift);
+                    // Nested lozenges, with the XOR texture sewn between them.
+                    let thread = if (u + v) % 6 == 0 {
+                        1.0
+                    } else if (u ^ v) % 7 == 0 {
+                        0.4
+                    } else {
+                        0.0
+                    };
 
-                    let wave1 = ((fx + ft).sin() * 0.5 + 0.5) * 0.35;
-                    let wave2 = ((fy * 0.6 + ft * 1.1).cos() * 0.5 + 0.5) * 0.35;
-                    let wave3 = ((fx * 0.4 + fy * 0.4 + ft * 0.5).sin() * 0.5 + 0.5) * 0.3;
+                    let dx = (x as f64 - half_w) / half_w;
+                    let dy = (y as f64 - half_h) / half_h;
+                    let candle = (1.0 - 0.3 * (dx * dx + dy * dy)).max(0.0);
+                    let shimmer =
+                        0.75 + 0.25 * (x as f64 * 0.11 + y as f64 * 0.17 - t * 0.7).sin();
+                    let light = thread * flicker * candle * shimmer;
 
-                    let intensity = wave1 + wave2 + wave3;
-
-                    let base = 6.0;
-                    let r = (base + intensity * 16.0) as u8;
-                    let g = (base + intensity * 18.0) as u8;
-                    let b = (base + 2.0 + intensity * 24.0) as u8;
+                    let r = (5.0 + light * 40.0) as u8;
+                    let g = (4.0 + light * 7.0) as u8;
+                    let b = (4.0 + light * 6.0) as u8;
 
                     cell.set_bg(Color::Rgb(r, g, b));
                     cell.set_fg(Color::Rgb(
-                        (r as u16 + 10).min(255) as u8,
-                        (g as u16 + 12).min(255) as u8,
-                        (b as u16 + 14).min(255) as u8,
+                        r.saturating_add(14),
+                        g.saturating_add(10),
+                        b.saturating_add(10),
                     ));
                 }
             }
@@ -4637,15 +4749,7 @@ impl App {
             return;
         }
 
-        let base_style = Style::default().fg(Color::Rgb(95, 100, 112));
-        let label = "renderer ";
-        frame.render_widget(
-            Paragraph::new(label)
-                .alignment(Alignment::Left)
-                .style(base_style),
-            area,
-        );
-
+        let base_style = Style::default().fg(Color::Rgb(112, 98, 86));
         let mut cursor_x = area.right();
         let button_gap: u16 = 1;
         let row = area.y;
@@ -4665,18 +4769,18 @@ impl App {
             let hovered = self.is_hovered(button_area);
             let style = if renderer == self.renderer {
                 Style::default()
-                    .fg(Color::Rgb(8, 9, 14))
-                    .bg(Color::Rgb(210, 214, 224))
+                    .fg(Color::Rgb(5, 4, 4))
+                    .bg(Color::Rgb(226, 218, 200))
                     .bold()
             } else if hovered {
                 Style::default()
-                    .fg(Color::Rgb(245, 247, 252))
-                    .bg(Color::Rgb(45, 50, 60))
+                    .fg(Color::Rgb(250, 244, 228))
+                    .bg(Color::Rgb(58, 26, 22))
                     .bold()
             } else {
                 Style::default()
-                    .fg(Color::Rgb(145, 150, 164))
-                    .bg(Color::Rgb(22, 25, 33))
+                    .fg(Color::Rgb(146, 136, 122))
+                    .bg(Color::Rgb(22, 12, 11))
             };
 
             for (idx, ch) in title.chars().enumerate() {
@@ -4698,6 +4802,31 @@ impl App {
         }
 
         self.renderer_button_areas.reverse();
+
+        // The scroller takes what the buttons leave.
+        let text: Vec<char> = content::SCROLLER.chars().collect();
+        let t = self.navbar_breath_tick;
+        let offset = (t * 7.0) as usize;
+        let width = cursor_x.saturating_sub(area.x.saturating_add(1));
+        for i in 0..width as usize {
+            let Some(&ch) = text.get((offset + i) % text.len().max(1)) else {
+                break;
+            };
+            let wave = 0.5 + 0.5 * (i as f64 * 0.22 - t * 2.4).sin();
+            let fg = if ch == '╬' {
+                GOLD
+            } else {
+                Color::Rgb(
+                    (96.0 + wave * 136.0) as u8,
+                    (34.0 + wave * 192.0) as u8,
+                    (30.0 + wave * 180.0) as u8,
+                )
+            };
+            if let Some(cell) = buf.cell_mut(Position::new(area.x + i as u16, row)) {
+                cell.set_char(ch);
+                cell.set_fg(fg);
+            }
+        }
     }
 
     fn render_tabs(&mut self, frame: &mut Frame, area: Rect) {
@@ -4715,7 +4844,7 @@ impl App {
         // Compute padded widths for each page
         let tab_widths: Vec<u16> = Page::ALL
             .iter()
-            .map(|p| p.title().len() as u16 + pad * 2)
+            .map(|p| p.title().chars().count() as u16 + pad * 2)
             .collect();
 
         // Calculate center position for selected tab
@@ -4763,8 +4892,8 @@ impl App {
         // Render the block border
         let block = Block::bordered()
             .border_type(BorderType::Rounded)
-            .border_style(Color::Rgb(55, 60, 70))
-            .title(Line::from(" GRIFT.RS ").alignment(Alignment::Center))
+            .border_style(Color::Rgb(88, 28, 24))
+            .title(Line::from(" ╬ GRIFT.RS ╬ ").alignment(Alignment::Center))
             .title_style(Style::default().fg(Color::Rgb(207, 181, 59)).bold());
         frame.render_widget(block, area);
 
@@ -4827,7 +4956,7 @@ impl App {
                 let pos = Position::new(div_x as u16, tab_row);
                 if let Some(cell) = buf.cell_mut(pos) {
                     cell.set_char('│');
-                    cell.set_style(Style::default().fg(Color::Rgb(100, 105, 115)));
+                    cell.set_style(Style::default().fg(Color::Rgb(112, 98, 86)));
                 }
             }
         }
@@ -4836,11 +4965,11 @@ impl App {
     fn tab_style(&self, area: Rect, is_center: bool) -> Style {
         let hovered = self.is_hovered(area);
         let fg = if is_center {
-            Color::Rgb(230, 232, 240)
+            Color::Rgb(236, 230, 214)
         } else if hovered {
-            Color::Rgb(255, 255, 255)
+            Color::Rgb(250, 244, 228)
         } else {
-            Color::Rgb(140, 145, 155)
+            Color::Rgb(146, 136, 122)
         };
 
         if is_center {
@@ -4856,67 +4985,74 @@ impl App {
     }
 
     fn render_home(&mut self, frame: &mut Frame, area: Rect) {
+        let content_width = area.width.saturating_sub(6) as usize;
         let mut lines: Vec<Line> = Vec::new();
 
+        let analav = if content_width >= 28 {
+            content::ANALAV
+        } else {
+            content::ANALAV_SMALL
+        };
+        push_blank_line(&mut lines);
+        for row in analav {
+            lines.push(analav_line(row));
+        }
+        push_blank_line(&mut lines);
+        lines.push(
+            Line::from(vec![
+                Span::styled("gold", Style::default().fg(GOLD).bold()),
+                Span::styled(" · ", Style::default().fg(MUTED_TEXT_COLOR)),
+                Span::styled("silver", Style::default().fg(SILVER).bold()),
+                Span::styled(" · ", Style::default().fg(MUTED_TEXT_COLOR)),
+                Span::styled("copper", Style::default().fg(COPPER).bold()),
+            ])
+            .centered(),
+        );
+        lines.push(prayer_rope());
+        push_blank_line(&mut lines);
+
+        push_section(
+            &mut lines,
+            "── Greetings ! ──",
+            content::GREETING,
+            SectionStyle::new(BONE, BODY_TEXT_COLOR),
+        );
+
         lines.push(Line::styled(
-            "Version: v0.1",
-            Style::default().fg(SILVER).bold(),
+            "── What is here ──",
+            Style::default().fg(GOLD).bold(),
         ));
         push_blank_line(&mut lines);
-        push_section(
-            &mut lines,
-            "── Grift ──",
-            DESCRIPTION,
-            SectionStyle::new(GOLD, BODY_TEXT_COLOR),
-        );
-        push_section(
-            &mut lines,
-            "── Fexprs & Vau Calculus ──",
-            VAU_INFO,
-            SectionStyle::new(COPPER, BODY_TEXT_COLOR),
-        );
-        push_section(
-            &mut lines,
-            "── First-Class Everything ──",
-            FIRST_CLASS_INFO,
-            SectionStyle::new(SILVER, BODY_TEXT_COLOR),
-        );
-        push_section(
-            &mut lines,
-            "── Implementation ──",
-            IMPL_INFO,
-            SectionStyle::new(Color::Rgb(222, 165, 132), BODY_TEXT_COLOR),
-        );
-        push_section(
-            &mut lines,
-            "── Why Grift? ──",
-            "Most Lisps distinguish between functions and macros at a fundamental level. Grift eliminates this distinction entirely through vau calculus. Every combiner is an operative that can choose whether to evaluate its arguments. This makes the language simpler, more uniform, and more powerful. If you can write a function, you can write a macro — they are the same thing.",
-            SectionStyle::new(LINK_TEXT_COLOR, BODY_TEXT_COLOR),
-        );
-        push_section(
-            &mut lines,
-            "── This Site ──",
-            "Everything you see is a Rust terminal UI compiled to WebAssembly and rendered in the browser via Ratzilla. TachyonFX provides the animated background, page transitions, and hover effects. There is no JavaScript framework here — just a Rust application drawing characters to a terminal grid. The same layout works on every device and screen size.",
-            SectionStyle::new(GOLD, BODY_TEXT_COLOR),
-        );
-        push_section(
-            &mut lines,
-            "── Getting Started ──",
-            "Try Grift right now — switch to the REPL tab and type (+ 1 2). Browse the Docs tab for the full language reference. Check the Effects tab to see TachyonFX visual effects in action. All tabs are accessible via touch, mouse, or keyboard.",
-            SectionStyle::new(COPPER, BODY_TEXT_COLOR),
-        );
+        for (room, what) in content::HOME_ROOMS {
+            lines.push(Line::from(vec![
+                Span::styled(format!("  {room:<11}"), Style::default().fg(CINNABAR).bold()),
+                Span::styled((*what).to_owned(), Style::default().fg(BODY_TEXT_COLOR)),
+            ]));
+        }
+        push_blank_line(&mut lines);
+
         lines.push(Line::styled(
-            "── Features at a Glance ──",
-            Style::default().fg(LINK_TEXT_COLOR).bold(),
+            "── The cross above ──",
+            Style::default().fg(COPPER).bold(),
         ));
         push_blank_line(&mut lines);
-        let features = "• Interactive REPL with full Grift interpreter\n• Animated background and page transitions\n• Clickable tabs, links, and buttons\n• Mobile-first touch gesture support\n• Momentum scrolling and swipe navigation\n• Zero JavaScript frameworks — pure Rust + WASM";
-        push_styled_multiline(&mut lines, features, Style::default().fg(BODY_TEXT_COLOR));
+        lines.push(Line::styled(
+            "It is the analav, the apron of the great schema, the last degree of Orthodox monasticism. The letters sewn around the cross are abbreviations:",
+            Style::default().fg(BODY_TEXT_COLOR),
+        ));
         push_blank_line(&mut lines);
+        for (letters, meaning) in content::ANALAV_LEGEND {
+            lines.push(Line::from(vec![
+                Span::styled(format!("  {letters:<10}"), Style::default().fg(BONE).bold()),
+                Span::styled((*meaning).to_owned(), Style::default().fg(SUBTLE_TEXT_COLOR)),
+            ]));
+        }
+        push_blank_line(&mut lines);
+
         push_section(
             &mut lines,
-            "── Unicode Sample ──",
-            "日本語: 端末でも自然に読めます。\n中文: 这一行用来测试 CJK 渲染。\n한국어: 캔버스에서도 또렷하게 보입니다.\nEmoji: 😀 🦀 ✨ 🚀 🌙",
+            "── This site ──",
+            content::HOME_SITE,
             SectionStyle::new(SILVER, BODY_TEXT_COLOR),
         );
 
@@ -4929,6 +5065,154 @@ impl App {
         let mut scroll = self.home_scroll;
         self.render_scroll_page(frame, area, lines, &mut scroll, home_hint, None, None);
         self.home_scroll = scroll;
+    }
+
+    fn render_works(&mut self, frame: &mut Frame, area: Rect) {
+        let mut lines: Vec<Line> = Vec::new();
+        let mut links: Vec<PageLink> = Vec::new();
+        let heading_colors = [GOLD, COPPER, SILVER, CINNABAR];
+
+        for (i, (group, works)) in content::WORKS.iter().enumerate() {
+            let color = heading_colors[i % heading_colors.len()];
+            lines.push(Line::styled(
+                format!("── {group} ──"),
+                Style::default().fg(color).bold(),
+            ));
+            push_blank_line(&mut lines);
+            for (name, url, desc) in works.iter() {
+                let text = format!("  {name}");
+                links.push(PageLink {
+                    line: lines.len(),
+                    text: text.clone(),
+                    url,
+                });
+                lines.push(Line::styled(text, Style::default().fg(LINK_TEXT_COLOR)));
+                lines.push(Line::styled(
+                    format!("    — {desc}"),
+                    Style::default().fg(SUBTLE_TEXT_COLOR),
+                ));
+            }
+            push_blank_line(&mut lines);
+        }
+        lines.push(prayer_rope());
+
+        let hint = if self.focus_mode == FocusMode::Focused {
+            "Esc: unfocus │ ↑↓: scroll │ tap a name"
+        } else {
+            "Enter/tap: focus │ ←→: tabs │ tap a name"
+        };
+        self.works_scroll = self.render_link_page(
+            frame,
+            area,
+            lines,
+            links,
+            self.works_scroll,
+            hint,
+            Some(" Works ".bold().fg(GOLD).into()),
+            Some(" github.com/gold-silver-copper ".bold().fg(COPPER).into()),
+        );
+    }
+
+    fn render_ruthenian(&mut self, frame: &mut Frame, area: Rect) {
+        let content_width = area.width.saturating_sub(6) as usize;
+        let body = Style::default().fg(BODY_TEXT_COLOR);
+        let mut lines: Vec<Line> = Vec::new();
+
+        lines.push(Line::styled(
+            "── The Ruthenian Languages ──",
+            Style::default().fg(GOLD).bold(),
+        ));
+        push_blank_line(&mut lines);
+        for paragraph in content::RUTHENIAN_INTRO {
+            lines.push(Line::styled((*paragraph).to_owned(), body));
+            push_blank_line(&mut lines);
+        }
+
+        lines.push(Line::styled(
+            "── Alphabet ──",
+            Style::default().fg(CINNABAR).bold(),
+        ));
+        push_blank_line(&mut lines);
+        let wide = content_width >= 60;
+        let head = Style::default().fg(SUBTLE_TEXT_COLOR).bold();
+        lines.push(if wide {
+            Line::styled(
+                format!(
+                    "  {:<6}{:<13}{:<18}{:<18}{}",
+                    "", "", "Russian", "Ukrainian", "Belarusian"
+                ),
+                head,
+            )
+        } else {
+            Line::styled(format!("  {:<6}{:<5}{:<5}{}", "", "Rus", "Ukr", "Bel"), head)
+        });
+        let letter_style = Style::default().fg(BONE);
+        let word_style = Style::default().fg(SUBTLE_TEXT_COLOR);
+        for l in content::ALPHABET {
+            let latin = Span::styled(
+                format!("  {:<6}", l.latin),
+                Style::default().fg(GOLD).bold(),
+            );
+            lines.push(if wide {
+                Line::from(vec![
+                    latin,
+                    Span::styled(format!("{:<13}", l.name), word_style),
+                    Span::styled(format!("{:<5}", l.russian), letter_style),
+                    Span::styled(format!("{:<13}", l.russian_word), word_style),
+                    Span::styled(format!("{:<5}", l.ukrainian), letter_style),
+                    Span::styled(format!("{:<13}", l.ukrainian_word), word_style),
+                    Span::styled(l.belarusian.to_owned(), letter_style),
+                ])
+            } else {
+                Line::from(vec![
+                    latin,
+                    Span::styled(format!("{:<5}", l.russian), letter_style),
+                    Span::styled(format!("{:<5}", l.ukrainian), letter_style),
+                    Span::styled(l.belarusian.to_owned(), letter_style),
+                ])
+            });
+        }
+        push_blank_line(&mut lines);
+
+        lines.push(Line::styled(
+            "── Orthography ──",
+            Style::default().fg(COPPER).bold(),
+        ));
+        push_blank_line(&mut lines);
+        lines.push(Line::styled(
+            content::RUTHENIAN_SAMPLE.to_owned(),
+            Style::default().fg(BONE).italic(),
+        ));
+        push_blank_line(&mut lines);
+        for rule in content::RUTHENIAN_RULES {
+            lines.push(Line::styled((*rule).to_owned(), body));
+            push_blank_line(&mut lines);
+        }
+
+        push_section(
+            &mut lines,
+            "── Grammar ──",
+            content::RUTHENIAN_GRAMMAR,
+            SectionStyle::new(SILVER, BODY_TEXT_COLOR),
+        );
+        lines.push(prayer_rope());
+
+        let hint = if self.focus_mode == FocusMode::Focused {
+            "Esc: unfocus │ ↑↓: scroll │ ←→: tabs"
+        } else {
+            "Enter/tap: focus │ ←→: tabs │ ↑↓: scroll"
+        };
+        let mut scroll = self.ruthenian_scroll;
+        self.render_scroll_page(
+            frame,
+            area,
+            lines,
+            &mut scroll,
+            hint,
+            Some(" Ruthenian ".bold().fg(GOLD).into()),
+            Some(" Rusjkij jazyk ".bold().fg(COPPER).into()),
+        );
+        self.ruthenian_scroll = scroll;
     }
 
     fn render_repl(&mut self, frame: &mut Frame, area: Rect) {
@@ -4952,12 +5236,12 @@ impl App {
 
         let block = Block::bordered()
             .border_type(BorderType::Rounded)
-            .border_style(Color::Rgb(55, 60, 70))
+            .border_style(Color::Rgb(88, 28, 24))
             .title(" Grift REPL ".bold().fg(Color::Rgb(184, 115, 51)))
             .title_bottom(
                 Line::from(hint_text)
                     .alignment(Alignment::Center)
-                    .style(Style::default().fg(Color::Rgb(55, 60, 70))),
+                    .style(Style::default().fg(Color::Rgb(88, 28, 24))),
             );
 
         let inner = block.inner(repl_area);
@@ -4969,7 +5253,7 @@ impl App {
         // Input (at the top)
         let input_display = format!("Λ> {}", self.repl_input);
         let input = Paragraph::new(input_display.as_str())
-            .style(Style::default().fg(Color::Rgb(200, 200, 210)))
+            .style(Style::default().fg(Color::Rgb(214, 208, 196)))
             .block(
                 Block::bordered()
                     .border_type(BorderType::Rounded)
@@ -4993,22 +5277,22 @@ impl App {
                 Span::styled("Λ> ", Style::default().fg(Color::Rgb(184, 115, 51)).bold()),
                 Span::styled(
                     input.as_str(),
-                    Style::default().fg(Color::Rgb(200, 200, 210)),
+                    Style::default().fg(Color::Rgb(214, 208, 196)),
                 ),
             ]));
             history_lines.push(Line::from(vec![Span::styled(
                 format!("  => {output}"),
-                Style::default().fg(Color::Rgb(160, 165, 175)),
+                Style::default().fg(Color::Rgb(170, 162, 148)),
             )]));
         }
 
         if history_lines.is_empty() {
             history_lines.push(Line::from(
                 "  Welcome to the Grift REPL! Type expressions and press Enter."
-                    .fg(Color::Rgb(100, 105, 115)),
+                    .fg(Color::Rgb(112, 98, 86)),
             ));
             history_lines.push(Line::from(
-                "  Try: (+ 1 2), (list 1 2 3), (define! x 42)".fg(Color::Rgb(100, 105, 115)),
+                "  Try: (+ 1 2), (list 1 2 3), (define! x 42)".fg(Color::Rgb(112, 98, 86)),
             ));
         }
 
@@ -5024,8 +5308,8 @@ impl App {
             .block(
                 Block::bordered()
                     .border_type(BorderType::Rounded)
-                    .border_style(Color::Rgb(40, 44, 52))
-                    .title(" Output ".fg(Color::Rgb(160, 165, 175))),
+                    .border_style(Color::Rgb(52, 20, 18))
+                    .title(" Output ".fg(Color::Rgb(170, 162, 148))),
             );
         frame.render_widget(history, history_area);
 
@@ -5089,8 +5373,8 @@ impl App {
                     cell.set_bg(fg);
                     // Ensure visible even on empty cells
                     if cell.symbol() == " " || cell.symbol().is_empty() {
-                        cell.set_bg(Color::Rgb(200, 200, 210));
-                        cell.set_fg(Color::Rgb(8, 9, 14));
+                        cell.set_bg(Color::Rgb(214, 208, 196));
+                        cell.set_fg(Color::Rgb(5, 4, 4));
                     }
                 }
             }
@@ -5117,8 +5401,8 @@ impl App {
 
         let block = Block::bordered()
             .border_type(BorderType::Rounded)
-            .border_style(Color::Rgb(55, 60, 70))
-            .title(" Documentation ".bold().fg(Color::Rgb(200, 200, 210)));
+            .border_style(Color::Rgb(88, 28, 24))
+            .title(" Documentation ".bold().fg(Color::Rgb(214, 208, 196)));
         let inner = block.inner(area);
         frame.render_widget(block, area);
 
@@ -5131,7 +5415,7 @@ impl App {
 
         // Back button
         let back_style = if self.is_hovered(back_bar) {
-            Style::default().fg(Color::Rgb(255, 255, 255)).bold()
+            Style::default().fg(Color::Rgb(250, 244, 228)).bold()
         } else {
             Style::default().fg(Color::Rgb(184, 115, 51))
         };
@@ -5162,7 +5446,7 @@ impl App {
             .block(
                 Block::bordered()
                     .border_type(BorderType::Rounded)
-                    .border_style(Color::Rgb(40, 44, 52)),
+                    .border_style(Color::Rgb(52, 20, 18)),
             );
         frame.render_widget(section, scroll_area);
         self.doc_content_area = scroll_area;
@@ -5198,7 +5482,7 @@ impl App {
             let (style, marker) = if active {
                 (Style::default().fg(Color::Rgb(207, 181, 59)).bold(), "▸ ")
             } else {
-                (Style::default().fg(Color::Rgb(200, 200, 210)), "  ")
+                (Style::default().fg(Color::Rgb(214, 208, 196)), "  ")
             };
 
             lines.push(Line::from(format!("{marker}{title}")).style(style));
@@ -5220,7 +5504,7 @@ impl App {
             Some(
                 " Documentation "
                     .bold()
-                    .fg(Color::Rgb(200, 200, 210))
+                    .fg(Color::Rgb(214, 208, 196))
                     .into(),
             ),
             Some(
@@ -5236,7 +5520,7 @@ impl App {
         // Compute click areas for each doc title relative to scroll position
         let content_inner = Block::bordered()
             .border_type(BorderType::Rounded)
-            .border_style(Color::Rgb(40, 44, 52))
+            .border_style(Color::Rgb(52, 20, 18))
             .inner(scroll_area);
 
         self.doc_item_areas.clear();
@@ -5279,8 +5563,8 @@ impl App {
 
         let block = Block::bordered()
             .border_type(BorderType::Rounded)
-            .border_style(Color::Rgb(55, 60, 70))
-            .title(" Blog ".bold().fg(Color::Rgb(200, 200, 210)));
+            .border_style(Color::Rgb(88, 28, 24))
+            .title(" Blog ".bold().fg(Color::Rgb(214, 208, 196)));
         let inner = block.inner(area);
         frame.render_widget(block, area);
 
@@ -5293,7 +5577,7 @@ impl App {
 
         // Back button
         let back_style = if self.is_hovered(back_bar) {
-            Style::default().fg(Color::Rgb(255, 255, 255)).bold()
+            Style::default().fg(Color::Rgb(250, 244, 228)).bold()
         } else {
             Style::default().fg(Color::Rgb(184, 115, 51))
         };
@@ -5324,7 +5608,7 @@ impl App {
             .block(
                 Block::bordered()
                     .border_type(BorderType::Rounded)
-                    .border_style(Color::Rgb(40, 44, 52)),
+                    .border_style(Color::Rgb(52, 20, 18)),
             );
         frame.render_widget(post, scroll_area);
         self.blog_content_area = scroll_area;
@@ -5361,7 +5645,7 @@ impl App {
             let (style, marker) = if active {
                 (Style::default().fg(Color::Rgb(207, 181, 59)).bold(), "▸ ")
             } else {
-                (Style::default().fg(Color::Rgb(200, 200, 210)), "  ")
+                (Style::default().fg(Color::Rgb(214, 208, 196)), "  ")
             };
 
             lines.push(Line::from(format!("{marker}{title}")).style(style));
@@ -5369,7 +5653,7 @@ impl App {
             let date_style = if active {
                 Style::default().fg(Color::Rgb(184, 115, 51))
             } else {
-                Style::default().fg(Color::Rgb(75, 80, 90))
+                Style::default().fg(Color::Rgb(84, 74, 66))
             };
             lines.push(Line::styled(format!("    {date}"), date_style));
             lines.push(Line::from(""));
@@ -5387,7 +5671,7 @@ impl App {
             area,
             lines,
             &mut scroll,
-            Some(" Blog ".bold().fg(Color::Rgb(200, 200, 210)).into()),
+            Some(" Blog ".bold().fg(Color::Rgb(214, 208, 196)).into()),
             Some(
                 " Posts — tap to read "
                     .bold()
@@ -5401,7 +5685,7 @@ impl App {
         // Compute click areas for each blog title relative to scroll position
         let content_inner = Block::bordered()
             .border_type(BorderType::Rounded)
-            .border_style(Color::Rgb(40, 44, 52))
+            .border_style(Color::Rgb(52, 20, 18))
             .inner(scroll_area);
 
         self.blog_item_areas.clear();
@@ -5439,13 +5723,31 @@ impl App {
         push_section(
             &mut lines,
             "── gold silver copper ──",
-            "Software developer building open-source tools in Rust. Interested in programming language design, terminal user interfaces, WebAssembly, and making the web a stranger and more interesting place. Creator of Grift and this terminal-in-a-browser website.",
+            "Software developer building open-source tools in Rust. Interested in programming language design, terminal user interfaces, Slavic languages, WebAssembly, and making the web a stranger and more interesting place. Creator of Grift and this terminal-in-a-browser website.",
             SectionStyle::new(GOLD, BODY_TEXT_COLOR),
         );
         push_section(
             &mut lines,
             "── Grift ──",
             DESCRIPTION,
+            SectionStyle::new(COPPER, BODY_TEXT_COLOR),
+        );
+        push_section(
+            &mut lines,
+            "── Fexprs & Vau Calculus ──",
+            VAU_INFO,
+            SectionStyle::new(SILVER, BODY_TEXT_COLOR),
+        );
+        push_section(
+            &mut lines,
+            "── First-Class Everything ──",
+            FIRST_CLASS_INFO,
+            SectionStyle::new(GOLD, BODY_TEXT_COLOR),
+        );
+        push_section(
+            &mut lines,
+            "── Implementation ──",
+            IMPL_INFO,
             SectionStyle::new(COPPER, BODY_TEXT_COLOR),
         );
 
@@ -5456,18 +5758,20 @@ impl App {
         ));
         lines.push(Line::styled(
             "────────────",
-            Style::default().fg(Color::Rgb(140, 145, 155)),
+            Style::default().fg(Color::Rgb(146, 136, 122)),
         ));
 
         // Link lines: each link label is on its own line, followed by a description line
         // We track the logical line index where each link label appears for click tracking
-        let mut link_line_indices: Vec<usize> = Vec::new();
-        for (label, _url, desc) in LINKS.iter() {
-            link_line_indices.push(lines.len());
-            lines.push(Line::styled(
-                format!("  {label}"),
-                Style::default().fg(LINK_TEXT_COLOR),
-            ));
+        let mut links: Vec<PageLink> = Vec::new();
+        for (label, url, desc) in LINKS.iter() {
+            let text = format!("  {label}");
+            links.push(PageLink {
+                line: lines.len(),
+                text: text.clone(),
+                url,
+            });
+            lines.push(Line::styled(text, Style::default().fg(LINK_TEXT_COLOR)));
             lines.push(Line::styled(
                 format!("    — {desc}"),
                 Style::default().fg(SUBTLE_TEXT_COLOR),
@@ -5542,92 +5846,107 @@ impl App {
             BODY_TEXT_COLOR,
         );
 
-        // Precompute visual row offsets for link labels BEFORE lines is consumed by render.
-        // We need the content width from the layout to do wrapped-line calculation.
-        let block_for_layout = Block::bordered()
-            .border_type(BorderType::Rounded)
-            .border_style(Color::Rgb(55, 60, 70));
-        let inner_for_layout = block_for_layout.inner(area);
-        let [scroll_area_for_layout, _] =
-            Layout::vertical([Constraint::Min(1), Constraint::Length(1)]).areas(inner_for_layout);
-        let content_width = scroll_area_for_layout.width.saturating_sub(2) as usize;
-
-        // Compute visual (wrapped) row for each link label line
-        let mut link_visual_rows: Vec<usize> = Vec::new();
-        for &line_idx in &link_line_indices {
-            let visual_row = Self::wrapped_line_count(&lines[..line_idx], content_width);
-            link_visual_rows.push(visual_row);
-        }
-
         let about_hint = if self.focus_mode == FocusMode::Focused {
             "Esc: unfocus │ ↑↓: scroll │ tap links"
         } else {
             "Enter/tap: focus │ ←→: tabs │ tap links"
         };
 
-        // Use render_scrollable_content which handles the bordered block, scroll, and nav bar
-        let mut scroll = self.about_scroll;
+        self.about_scroll = self.render_link_page(
+            frame,
+            area,
+            lines,
+            links,
+            self.about_scroll,
+            about_hint,
+            Some(" About ".bold().fg(GOLD).into()),
+            Some(" gold.silver.copper ".bold().fg(COPPER).into()),
+        );
+    }
+
+    /// Render a scrolled page some of whose lines are links, and return the
+    /// scroll position it settled on.
+    #[allow(clippy::too_many_arguments)]
+    fn render_link_page(
+        &mut self,
+        frame: &mut Frame,
+        area: Rect,
+        lines: Vec<Line<'static>>,
+        links: Vec<PageLink>,
+        scroll: usize,
+        hint: &str,
+        outer_title: Option<Line<'static>>,
+        inner_title: Option<Line<'static>>,
+    ) -> usize {
+        // The page is drawn inside two bordered blocks with a one-line bar
+        // under the inner one.
+        let outer = Block::bordered().inner(area);
+        let [scroll_area, _] =
+            Layout::vertical([Constraint::Min(1), Constraint::Length(1)]).areas(outer);
+        let content_inner = Block::bordered().inner(scroll_area);
+        let content_width = scroll_area.width.saturating_sub(2) as usize;
+
+        // Where each link lands once the lines above it have wrapped.
+        let link_rows: Vec<usize> = links
+            .iter()
+            .map(|link| {
+                let above = lines.get(..link.line).unwrap_or(&lines);
+                Self::wrapped_line_count(above, content_width)
+            })
+            .collect();
+
+        let mut scroll = scroll;
         self.render_scroll_page(
             frame,
             area,
             lines,
             &mut scroll,
-            about_hint,
-            Some(" About ".bold().fg(GOLD).into()),
-            Some(" gold.silver.copper ".bold().fg(COPPER).into()),
+            hint,
+            outer_title,
+            inner_title,
         );
-        self.about_scroll = scroll;
 
-        // Track clickable link areas inside the scrollable view
-        // The scrollable content is rendered inside a double-bordered area
-        let content_block = Block::bordered()
-            .border_type(BorderType::Rounded)
-            .border_style(Color::Rgb(40, 44, 52));
-        let content_inner = content_block.inner(scroll_area_for_layout);
-
+        // A link scrolled out of view keeps its place in the list as an
+        // empty area.
         self.link_areas.clear();
-        for &visual_row in &link_visual_rows {
-            if visual_row >= self.about_scroll {
-                let visible_row = (visual_row - self.about_scroll) as u16;
-                if visible_row < content_inner.height {
-                    let link_area = Rect::new(
-                        content_inner.x,
-                        content_inner.y + visible_row,
-                        content_inner.width,
-                        1,
-                    );
-                    self.link_areas.push(link_area);
-                } else {
-                    // Off-screen below: push empty rect to preserve index mapping
-                    self.link_areas.push(Rect::default());
-                }
-            } else {
-                // Off-screen above: push empty rect to preserve index mapping
-                self.link_areas.push(Rect::default());
-            }
+        self.link_targets.clear();
+        for (link, row) in links.into_iter().zip(link_rows) {
+            let visible = row
+                .checked_sub(scroll)
+                .filter(|r| *r < content_inner.height as usize);
+            self.link_areas.push(match visible {
+                Some(r) => Rect::new(
+                    content_inner.x,
+                    content_inner.y + r as u16,
+                    content_inner.width,
+                    1,
+                ),
+                None => Rect::default(),
+            });
+            self.link_targets.push((link.text, link.url));
         }
 
-        // Apply hover styling to link lines (re-render hovered links with REVERSED style)
-        for (i, link_area) in self.link_areas.iter().enumerate() {
-            if self.is_hovered(*link_area) {
-                if let Some((label, _, _)) = LINKS.get(i) {
-                    let text = format!("  {label}");
-                    let style = Style::default()
-                        .fg(LINK_TEXT_COLOR)
-                        .add_modifier(Modifier::REVERSED);
-                    let buf = frame.buffer_mut();
-                    for (k, ch) in text.chars().enumerate() {
-                        let x = link_area.x + k as u16;
-                        if x < link_area.right() {
-                            if let Some(cell) = buf.cell_mut(Position::new(x, link_area.y)) {
-                                cell.set_char(ch);
-                                cell.set_style(style);
-                            }
-                        }
+        // Draw the hovered link reversed.
+        let style = Style::default()
+            .fg(LINK_TEXT_COLOR)
+            .add_modifier(Modifier::REVERSED);
+        for (link_area, (text, _)) in self.link_areas.iter().zip(&self.link_targets) {
+            if !self.is_hovered(*link_area) {
+                continue;
+            }
+            let buf = frame.buffer_mut();
+            for (k, ch) in text.chars().enumerate() {
+                let x = link_area.x + k as u16;
+                if x < link_area.right() {
+                    if let Some(cell) = buf.cell_mut(Position::new(x, link_area.y)) {
+                        cell.set_char(ch);
+                        cell.set_style(style);
                     }
                 }
             }
         }
+
+        scroll
     }
 
     /// Compute total display rows after wrapping lines to the given width.
@@ -5719,7 +6038,7 @@ impl App {
     ) -> Rect {
         let mut block = Block::bordered()
             .border_type(BorderType::Rounded)
-            .border_style(Color::Rgb(55, 60, 70));
+            .border_style(Color::Rgb(88, 28, 24));
         if let Some(title) = outer_title {
             block = block.title(title);
         }
@@ -5738,7 +6057,7 @@ impl App {
 
         let mut content_block = Block::bordered()
             .border_type(BorderType::Rounded)
-            .border_style(Color::Rgb(40, 44, 52));
+            .border_style(Color::Rgb(52, 20, 18));
         if let Some(title) = inner_title {
             content_block = content_block.title(title);
         }
@@ -5783,18 +6102,18 @@ impl App {
         let down_hovered = can_down && self.is_hovered(down_area);
 
         let up_style = if up_hovered {
-            Style::default().fg(Color::Rgb(255, 255, 255)).bold()
+            Style::default().fg(Color::Rgb(250, 244, 228)).bold()
         } else if can_up {
-            Style::default().fg(Color::Rgb(140, 145, 155))
+            Style::default().fg(Color::Rgb(146, 136, 122))
         } else {
-            Style::default().fg(Color::Rgb(35, 38, 46))
+            Style::default().fg(Color::Rgb(38, 22, 20))
         };
         let down_style = if down_hovered {
-            Style::default().fg(Color::Rgb(255, 255, 255)).bold()
+            Style::default().fg(Color::Rgb(250, 244, 228)).bold()
         } else if can_down {
-            Style::default().fg(Color::Rgb(140, 145, 155))
+            Style::default().fg(Color::Rgb(146, 136, 122))
         } else {
-            Style::default().fg(Color::Rgb(35, 38, 46))
+            Style::default().fg(Color::Rgb(38, 22, 20))
         };
 
         frame.render_widget(
@@ -5880,11 +6199,11 @@ impl App {
                 if i >= thumb_pos && i < thumb_pos + thumb_size {
                     // Thumb: bright scrollbar indicator
                     cell.set_char('┃');
-                    cell.set_fg(Color::Rgb(140, 145, 160));
+                    cell.set_fg(Color::Rgb(146, 136, 122));
                 } else {
                     // Track: subtle indicator
                     cell.set_char('│');
-                    cell.set_fg(Color::Rgb(35, 38, 46));
+                    cell.set_fg(Color::Rgb(38, 22, 20));
                 }
             }
         }
@@ -5926,7 +6245,7 @@ impl App {
         // ── outer border ────────────────────────────────────────────────
         let block = Block::bordered()
             .border_type(BorderType::Rounded)
-            .border_style(Color::Rgb(55, 60, 70))
+            .border_style(Color::Rgb(88, 28, 24))
             .title(
                 " TachyonFX DSL Showcase "
                     .bold()
@@ -5994,7 +6313,7 @@ impl App {
                 code_line.to_string()
             };
             frame.render_widget(
-                Paragraph::new(code_display).style(Style::default().fg(Color::Rgb(120, 125, 140))),
+                Paragraph::new(code_display).style(Style::default().fg(Color::Rgb(120, 110, 98))),
                 code_area,
             );
 
@@ -6010,11 +6329,11 @@ impl App {
                 Paragraph::new(vec![
                     Line::styled(
                         &sample,
-                        Style::default().fg(Color::Rgb(220, 225, 235)).bold(),
+                        Style::default().fg(Color::Rgb(232, 226, 210)).bold(),
                     ),
                     Line::styled(
                         "─".repeat(demo_area.width as usize),
-                        Style::default().fg(Color::Rgb(55, 60, 70)),
+                        Style::default().fg(Color::Rgb(88, 28, 24)),
                     ),
                 ]),
                 demo_area,
