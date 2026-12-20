@@ -362,7 +362,12 @@ function hoop(seed) {
     const t = s.width ? Math.max(0, Math.min(1, (phase - 0.18) / 0.44)) : phase;
     const feed = t * t * (3 - 2 * t);
     const tip = s.from.map((x, i) => x + feed * (s.to[i] - x));
-    return { tip, anchor: s.width ? s.from : tip, lift: s.width ? Math.max(0, Math.sin(Math.PI * phase / 0.8)) : 1 };
+    return {
+      tip,
+      anchor: s.width ? s.from : tip,
+      lift: s.width ? Math.max(0, Math.sin(Math.PI * phase / 0.8)) : 1,
+      style: s.style || 0,
+    };
   };
 }
 
@@ -371,7 +376,7 @@ function hoop(seed) {
 // The shaders check the world address too: on ultrawide screens they fall back to motifs.
 function embroidery(gl) {
   const slots = [];
-  const addresses = new Float32Array(12 * 4), heads = new Float32Array(12 * 4);
+  const addresses = new Float32Array(12 * 4), heads = new Float32Array(12 * 4), styles = new Float32Array(12);
   gl.activeTexture(gl.TEXTURE1);
   gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture());
   gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 400, 600, 24);
@@ -380,6 +385,7 @@ function embroidery(gl) {
   return (seconds, part, watching, aspect) => {
     gl.activeTexture(gl.TEXTURE1);
     addresses.fill(0);
+    styles.fill(0);
     const row = watching ? 0 : Math.floor(seconds * 0.014 / 1.5);
     for (let y = row - 1; y <= row + 1; y++) for (const x of [-3, -1, 1, 3]) {
       if (watching ? x !== 1 || y !== 0 : Math.abs(x) > 0.775 * aspect + 0.74) continue;
@@ -396,9 +402,12 @@ function embroidery(gl) {
       });
       const ore = 1 + ((seed >>> 10) % 3);
       addresses.set([x, y, needle && age < 0.92 ? needle.lift : -1, ore], k);
-      if (needle) heads.set([...needle.anchor, ...needle.tip], k);
+      if (needle) {
+        heads.set([...needle.anchor, ...needle.tip], k);
+        styles[index] = needle.style;
+      }
     }
-    return { addresses, heads };
+    return { addresses, heads, styles };
   };
 }
 
@@ -474,7 +483,7 @@ vec2 cloth(vec2 p) {
 vec2 look(out vec2 c) {
   vec2 p = (gl_FragCoord.xy - 0.5 * size) / size.y;
   // Keep the whole hoop in view even on portrait screens.
-  float scale = watching ? max(1.0, size.y / (size.x * ZOOM)) : 1.0;
+  float scale = watching ? max(1.0, 1.12 * size.y / (size.x * ZOOM)) : 1.0;
   pix = scale * ZOOM / size.y;
   c = cloth(p * scale);
   if (watching) c += vec2(1.0 - 0.2 * sin(time * 0.017), 0.75 - time * 0.014);
@@ -683,30 +692,33 @@ void main() {
 
   // Shaped panel frames: classic rectangle, Byzantine inward-notched corners,
   // chamfered octagon, or pearl-beaded galloon rail.
+  // In ?view=embroidery, leave the hooped panel clean wool inside the wooden hoop.
   vec4 fur = vec4(1e3, 1e3, 0.0, 0.0);
-  float fHash = hash(id * 2.13 + 7.7 + float(part) * 1.9);
-  vec2 fb = vec2(0.425, 0.66);
-  if (fHash < 0.38) {
-    fur.x = abs(box(m, fb)) - 0.009;
-  } else if (fHash < 0.64) {
-    // Byzantine inward-notched corners with a pearl in each corner cutout.
-    float d = max(box(m, fb), 0.052 - length(abs(m) - fb));
-    fur.x = abs(d) - 0.009;
-    fur.y = min(fur.y, length(abs(m) - (fb - vec2(0.012))) - 0.013);
-  } else if (fHash < 0.84) {
-    // Chamfered octagonal frame with delicate inner cord rule.
-    vec2 am = abs(m);
-    float d = max(box(m, fb), (am.x - fb.x + am.y - fb.y + 0.062) * 0.7071);
-    fur.x = abs(d) - 0.009;
-    fur.y = min(fur.y, abs(d + 0.022) - 0.004);
-  } else {
-    // Double-beaded galloon frame.
-    fur.x = abs(box(m, fb)) - 0.008;
-    float bx = length(vec2(abs(m.x) - fb.x, mod(m.y, 0.08) - 0.04)) - 0.012;
-    float by = length(vec2(mod(m.x, 0.08) - 0.04, abs(m.y) - fb.y)) - 0.012;
-    fur.y = min(fur.y, min(abs(m.y) < fb.y - 0.03 ? bx : 1e3, abs(m.x) < fb.x - 0.03 ? by : 1e3));
+  if (!(watching && hoopAt(c) >= 0)) {
+    float fHash = hash(id * 2.13 + 7.7 + float(part) * 1.9);
+    vec2 fb = vec2(0.425, 0.66);
+    if (fHash < 0.38) {
+      fur.x = abs(box(m, fb)) - 0.009;
+    } else if (fHash < 0.64) {
+      // Byzantine inward-notched corners with a pearl in each corner cutout.
+      float d = max(box(m, fb), 0.052 - length(abs(m) - fb));
+      fur.x = abs(d) - 0.009;
+      fur.y = min(fur.y, length(abs(m) - (fb - vec2(0.012))) - 0.013);
+    } else if (fHash < 0.84) {
+      // Chamfered octagonal frame with delicate inner cord rule.
+      vec2 am = abs(m);
+      float d = max(box(m, fb), (am.x - fb.x + am.y - fb.y + 0.062) * 0.7071);
+      fur.x = abs(d) - 0.009;
+      fur.y = min(fur.y, abs(d + 0.022) - 0.004);
+    } else {
+      // Double-beaded galloon frame.
+      fur.x = abs(box(m, fb)) - 0.008;
+      float bx = length(vec2(abs(m.x) - fb.x, mod(m.y, 0.08) - 0.04)) - 0.012;
+      float by = length(vec2(mod(m.x, 0.08) - 0.04, abs(m.y) - fb.y)) - 0.012;
+      fur.y = min(fur.y, min(abs(m.y) < fb.y - 0.03 ? bx : 1e3, abs(m.x) < fb.x - 0.03 ? by : 1e3));
+    }
+    if (split) fur.y = min(fur.y, abs(box(m - off, reach - 0.03)) - 0.004);
   }
-  if (split) fur.y = min(fur.y, abs(box(m - off, reach - 0.03)) - 0.004);
 
   // Subtle occasional metallic frame cord (~18% of panels).
   float fmRare = hash(id * 3.17 + 19.3 + float(part) * 4.1);
@@ -1681,25 +1693,14 @@ void main() {
 }`;
 
 const LIGHT = `// ── the light ────────────────────────────────────────────────────────
-// Last the sewn cloth is hung in folds by a candle and looked at.
+// The sewn cloth is hung in folds by a candle and a swinging lamp.
 
 uniform sampler2D tone, lie, sheen;
-uniform vec4 head[12];   // each hoop's last hole and its needle
 out vec4 colour;
 
-const vec3 WHITE = vec3(0.76, 0.74, 0.69);
 const vec3 GOLD = vec3(0.624, 0.462, 0.043);
 const vec3 SILVER = vec3(0.60, 0.61, 0.63);
 const vec3 COPPER = vec3(0.48, 0.17, 0.035);
-
-// The presser foot and the needle, seen from above.
-float machine(vec2 d) {
-  float r = length(d);
-  float foot = abs(r - 0.026) - 0.004;
-  foot = max(foot, min(0.009 - abs(d.x), -0.014 - d.y));
-  return min(foot, r - 0.005);
-}
-
 
 void main() {
   vec2 c;
@@ -1793,28 +1794,170 @@ void main() {
               + glint * gloss * (shine * warm * lit + shineM * lamp + 0.3 * shine * night * open)
               + (albedo + 0.003) * fuzz * graze * (warm * lit + lamp + night * open) * 1.3;
 
-  // The machine at work on this piece.
+  colour = probe > 0.5 ? KNOWN : vec4(seenAs, 1.0);
+}`;
+
+const MACHINE = `// ── the machine & hoop ───────────────────────────────────────────────
+// Separated from light so the cloth pass keeps wide AGX register headroom.
+// Draws the presser foot, needle, plunge-modulated candle shadows,
+// material-matched catenary upper thread, and the turned walnut embroidery
+// hoop with brass tension screw in ?view=embroidery.
+
+uniform sampler2D scene;
+uniform vec4 head[12];       // each hoop's last hole (xy) and needle (zw)
+uniform float headStyle[12]; // active stitch style: 0 silk, 1 linen, 2/3 metal
+out vec4 colour;
+
+const vec3 WHITE = vec3(0.78, 0.76, 0.71);
+const vec3 LINEN = vec3(0.46, 0.44, 0.41);
+const vec3 GOLD = vec3(0.72, 0.54, 0.08);
+const vec3 SILVER = vec3(0.66, 0.67, 0.70);
+const vec3 COPPER = vec3(0.56, 0.22, 0.06);
+const vec3 BRASS = vec3(0.64, 0.46, 0.14);
+
+float footSdf(vec2 d) {
+  float r = length(d);
+  float ring = abs(r - 0.026) - 0.0042;
+  return max(ring, min(0.009 - abs(d.x), -0.014 - d.y));
+}
+
+void main() {
+  vec2 c;
+  vec2 p = look(c);
+  vec3 seenAs = texelFetch(scene, ivec2(gl_FragCoord.xy), 0).rgb;
+
+  // Match the cloth candle so shadows and metallic glints agree exactly.
+  float flame = 0.86 + 0.08 * sin(time * 2.3) + 0.04 * sin(time * 7.1 + 1.3) + 0.02 * sin(time * 13.7);
+  vec3 reachL = vec3(-0.55 + 0.02 * sin(time * 1.3), 0.42 + 0.02 * sin(time * 1.7), 0.5) - vec3(p, drape(p));
+  float away = dot(reachL, reachL);
+  vec3 L = reachL * inversesqrt(away);
+  vec2 toward = L.xy * inversesqrt(max(dot(L.xy, L.xy), 1e-6));
+  vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
+  vec3 warm = vec3(1.0, 0.89, 0.74) * flame * 1.35 / (1.0 + 3.4 * away * away + 0.9 * away);
+  vec3 night = vec3(0.028, 0.038, 0.059);
+
+  // 1. The embroidery head: presser foot, plunging needle & active thread.
   int hoop = hoopAt(c);
   if (hoop >= 0 && address[hoop].z >= 0.0) {
     float lift = address[hoop].z;
     vec4 path = (head[hoop] + 0.5) / 400.0;
     vec2 local = fract(c / PANEL) * PANEL;
     vec2 dn = local - path.zw;
-    // The loose upper thread bows out before the take-up lever pulls it taut.
-    vec2 span = path.zw - path.xy;
-    if (length(span) > 0.001) {
-      vec2 mid = (path.xy + path.zw) * 0.5 + vec2(-span.y, span.x) * lift * 0.42;
-      float loose = min(seg(local, path.xy, mid, 0.003), seg(local, mid, path.zw, 0.003));
-      seenAs = mix(seenAs, WHITE * (0.6 + lift), 1.0 - smoothstep(-pix, pix, loose));
+    vec2 eyeOff = vec2(0.0, 0.017 * lift);
+    vec2 eyePos = path.zw + eyeOff;
+    vec2 span = eyePos - path.xy;
+    float spanLen = length(span);
+    vec2 mid = mix(path.xy, eyePos, 0.52)
+             + (spanLen > 1e-4 ? vec2(-span.y, span.x) / spanLen : vec2(0.0, 1.0)) * (spanLen * lift * 0.32 + 0.004 * lift);
+
+    // Dynamic candle-cast shadows: sharpen as needle plunges, stretch as it lifts.
+    float hFoot = 0.007 + lift * 0.006;
+    float sh = smoothstep(-0.001, 0.0028 + hFoot * 0.45, footSdf(dn + toward * hFoot));
+    sh = min(sh, smoothstep(0.0, 0.0022 + lift * 0.0038, seg(dn, vec2(0.0), -toward * (0.005 + lift * 0.026), 0.0024)));
+    if (spanLen > 0.001) {
+      vec2 sMid = mid - toward * (0.005 + lift * 0.016);
+      vec2 sEnd = eyePos - toward * (0.004 + lift * 0.022);
+      float td = min(seg(local, path.xy, sMid, 0.0), seg(local, sMid, sEnd, 0.0));
+      sh = min(sh, smoothstep(0.0018, 0.0045 + lift * 0.005, td));
     }
-    seenAs *= 0.45 + 0.55 * smoothstep(-0.002, 0.004, machine(dn + toward * (0.008 + lift * 0.014)));
-    float r = length(dn);
-    vec3 n3 = normalize(vec3(dn / max(r, 1e-4) * (r < 0.012 ? r / 0.005 : (r - 0.026) / 0.004), 1.0));
-    vec3 steel = vec3(0.30, 0.31, 0.34) * warm * (0.25 + 0.75 * max(dot(n3, L), 0.0))
-               + warm * 0.9 * pow(max(dot(n3, H), 0.0), 30.0) + 0.02;
-    seenAs = mix(seenAs, steel, 1.0 - smoothstep(-pix, pix, machine(dn)));
-    vec2 eye = dn - vec2(0.0, 0.018 * lift);
-    seenAs = mix(seenAs, vec3(1.35), 1.0 - smoothstep(0.003, 0.003 + pix, length(eye)));
+    seenAs *= 0.44 + 0.56 * sh;
+
+    // Material-matched catenary upper thread from anchor hole into needle eye.
+    if (spanLen > 0.001) {
+      float d1 = seg(local, path.xy, mid, 0.0), d2 = seg(local, mid, eyePos, 0.0);
+      float td = min(d1, d2);
+      float tCov = 1.0 - smoothstep(0.0028 - pix, 0.0028 + pix, td);
+      if (tCov > 0.0) {
+        vec2 tDir = normalize((d1 < d2 ? mid - path.xy : eyePos - mid) + 1e-6);
+        float f = clamp(td / 0.0028, 0.0, 1.0);
+        float twist = 0.82 + 0.22 * sin(dot(local - path.xy, tDir) * 320.0 + f * 3.8);
+        float th = dot(normalize(vec3(tDir, 0.15 * lift)), H);
+        float across = sqrt(max(1.0 - th * th, 0.0));
+        float st = headStyle[hoop];
+        float oreId = address[hoop].w;
+        vec3 ore = oreId < 1.5 ? GOLD : (oreId < 2.5 ? SILVER : COPPER);
+        bool isMetal = st >= 1.5;
+        vec3 baseCol = isMetal ? ore * 0.58 : (st >= 0.5 ? LINEN : WHITE);
+        vec3 specCol = isMetal ? ore * 2.1 : vec3(0.95, 0.92, 0.86);
+        float diff = 0.35 + 0.65 * sqrt(max(1.0 - f * f, 0.08));
+        vec3 tLit = baseCol * twist * (warm * diff + night)
+                  + specCol * pow(across, isMetal ? 46.0 : (st >= 0.5 ? 14.0 : 26.0)) * warm * (isMetal ? 1.35 : 0.65);
+        seenAs = mix(seenAs, tLit, tCov);
+      }
+    }
+
+    // Brushed steel presser foot & plunging needle shank.
+    float dMetal = min(footSdf(dn), min(length(dn) - 0.0048, seg(dn, vec2(0.0), eyeOff, 0.0026)));
+    float mCov = 1.0 - smoothstep(-pix, pix, dMetal);
+    if (mCov > 0.0) {
+      float r = length(dn);
+      vec2 grad = (dn / max(r, 1e-4)) * (r < 0.011 ? r / 0.0048 : clamp((r - 0.026) / 0.0042, -1.0, 1.0));
+      vec3 n3 = normalize(vec3(grad * 0.85, 1.0));
+      float brush = 0.94 + 0.08 * sin(atan(dn.y, dn.x) * 32.0 + r * 420.0);
+      float nh = max(dot(n3, H), 0.0);
+      vec3 steel = vec3(0.28, 0.29, 0.33) * brush * (warm * (0.24 + 0.76 * max(dot(n3, L), 0.0)) + night)
+                 + warm * (0.95 * pow(nh, 34.0) + 0.22 * pow(nh, 8.0)) + 0.018;
+      seenAs = mix(seenAs, steel, mCov);
+    }
+    seenAs = mix(seenAs, warm * 1.45 + vec3(0.25), 1.0 - smoothstep(0.0026, 0.0026 + pix, length(dn - eyeOff)));
+  }
+
+  // 2. Turned walnut/ebony oval embroidery hoop with brass tension screw in ?view=embroidery.
+  if (watching) {
+    vec2 hq = p * max(1.0, 1.12 * size.y / (size.x * ZOOM)) * ZOOM;
+    vec2 radIn = vec2(0.462, 0.618), radOut = vec2(0.518, 0.674);
+    float dIn = ell(hq, radIn), dOut = ell(hq, radOut);
+    vec2 topP = hq - vec2(0.0, radOut.y + 0.020);
+    float ears = box(vec2(abs(topP.x) - 0.026, topP.y), vec2(0.015, 0.022)) - 0.004;
+    float slit = box(hq - vec2(0.0, radOut.y - 0.008), vec2(0.0045, 0.045));
+    float ringWood = max(dOut, -dIn);
+    float wood = max(min(ringWood, ears), -slit);
+
+    float rod = box(topP - vec2(0.006, 0.002), vec2(0.068, 0.0065)) - 0.0015;
+    float nut = box(topP - vec2(0.076, 0.002), vec2(0.013, 0.018)) - 0.003;
+    float brass = min(rod, min(nut, box(topP - vec2(-0.047, 0.002), vec2(0.006, 0.014)) - 0.002));
+
+    // Gently dim the outer robe outside the hoop so the taut central cloth glows.
+    seenAs *= mix(1.0, 0.52, smoothstep(-0.004, 0.014, dOut));
+
+    // Cast candle shadow of the raised wooden hoop & screw onto the cloth.
+    vec2 shHq = hq + toward * 0.026;
+    float shHoop = min(max(ell(shHq, radOut), -ell(shHq, radIn)),
+                       box(shHq - vec2(0.006, radOut.y + 0.022), vec2(0.078, 0.018)));
+    seenAs *= 0.36 + 0.64 * smoothstep(-0.006, 0.024, shHoop);
+
+    // Wood hoop shading: inner ring, separation groove, outer beveled walnut ring & carved ears.
+    float woodCov = 1.0 - smoothstep(-pix, pix, wood);
+    if (woodCov > 0.0) {
+      bool isEar = ears < ringWood;
+      float u = clamp(dIn / 0.056, 0.0, 1.0);
+      float seam = isEar ? 1.0 : 1.0 - 0.72 * exp(-pow((u - 0.25) / 0.038, 2.0));
+      float ang = atan(hq.y, hq.x);
+      float grain = 0.78 + 0.22 * sin(u * 48.0 + 3.4 * noise(vec2(ang * 14.0, u * 18.0)))
+                  * (0.85 + 0.25 * noise(vec2(ang * 55.0, u * 35.0)));
+      vec3 walnut = mix(vec3(0.042, 0.024, 0.013), vec3(0.105, 0.060, 0.032), grain) * seam;
+      vec2 wxy;
+      if (isEar) {
+        wxy = clamp(vec2((abs(topP.x) - 0.026) * sign(topP.x) / 0.019, topP.y / 0.026), -1.0, 1.0) * 0.75;
+      } else {
+        float bevel = clamp(u < 0.25 ? (u - 0.125) / 0.125 : (u - 0.63) / 0.37, -1.0, 1.0);
+        wxy = normalize(hq / (radIn * radIn) + 1e-6) * bevel * 0.85;
+      }
+      vec3 wn = normalize(vec3(wxy, sqrt(max(1.0 - dot(wxy, wxy) * 0.75, 0.15))));
+      seenAs = mix(seenAs, walnut * (warm * (0.2 + 0.8 * max(dot(wn, L), 0.0)) + night)
+                 + warm * pow(max(dot(wn, H), 0.0), 28.0) * 0.28 * seam, woodCov);
+    }
+
+    // Threaded brass tension screw & knurled thumb-nut.
+    float brassCov = 1.0 - smoothstep(-pix, pix, brass);
+    if (brassCov > 0.0) {
+      float isNut = step(nut, rod + 0.0005);
+      float pat = mix(0.78 + 0.22 * sin(topP.x * 520.0), 0.82 + 0.18 * sin(topP.y * 460.0), isNut);
+      float cy = clamp((topP.y - 0.002) / (isNut > 0.5 ? 0.018 : 0.007), -1.0, 1.0);
+      vec3 bn = normalize(vec3(0.12 * sin(topP.x * 520.0) * (1.0 - isNut), cy * 0.85, sqrt(max(1.0 - cy * cy * 0.7, 0.15))));
+      seenAs = mix(seenAs, BRASS * pat * (warm * (0.22 + 0.78 * max(dot(bn, L), 0.0)) + night)
+                 + BRASS * 1.9 * pow(max(dot(bn, H), 0.0), 42.0) * warm, brassCov);
+    }
   }
 
   colour = probe > 0.5 ? KNOWN : vec4(seenAs, 1.0);
@@ -1874,6 +2017,7 @@ const PASSES = {
   ground: VIEW + THREAD_GLSL + GROUND,
   stitch: VIEW + THREAD_GLSL + STITCH,
   light: VIEW + LIGHT,
+  machine: VIEW + MACHINE,
   bright: POST + BRIGHT,
   blur: POST + BLUR,
   final: POST + FINAL,
@@ -2103,9 +2247,10 @@ function glCloth(canvas, lost, insist) {
   const base = frame(sheet(UNITS.baseTone, BYTE), sheet(UNITS.baseLie, HALF), sheet(UNITS.baseSheen, BYTE));
   const sewn = frame(sheet(UNITS.tone, BYTE), sheet(UNITS.lie, HALF, true), sheet(UNITS.sheen, BYTE));
   const lit = frame(sheet(SPARE, HALF, true));
+  const framed = frame(sheet(SPARE, HALF, true));
   const glows = [frame(sheet(SPARE, HALF, true)), frame(sheet(SPARE, HALF, true))];
   const assay = frame(sheet(SPARE, BYTE));
-  const ALL_FRAMES = [borders, chalk, base, sewn, lit, ...glows, assay];
+  const ALL_FRAMES = [borders, chalk, base, sewn, lit, framed, ...glows, assay];
   for (const f of ALL_FRAMES) {
     cut(f, 4, 4);
     gl.bindFramebuffer(gl.FRAMEBUFFER, f.buffer);
@@ -2221,7 +2366,7 @@ function glCloth(canvas, lost, insist) {
       canvas.width = width;
       canvas.height = height;
     }
-    for (const f of [borders, chalk, base, sewn, lit]) cut(f, width, height);
+    for (const f of [borders, chalk, base, sewn, lit, framed]) cut(f, width, height);
     for (const f of glows) cut(f, Math.ceil(width / 4), Math.ceil(height / 4));
   };
 
@@ -2232,7 +2377,7 @@ function glCloth(canvas, lost, insist) {
     const seconds = now / 1000;
     const watching = started !== null;
     const hoops = sew(watching ? Math.max(0, seconds - started) : seconds, part, watching, width / height);
-    for (const name of ['borders', 'pattern', 'ground', 'stitch', 'light']) {
+    for (const name of ['borders', 'pattern', 'ground', 'stitch', 'light', 'machine']) {
       const pass = programs[name];
       gl.useProgram(pass.program);
       gl.uniform1f(pass.at('time'), seconds);
@@ -2244,16 +2389,18 @@ function glCloth(canvas, lost, insist) {
     gl.useProgram(programs.pattern.program);
     gl.uniform1i(programs.pattern.at('part'), part);
     gl.uniform1f(programs.pattern.at('arrival'), Math.min(1, (seconds - arrived) / 2.4));
-    gl.useProgram(programs.light.program);
-    gl.uniform4fv(programs.light.at('head'), hoops.heads);
+    gl.useProgram(programs.machine.program);
+    gl.uniform4fv(programs.machine.at('head'), hoops.heads);
+    gl.uniform1fv(programs.machine.at('headStyle'), hoops.styles);
 
     run('borders', borders, width, height);
     run('pattern', chalk, width, height);
     run('ground', base, width, height);
     run('stitch', sewn, width, height);
     run('light', lit, width, height);
+    run('machine', framed, width, height, lit);
     const [a, b] = glows;
-    run('bright', a, a.width, a.height, lit);
+    run('bright', a, a.width, a.height, framed);
     for (const reach of [1, 2]) {
       gl.useProgram(programs.blur.program);
       gl.uniform2f(programs.blur.at('axis'), reach, 0);
@@ -2265,7 +2412,7 @@ function glCloth(canvas, lost, insist) {
     gl.bindTexture(gl.TEXTURE_2D, a.sheets[0].texture);
     gl.useProgram(programs.final.program);
     gl.uniform1f(programs.final.at('time'), seconds);
-    run('final', null, width, height, lit);
+    run('final', null, width, height, framed);
     if (!checkedFirst) {
       checkedFirst = true;
       const err = gl.getError();
