@@ -30,10 +30,10 @@ const SEWN_WORDS = [
 const ATLAS_SPAN = 32;
 
 // Digitise a liturgical motif in hoop coordinates (400x600 units, y upwards).
-// 36 families: 25 cross traditions (0..24) + 11 Great Schema & sacred motifs (25..35).
+// 54 families: 35 cross traditions (0..34) + 19 Great Schema & sacred motifs (35..53).
 // A move without thread is a trim and jump, not a line across the work.
 // style: 0 = white silk, 1 = linen, 2 = metallic ore, 3 = couched high-sheen metal.
-const SACRED_START = 25;
+const SACRED_START = 35;
 const MOTIF_NAMES = [
   'Greek Cross', 'Three-Barred Great Schema Cross', 'Patriarchal Cross', 'Orthodox Slanted-Foot Cross',
   'Anchor Cross', 'Saltire Cross', 'Jerusalem Cross', 'Flowering Cross',
@@ -42,10 +42,17 @@ const MOTIF_NAMES = [
   'Novgorodian Korsun Cross', 'Russian Roofed Golubets Cross', 'Cross of Lorraine', 'Papal Triple-Barred Cross',
   'Ethiopian Lalibela Cross', 'Canterbury Cross', 'St. Brigid Woven Sunwheel', 'Cross of St. James (Santiago)',
   'Burning Bush (Kupina) Star-Cross',
+  'St. Andrew Saltire Wreath', 'Imperial Tetragrammic Cross', 'Cross Pattee Alisee (Shield)',
+  'Armenian Eternity Cross (Arevakhach)', 'Cross of St. Peter & Keys', 'Cross of St. Anthony (Tau)',
+  'Korsun Cross with Tsata Crescent', 'Kievan Enkolpion Reliquary Cross', 'Moline Fleuronnee Mariner Cross',
+  'Celtic Triquetra Trinity Cross',
   'Chi-Rho in Braided Wreath', 'Golgotha with Lance & Reed', 'Six-Winged Seraph',
   'Cherubim Thrones Wheel (Ophanim)', 'Crown of Thorns & Three Nails', "Adam's Skull & Crossed Bones",
   'Instruments of the Passion', 'Eucharistic Chalice (Potir)', "Solomon's Endless Knot",
   'Transfiguration Mandorla', 'Quilted Polystavrion Medallion',
+  'Monastic Prayer Rope (Chotki)', 'Double-Headed Byzantine Eagle', 'Descending Holy Spirit Dove',
+  'Liturgical Ripida (Hexapterygon)', 'Byzantine Tree of Life', 'Pelican in Her Piety',
+  'Seven-Branched Menorah (Semisvechnik)', 'Miniature Great Schema Analav',
 ];
 const ORE_NAMES = ['', 'gold', 'silver', 'copper'];
 
@@ -608,6 +615,260 @@ function punchCross(seed) {
   }
 
   if (family === 25) {
+    // St. Andrew Saltire Wreath Cross: diagonal or nue X-cross in a braided laurel halo.
+    braidRing(200, 300, 128, 2);
+    for (let i = 0; i < 16; i++) {
+      const a = (i + 0.5) * Math.PI / 8;
+      column([200 + 134 * Math.cos(a), 300 + 134 * Math.sin(a)], [200 + 148 * Math.cos(a + 0.14), 300 + 148 * Math.sin(a + 0.14)], 3.8, -1.2, 0.86, i % 2 ? 1 : 0);
+    }
+    for (const [dx, dy] of [[-102, -102], [102, 102], [-102, 102], [102, -102]]) {
+      column([200, 300], [200 + dx, 300 + dy], 10, 4, 0.98, 0);
+      couchedBar([200 + dx * 0.2, 300 + dy * 0.2], [200 + dx * 0.85, 300 + dy * 0.85], 3.5, 1.5, 3, true);
+      knot(200 + dx * 1.04, 300 + dy * 1.04, 5.5, 3);
+    }
+    bullionRing(200, 300, 24, 3);
+    knot(200, 300, 8, 3);
+    for (const [rx, ry] of [[200, 392], [200, 208], [108, 300], [292, 300]]) {
+      ring(rx, ry, 14, true, 2);
+      knot(rx, ry, 4.5, 3);
+    }
+    tape.name = MOTIF_NAMES[family];
+    tape.technique = 'or nue saltire, laurel & kanitel';
+    return tape;
+  }
+
+  if (family === 26) {
+    // Imperial Tetragrammic Cross (Basileus): flared Greek cross + 4 stylized Byzantine B monograms.
+    for (const [dx, dy] of [[0, -126], [0, 126], [-126, 0], [126, 0]]) {
+      column([200, 300], [200 + dx, 300 + dy], 8.5, 15, 0.98, 0);
+      bullion([200 + dx * 0.22, 300 + dy * 0.22], [200 + dx * 0.88, 300 + dy * 0.88], 3.8, 3);
+    }
+    // Four Byzantine B (Basileus) monograms in the four quarters.
+    for (const sx of [-1, 1]) {
+      for (const sy of [-1, 1]) {
+        const bx = 200 + sx * 76, by = 300 + sy * 76;
+        column([bx - sx * 12, by - 26], [bx - sx * 12, by + 26], 4.2, 0, 0.94, 2);
+        for (const ly of [-13, 13]) {
+          const arc = samples(14, t => {
+            const a = (sx > 0 ? -Math.PI * 0.5 : Math.PI * 0.5) + sx * Math.PI * t;
+            return [bx - sx * 10 + 18 * Math.cos(a), by + ly + 13 * Math.sin(a)];
+          });
+          splitStitch(arc, 3.4, 0.96, 3);
+        }
+        knot(bx + sx * 14, by, 4.2, 3);
+      }
+    }
+    bullionRing(200, 300, 24, 3);
+    braidRing(200, 300, 144, 2);
+    tape.name = MOTIF_NAMES[family];
+    tape.technique = 'imperial kanitel & v raskol monograms';
+    return tape;
+  }
+
+  if (family === 27) {
+    // Cross Pattee Alisee (Shield Cross): four sweeping convex-rimmed curved satin shields.
+    bullionRing(200, 300, 132, 3);
+    for (let i = 0; i < 4; i++) {
+      const a0 = i * Math.PI * 0.5 - 0.58, a1 = i * Math.PI * 0.5 + 0.58;
+      // Fill each shield quadrant with concentric curved satin arcs!
+      for (let r = 34; r <= 118; r += 14) {
+        const spanA = 0.58 * Math.pow(r / 118, 0.55);
+        const arc = samples(Math.max(16, Math.round(r * spanA / 2.4)), t => {
+          const a = i * Math.PI * 0.5 - spanA + 2 * spanA * t;
+          return [200 + r * Math.cos(a), 300 + r * Math.sin(a)];
+        });
+        curvedSatin(arc, 5.8, 5.8, 0.96, 0);
+      }
+      const midA = i * Math.PI * 0.5;
+      bullion([200 + 24 * Math.cos(midA), 300 + 24 * Math.sin(midA)], [200 + 114 * Math.cos(midA), 300 + 114 * Math.sin(midA)], 3.8, 3);
+      knot(200 + 116 * Math.cos(a0), 300 + 116 * Math.sin(a0), 4.6, 2);
+      knot(200 + 116 * Math.cos(a1), 300 + 116 * Math.sin(a1), 4.6, 2);
+    }
+    bullionRing(200, 300, 24, 3);
+    knot(200, 300, 8, 3);
+    tape.name = MOTIF_NAMES[family];
+    tape.technique = 'curved satin shields & kanitel ribs';
+    return tape;
+  }
+
+  if (family === 28) {
+    // Armenian Eternity Sign (Arevakhach): 8 swirling solar blades about an inner cross.
+    braidRing(200, 300, 138, 2);
+    for (let i = 0; i < 8; i++) {
+      const a0 = i * Math.PI * 0.25;
+      const pts = samples(34, t => {
+        const r = 34 + 92 * t;
+        const a = a0 + 0.88 * Math.pow(t, 1.25);
+        return [200 + r * Math.cos(a), 300 + r * Math.sin(a)];
+      });
+      longShortRibbon(pts, 4.0, 9.5, 5, i % 2 ? 0 : 1);
+      splitStitch(pts, 3.0, 0.96, 2);
+      knot(pts[pts.length - 1][0], pts[pts.length - 1][1], 4.6, 3);
+    }
+    bullionRing(200, 300, 34, 3);
+    column([200, 276], [200, 324], 6, 0, 0.98, 0);
+    column([176, 300], [224, 300], 6, 0, 0.98, 0);
+    knot(200, 300, 6.2, 3);
+    tape.name = MOTIF_NAMES[family];
+    tape.technique = 'swirling glad blades, v raskol & kanitel';
+    return tape;
+  }
+
+  if (family === 29) {
+    // Cross of St. Peter (Inverted Petrine Cross) & Crossed Keys of the Kingdom.
+    // Crossed metallic Keys of Heaven behind the inverted cross.
+    for (const s of [-1, 1]) {
+      const bow = [200 - s * 86, 178], tip = [200 + s * 96, 434];
+      bullion(bow, tip, 4.2, s > 0 ? 3 : 2);
+      braidRing(bow[0], bow[1], 24, s > 0 ? 3 : 2);
+      // Key ward teeth at the top end.
+      const wx = 200 + s * 78, wy = 408;
+      column([wx, wy], [wx + s * 28, wy - 14], 4.8, 0, 0.96, s > 0 ? 3 : 2);
+      column([wx - s * 10, wy - 16], [wx + s * 18, wy - 30], 4.8, 0, 0.96, s > 0 ? 3 : 2);
+    }
+    // Inverted Petrine cross (transom low at y = 234).
+    column([200, 120], [200, 488], 11, 0, 0.98, 0);
+    couchedBar([200, 138], [200, 472], 3.8, 0, 3, true);
+    column([102, 234], [298, 234], 11, 0, 0.98, 0);
+    couchedBar([116, 234], [284, 234], 3.8, 0, 3, true);
+    for (const [kx, ky] of [[200, 494], [200, 114], [96, 234], [304, 234]]) knot(kx, ky, 5.8, 3);
+    bullionRing(200, 234, 20, 3);
+    tape.name = MOTIF_NAMES[family];
+    tape.technique = 'or nue cross & kanitel Keys of Heaven';
+    return tape;
+  }
+
+  if (family === 30) {
+    // Cross of St. Anthony (Tau Cross) with Monastic Bell, Prayer Beads & Siyanie.
+    glory(200, 392, 24, 108, 2);
+    // Bold Tau cross (vertical shaft + wide upper beam).
+    column([200, 124], [200, 424], 14, 0, 0.98, 0);
+    couchedBar([200, 144], [200, 408], 5.2, 0, 3, true);
+    column([82, 424], [318, 424], 14, 0, 0.98, 0);
+    couchedBar([96, 424], [304, 424], 5.2, 0, 3, true);
+    bullion([82, 438], [318, 438], 3.2, 3);
+    for (const sx of [-1, 1]) {
+      column([200 + sx * 118, 402], [200 + sx * 118, 446], 6, 0, 0.96, 0);
+      knot(200 + sx * 126, 424, 5.8, 3);
+    }
+    // Hanging monastic bell from the right arm & knotted prayer cord from the left arm.
+    chainStitch(samples(10, t => [286, 410 - 64 * t]), 2.4, 0.92, 2);
+    column([286, 344], [286, 304], 10, 14, 0.96, 3);
+    bullion([262, 304], [310, 304], 3.6, 3);
+    knot(286, 294, 5.2, 0);
+    for (let i = 0; i < 6; i++) knot(114, 392 - i * 18, 5.2, i % 2 ? 2 : 1);
+    knot(114, 282, 6.8, 3);
+    tape.name = MOTIF_NAMES[family];
+    tape.technique = 'or nue Tau, kanitel bell & beads';
+    return tape;
+  }
+
+  if (family === 31) {
+    // Korsun Cross with Tsata Crescent: Russian domed-church cross rising from a golden crescent.
+    glory(200, 344, 22, 118, 2);
+    // Upturned metallic tsata crescent cradling the lower shaft.
+    const cres = samples(44, t => {
+      const a = Math.PI * 1.08 + Math.PI * 0.84 * t;
+      return [200 + 108 * Math.cos(a), 278 + 96 * Math.sin(a)];
+    });
+    curvedSatin(cres, 4.5, 13.5, 0.98, 3);
+    splitStitch(cres, 3.2, 0.96, 0);
+    knot(cres[0][0], cres[0][1], 5.6, 3);
+    knot(cres[cres.length - 1][0], cres[cres.length - 1][1], 5.6, 3);
+    // Russian cupola 3-barred cross rising out of the crescent.
+    column([200, 142], [200, 492], 10.5, 0, 0.98, 0);
+    couchedBar([200, 162], [200, 474], 3.5, 0, 3, true);
+    column([154, 442], [246, 442], 7.2, 0, 0.96, 0);
+    column([106, 376], [294, 376], 10.5, 0, 0.98, 0);
+    couchedBar([120, 376], [280, 376], 3.5, 0, 3, true);
+    column([160, 266], [240, 232], 8, 0, 0.94, 0);
+    for (const [kx, ky] of [[200, 498], [98, 376], [302, 376], [200, 134]]) {
+      bullionRing(kx, ky, 10, 3);
+      knot(kx, ky, 4.5, 3);
+    }
+    tape.name = MOTIF_NAMES[family];
+    tape.technique = 'tsata crescent, or nue & kanitel';
+    return tape;
+  }
+
+  if (family === 32) {
+    // Kievan Enkolpion Reliquary Cross: rounded medallion-lobed arms & 5 pearl enamel bosses.
+    const cy = 326;
+    column([200, 152], [200, 476], 15, 0, 0.96, 0);
+    column([92, cy], [308, cy], 15, 0, 0.96, 0);
+    // Five circular reliquary medallions (centre + four arm ends) framed in kanitel bullion.
+    const meds = [[200, cy, 34], [200, 472, 28], [200, 154, 28], [92, cy, 28], [308, cy, 28]];
+    for (const [mx, my, mr] of meds) {
+      for (let r = 8; r < mr - 4; r += 8) ring(mx, my, r, true, r < 14 ? 2 : 1);
+      bullionRing(mx, my, mr, 3);
+      knot(mx, my, 6.2, 3);
+    }
+    // Reliquary suspension bail loop at the summit.
+    bullionRing(200, 514, 14, 3);
+    tape.name = MOTIF_NAMES[family];
+    tape.technique = 'enkolpion bezels, kanitel & pearls';
+    return tape;
+  }
+
+  if (family === 33) {
+    // Moline Fleuronnee Mariner's Cross: 4 split double-curling anchor-fleur arms.
+    for (const [dx, dy] of [[0, -118], [0, 118], [-118, 0], [118, 0]]) {
+      const tip = [200 + dx, 300 + dy];
+      const len = Math.hypot(dx, dy);
+      const p = (u, v) => [tip[0] + (dx * u - dy * v) / len, tip[1] + (dy * u + dx * v) / len];
+      column([200, 300], tip, 10, 2, 0.96, 0);
+      bullion(p(-len + 20, 0), p(-10, 0), 3.4, 3);
+      // Twin recurving moline scrolls at each arm tip.
+      for (const s of [-1, 1]) {
+        const scroll = samples(22, t => {
+          const a = t * 3.1;
+          return p(-16 + 24 * Math.sin(a * 0.65), s * (8 + 26 * (1 - Math.cos(a * 0.68))));
+        });
+        curvedSatin(scroll, 5.5, 3.2, 0.94, 0);
+        chainStitch(scroll, 2.2, 0.92, 2);
+        knot(...scroll[scroll.length - 1], 4.8, 3);
+      }
+      knot(...p(18, 0), 5.6, 3);
+    }
+    bullionRing(200, 300, 24, 3);
+    knot(200, 300, 7.5, 3);
+    tape.name = MOTIF_NAMES[family];
+    tape.technique = 'moline scrolls, tambur & kanitel';
+    return tape;
+  }
+
+  if (family === 34) {
+    // Celtic Triquetra Trinity Cross: 3 interlocking pointed pletenie arcs + upright kanitel cross.
+    const tri = (angOff, t0, t1) => samples(30, t => {
+      const a = t0 + (t1 - t0) * t;
+      const ca = Math.cos(angOff), sa = Math.sin(angOff);
+      const lx = 48 + 78 * Math.cos(a), ly = 56 * Math.sin(a);
+      return [200 + lx * ca - ly * sa, 300 + lx * sa + ly * ca];
+    });
+    // Base ring & 3 full interlocking trinity arcs.
+    braidRing(200, 300, 92, 2);
+    for (let i = 0; i < 3; i++) {
+      const ao = i * (2 * Math.PI / 3) + Math.PI * 0.5;
+      curvedSatin(tri(ao, -2.15, 2.15), 7.5, 7.5, 0.94, i === 0 ? 0 : 1);
+    }
+    // Over-strand weave crossings for authentic 3D triquetra interlacing!
+    for (let i = 0; i < 3; i++) {
+      const ao = i * (2 * Math.PI / 3) + Math.PI * 0.5;
+      curvedSatin(tri(ao, -0.45, 0.45), 7.8, 7.8, 0.98, 0);
+      const tip = tri(ao, 0, 0)[0];
+      knot(tip[0], tip[1], 5.6, 3);
+    }
+    column([200, 152], [200, 448], 8.5, 0, 0.98, 0);
+    column([118, 300], [282, 300], 8.5, 0, 0.98, 0);
+    bullion([200, 174], [200, 426], 3.2, 3);
+    bullion([138, 300], [262, 300], 3.2, 3);
+    knot(200, 300, 7.5, 3);
+    tape.name = MOTIF_NAMES[family];
+    tape.technique = 'interlaced triquetra, braid & kanitel';
+    return tape;
+  }
+
+  if (family === 35) {
     // Chi-Rho monogram inside an interlaced Byzantine braided laurel wreath.
     braidRing(200, 300, 124, 2);
     for (let i = 0; i < 16; i++) {
@@ -641,7 +902,7 @@ function punchCross(seed) {
     return tape;
   }
 
-  if (family === 26) {
+  if (family === 36) {
     // Golgotha / Calvary: three-stepped base, Adam's skull, 8-pointed cross, Lance & Sponge-reed.
     column([118, 108], [282, 108], 10, 0, 0.82, 1);
     column([142, 132], [258, 132], 10, 0, 0.88, 0);
@@ -675,7 +936,7 @@ function punchCross(seed) {
     return tape;
   }
 
-  if (family === 27) {
+  if (family === 37) {
     // Six-Winged Seraph: flow-aligned long-and-short silk shading (glad'), split-stitch
     // contour (v raskol) and kanitel bullion halo bezel.
     bullionRing(200, 310, 42, 3);
@@ -712,7 +973,7 @@ function punchCross(seed) {
     return tape;
   }
 
-  if (family === 28) {
+  if (family === 38) {
     // Cherubim Thrones Wheel (Ophanim): interlocking winged flaming rings studded with eyes.
     // Four diagonal feathered glad wings radiating from the wheel.
     for (const sx of [-1, 1]) {
@@ -757,7 +1018,7 @@ function punchCross(seed) {
     return tape;
   }
 
-  if (family === 29) {
+  if (family === 39) {
     // Crown of Thorns & Three Passion Nails.
     braidRing(200, 300, 108, 1);
     braidRing(200, 300, 100, 0);
@@ -784,7 +1045,7 @@ function punchCross(seed) {
     return tape;
   }
 
-  if (family === 30) {
+  if (family === 40) {
     // Adam's Skull & Crossed Bones under the Little Cross (МЛ РБ / Г А).
     // Crowning miniature Great Schema cross above the skull.
     column([200, 418], [200, 502], 7.5, 0, 0.98, 0);
@@ -821,7 +1082,7 @@ function punchCross(seed) {
     return tape;
   }
 
-  if (family === 31) {
+  if (family === 41) {
     // Instruments of the Passion (Arma Christi): Ladder, Hammer, Pincers, Nails & central cross.
     // Diagonal scaling Ladder in tambur chain rails & satin rungs.
     const lA0 = [154, 134], lA1 = [242, 476], lB0 = [206, 122], lB1 = [294, 464];
@@ -852,7 +1113,7 @@ function punchCross(seed) {
     return tape;
   }
 
-  if (family === 32) {
+  if (family === 42) {
     // Eucharistic Chalice (Potir) & Liturgical Asterisk radiating siyanie glory.
     glory(200, 412, 24, 108, 2);
     // Liturgical Asterisk (star-cover) arched over the chalice rim.
@@ -886,7 +1147,7 @@ function punchCross(seed) {
     return tape;
   }
 
-  if (family === 33) {
+  if (family === 43) {
     // Solomon's Endless Knot / Byzantine Pletenie Medallion: true over-under interlaced ovals.
     bullionRing(200, 300, 142, 3);
     const oval = (rx, ry, rotA, t0, t1) => samples(24, t => {
@@ -912,7 +1173,7 @@ function punchCross(seed) {
     return tape;
   }
 
-  if (family === 34) {
+  if (family === 44) {
     // Transfiguration Mandorla: pointed almond glory, 8-pointed star & radiant beams.
     glory(200, 300, 24, 134, 2);
     for (const [rx, ry, st, isB] of [[136, 214, 2, true], [116, 186, 0, false]]) {
@@ -938,7 +1199,7 @@ function punchCross(seed) {
     return tape;
   }
 
-  if (family === 35) {
+  if (family === 45) {
     // Quilted Polystavrion Medallion: diagonal diamond lattice of crosses & pearls.
     braidRing(200, 300, 142, 2);
     bullionRing(200, 300, 130, 3);
@@ -971,6 +1232,278 @@ function punchCross(seed) {
     }
     tape.name = MOTIF_NAMES[family];
     tape.technique = 'polystavrion tambur lattice & pearls';
+    return tape;
+  }
+
+  if (family === 46) {
+    // Monastic Prayer Rope (Chotki / Komboskini): 33 French-knot beads, knotted cross & silk tassel.
+    const nBeads = 33;
+    const ropePts = samples(nBeads, t => {
+      const a = Math.PI * 0.5 + 2 * Math.PI * t;
+      return [200 + 114 * Math.cos(a), 348 + 128 * Math.sin(a)];
+    });
+    chainStitch(ropePts, 2.2, 0.72, 1);
+    for (let i = 0; i < nBeads; i++) {
+      const [bx, by] = ropePts[i];
+      const isDivider = i === 11 || i === 22 || i === 0;
+      knot(bx, by, isDivider ? 8.2 : 5.4, isDivider ? 3 : 0);
+    }
+    // Knotted monastic cross at the bottom of the loop + flowing silk tassel.
+    column([200, 152], [200, 218], 8.5, 0, 0.98, 0);
+    column([172, 194], [228, 194], 8.5, 0, 0.98, 0);
+    bullion([200, 160], [200, 210], 3.0, 3);
+    knot(200, 194, 5.8, 3);
+    for (let s = -4; s <= 4; s++) {
+      const tx = 200 + s * 6.5;
+      run([[200 + s * 1.5, 148], [tx, 96 + Math.abs(s) * 2.5]], 2.8, 0.88 - Math.abs(s) * 0.04, false, s === 0 ? 2 : 0);
+    }
+    bullion([188, 148], [212, 148], 3.6, 3);
+    tape.name = MOTIF_NAMES[family];
+    tape.technique = '33 komboskini knots, kanitel & tassel';
+    return tape;
+  }
+
+  if (family === 47) {
+    // Double-Headed Byzantine Imperial Eagle (Dvuglavy Oryol): crowned twin heads, feathered wings & shield.
+    // Outstretched feathered glad wings left & right.
+    for (const s of [-1, 1]) {
+      for (let f = 0; f < 6; f++) {
+        const u = f / 5;
+        const a = (s > 0 ? 0.42 : Math.PI - 0.42) - s * u * 1.15;
+        const fLen = 114 - u * 18;
+        const pts = samples(30, t => [
+          200 + s * 22 + t * fLen * Math.cos(a + s * 0.14 * t),
+          318 - u * 16 + t * fLen * Math.sin(a + s * 0.14 * t),
+        ]);
+        longShortRibbon(pts, 4.4, 7.2 - u * 1.2, 4, f === 1 ? 2 : (f % 2 ? 0 : 1));
+        if (f === 1) splitStitch(pts, 2.8, 0.96, 3);
+      }
+      // Twin arched necks & imperial eagle heads facing outward.
+      const neck = samples(20, t => [200 + s * (16 + 34 * Math.sin(Math.PI * 0.65 * t)), 344 + 78 * t]);
+      curvedSatin(neck, 7.5, 5.5, 0.96, 0);
+      knot(200 + s * 52, 424, 7.5, 0);
+      column([200 + s * 56, 424], [200 + s * 74, 418], 4.2, -3.2, 0.96, 3); // beak
+      // Imperial crown above each head.
+      bullion([200 + s * 36, 442], [200 + s * 62, 442], 3.2, 3);
+      knot(200 + s * 49, 452, 4.8, 3);
+      // Talons holding orb & cross-scepter.
+      column([200 + s * 26, 224], [200 + s * 56, 172], 4.5, 0, 0.92, 2);
+      if (s < 0) {
+        bullionRing(136, 168, 15, 3);
+        column([136, 183], [136, 206], 3.2, 0, 0.96, 3);
+      } else {
+        bullion([264, 154], [264, 212], 3.0, 3);
+        knot(264, 218, 5.2, 3);
+      }
+    }
+    // Sovereign upper Byzantine crown between the twin heads.
+    bullionRing(200, 476, 16, 3);
+    column([200, 492], [200, 514], 3.8, 0, 0.98, 3);
+    column([190, 504], [210, 504], 3.8, 0, 0.98, 3);
+    // Feathered imperial tail & central cross breast-shield.
+    for (let tf = -2; tf <= 2; tf++) {
+      column([200, 232], [200 + tf * 18, 134 + Math.abs(tf) * 10], 5.5, 2.5, 0.92, tf === 0 ? 2 : 1);
+    }
+    column([200, 244], [200, 344], 26, 0, 0.94, 1);
+    bullionRing(200, 296, 30, 3);
+    column([200, 272], [200, 320], 6.5, 0, 0.98, 0);
+    column([178, 296], [222, 296], 6.5, 0, 0.98, 0);
+    tape.name = MOTIF_NAMES[family];
+    tape.technique = 'feathered glad wings, kanitel & crowns';
+    return tape;
+  }
+
+  if (family === 48) {
+    // Descending Holy Spirit Dove (Golub') in a pointed mandorla pouring 7 golden rays.
+    const mand = samples(52, t => {
+      const a = 2 * Math.PI * t, sa = Math.sin(a);
+      return [200 + 132 * Math.sign(sa) * Math.pow(Math.abs(sa), 1.35), 308 + 204 * Math.cos(a)];
+    });
+    chainStitch(mand, 2.6, 0.9, 2);
+    // Seven golden rays of grace streaming downward beneath the dove.
+    for (let i = -3; i <= 3; i++) {
+      const a = -Math.PI * 0.5 + i * 0.21;
+      bullion([200 + 26 * Math.cos(a), 268 + 26 * Math.sin(a)],
+              [200 + (126 - Math.abs(i) * 14) * Math.cos(a), 268 + (126 - Math.abs(i) * 14) * Math.sin(a)], 2.6, i === 0 ? 3 : 2);
+    }
+    // Sweeping feathered glad wings left & right.
+    for (const s of [-1, 1]) {
+      for (let f = 0; f < 4; f++) {
+        const u = f / 3;
+        const a = (s > 0 ? 0.58 : Math.PI - 0.58) - s * u * 0.72;
+        const pts = samples(28, t => [200 + s * 16 + t * (104 - u * 12) * Math.cos(a), 328 + t * (104 - u * 12) * Math.sin(a)]);
+        longShortRibbon(pts, 4.5, 6.8, 4, f === 0 ? 0 : (f === 2 ? 2 : 0));
+      }
+    }
+    // Tail fan & descending dove body + cruciform halo.
+    for (let t = -2; t <= 2; t++) column([200, 352], [200 + t * 14, 426 - Math.abs(t) * 8], 5.5, 2, 0.94, 0);
+    column([200, 272], [200, 366], 18, -4, 0.98, 0);
+    bullionRing(200, 266, 24, 3);
+    knot(200, 266, 8.5, 0);
+    tape.name = MOTIF_NAMES[family];
+    tape.technique = 'feathered glad dove, kanitel rays & mandorla';
+    return tape;
+  }
+
+  if (family === 49) {
+    // Liturgical Ripida (Hexapterygon Processional Fan) on a kanitel staff.
+    column([200, 96], [200, 236], 6.5, 0, 0.92, 1);
+    bullion([200, 108], [200, 234], 3.2, 3);
+    bullionRing(200, 214, 14, 3);
+    // Scalloped sunburst ripida disc centered at (200, 356).
+    const cy = 356;
+    glory(200, cy, 42, 128, 2);
+    const scal = samples(72, t => {
+      const a = 2 * Math.PI * t;
+      const r = 112 + 10 * Math.abs(Math.sin(8 * a));
+      return [200 + r * Math.cos(a), cy + r * Math.sin(a)];
+    });
+    curvedSatin(scal, 5.5, 5.5, 0.96, 0);
+    bullionRing(200, cy, 96, 3);
+    for (let i = 0; i < 16; i++) {
+      const a = i * Math.PI / 8;
+      knot(200 + 124 * Math.cos(a), cy + 124 * Math.sin(a), 4.6, 3);
+    }
+    // Inner 6 mini-wings & Seraphic face medallion.
+    for (let i = 0; i < 6; i++) {
+      const a = i * Math.PI / 3 + Math.PI / 6;
+      const pts = samples(18, t => [200 + (34 + 54 * t) * Math.cos(a), cy + (34 + 54 * t) * Math.sin(a)]);
+      longShortRibbon(pts, 4.5, 8.5, 3, i % 2 ? 0 : 1);
+    }
+    bullionRing(200, cy, 30, 3);
+    column([200, cy - 16], [200, cy + 16], 13, 0, 0.86, 1);
+    knot(193, cy + 4, 3, 0);
+    knot(207, cy + 4, 3, 0);
+    tape.name = MOTIF_NAMES[family];
+    tape.technique = 'scalloped ripida, kanitel & glad wings';
+    return tape;
+  }
+
+  if (family === 50) {
+    // Byzantine Tree of Life (Drevo Zhizni): chalice-urn sprouting symmetrical acanthus vines & pomegranates.
+    // Stepped chalice urn at base.
+    column([156, 126], [244, 126], 9, 0, 0.94, 0);
+    column([200, 134], [200, 186], 12, 16, 0.96, 0);
+    couchedBar([174, 174], [226, 174], 5, 0, 3, true);
+    bullion([168, 190], [232, 190], 3.4, 3);
+    // Central trunk rising to a crowning cross.
+    column([200, 194], [200, 484], 8, -2, 0.96, 0);
+    bullion([200, 208], [200, 442], 2.8, 3);
+    column([164, 460], [236, 460], 6.5, 0, 0.98, 0);
+    knot(200, 492, 6, 3);
+    // Three tiers of symmetrical S-curved acanthus boughs bearing split-stitch pomegranates & blossoms.
+    for (const s of [-1, 1]) {
+      for (const [y0, spanX, riseY] of [[218, 108, 66], [296, 118, 72], [376, 86, 62]]) {
+        const bough = samples(24, t => [
+          200 + s * spanX * t,
+          y0 + riseY * Math.sin(Math.PI * 0.55 * t) + 14 * Math.sin(Math.PI * 2 * t),
+        ]);
+        chainStitch(bough, 2.6, 0.92, 1);
+        const endPt = bough[bough.length - 1];
+        bullionRing(endPt[0], endPt[1], 13, 3);
+        knot(endPt[0], endPt[1], 6.5, 2);
+        const midPt = bough[Math.floor(bough.length * 0.52)];
+        column(midPt, [midPt[0] + s * 16, midPt[1] + 24], 5, -3.5, 0.92, 0);
+      }
+    }
+    tape.name = MOTIF_NAMES[family];
+    tape.technique = 'tambur acanthus, or nue urn & kanitel';
+    return tape;
+  }
+
+  if (family === 51) {
+    // Pelican in Her Piety: heraldic monastic pelican perched above a braided nest under a radiant cross.
+    glory(200, 434, 18, 68, 2);
+    column([200, 392], [200, 488], 7, 0, 0.98, 0);
+    column([166, 452], [234, 452], 7, 0, 0.98, 0);
+    bullion([200, 404], [200, 476], 2.6, 3);
+    // Braided nest at base with three miniature fledglings.
+    const nest = samples(28, t => {
+      const a = Math.PI + Math.PI * t;
+      return [200 + 88 * Math.cos(a), 192 + 46 * Math.sin(a)];
+    });
+    curvedSatin(nest, 8.5, 8.5, 0.88, 1);
+    chainStitch(nest, 3.0, 0.9, 2);
+    bullion([114, 192], [286, 192], 3.8, 3);
+    for (const fx of [162, 200, 238]) knot(fx, 206, 7.2, 0);
+    // Heraldic pelican with spread glad wings & bowed curved neck.
+    for (const s of [-1, 1]) {
+      for (let f = 0; f < 4; f++) {
+        const u = f / 3;
+        const a = (s > 0 ? 0.55 : Math.PI - 0.55) - s * u * 0.65;
+        const pts = samples(26, t => [200 + s * 18 + t * (96 - u * 10) * Math.cos(a), 278 + t * (96 - u * 10) * Math.sin(a)]);
+        longShortRibbon(pts, 4.5, 7.2, 4, f === 1 ? 2 : 0);
+      }
+    }
+    column([200, 234], [200, 314], 22, -4, 0.96, 0);
+    const neck = samples(22, t => [200 - 24 * Math.sin(Math.PI * t), 312 + 56 * Math.sin(Math.PI * 0.5 * t) - 24 * t * t]);
+    curvedSatin(neck, 7, 5, 0.98, 0);
+    knot(186, 338, 6.5, 3);
+    tape.name = MOTIF_NAMES[family];
+    tape.technique = 'feathered glad wings, tambur nest & glory';
+    return tape;
+  }
+
+  if (family === 52) {
+    // Seven-Branched Altar Menorah (Semisvechnik): stepped foot, 3 golden arcs & 7 glowing flames.
+    column([132, 122], [268, 122], 10, 0, 0.92, 1);
+    column([156, 146], [244, 146], 9.5, 0, 0.96, 0);
+    bullion([160, 146], [240, 146], 3.6, 3);
+    // Central shaft & knopped bosses.
+    column([200, 154], [200, 386], 9.5, 0, 0.98, 0);
+    couchedBar([200, 174], [200, 372], 3.6, 0, 3, true);
+    for (const ky of [214, 266, 318]) bullionRing(200, ky, 13, 3);
+    // Three concentric golden semicircular candle branches.
+    for (const [r, st] of [[44, 3], [84, 2], [124, 3]]) {
+      const arc = samples(38, t => {
+        const a = Math.PI + Math.PI * t;
+        return [200 + r * Math.cos(a), 386 + r * Math.sin(a)];
+      });
+      curvedSatin(arc, 5.8, 5.8, 0.96, st);
+      splitStitch(arc, 2.8, 0.96, 0);
+    }
+    // Seven candle cups & glowing teardrop flames across the top bar (y = 388..452).
+    for (const cx of [76, 116, 156, 200, 244, 284, 324]) {
+      bullion([cx - 10, 388], [cx + 10, 388], 3.4, 3);
+      column([cx, 396], [cx, 444], 6.5, -5.0, 1.0, 0);
+      knot(cx, 416, 4.2, 3);
+    }
+    tape.name = MOTIF_NAMES[family];
+    tape.technique = 'or nue stem, kanitel branches & 7 flames';
+    return tape;
+  }
+
+  if (family === 53) {
+    // Miniature Great Schema Analav Apron: pearl galloon frame, Golgotha, 8-pointed cross, Lance, Reed & Seraph.
+    // Rounded-corner liturgical apron frame in kanitel & pearls.
+    const framePts = [[84, 116], [316, 116], [316, 486], [84, 486], [84, 116]];
+    for (let i = 0; i < 4; i++) {
+      bullion(framePts[i], framePts[i + 1], 3.2, 3);
+      knot(framePts[i][0], framePts[i][1], 5.6, 3);
+    }
+    // Stepped Golgotha & Adam's skull at the base.
+    column([132, 138], [268, 138], 7.5, 0, 0.86, 1);
+    column([154, 158], [246, 158], 7.5, 0, 0.94, 0);
+    ring(200, 146, 12, true, 1);
+    // 8-pointed Great Schema Cross + siyanie glory.
+    glory(200, 344, 18, 68, 2);
+    column([200, 166], [200, 412], 8.5, 0, 0.98, 0);
+    couchedBar([200, 184], [200, 396], 3.0, 0, 3, true);
+    column([162, 384], [238, 384], 6, 0, 0.96, 0);
+    column([122, 344], [278, 344], 8.5, 0, 0.98, 0);
+    column([166, 244], [234, 218], 6.5, 0, 0.96, 0);
+    // Lance & Sponge-reed.
+    chainStitch(samples(16, t => [156 - 44 * t, 166 + 196 * t]), 2.2, 0.92, 2);
+    chainStitch(samples(16, t => [244 + 44 * t, 166 + 196 * t]), 2.2, 0.92, 2);
+    // Crowning miniature Seraph at the top of the apron.
+    bullionRing(200, 452, 16, 3);
+    for (const s of [-1, 1]) {
+      column([200 + s * 16, 454], [200 + s * 68, 464], 6.5, -2.5, 0.94, 0);
+      column([200 + s * 14, 444], [200 + s * 56, 424], 5.5, -2.0, 0.88, 1);
+    }
+    knot(200, 452, 5.2, 0);
+    tape.name = MOTIF_NAMES[family];
+    tape.technique = 'complete miniature Great Schema analav';
     return tape;
   }
 
@@ -4127,7 +4660,7 @@ function startDemo(foley) {
     if (!watching) return;
     const url = new URL(location.href);
     url.searchParams.set('view', 'embroidery');
-    if (studio.seedOverride !== null) url.searchParams.set('seed', studio.seedOverride.toString(36));
+    if (studio.seedOverride !== null) url.searchParams.set('seed', String(studio.seedOverride));
     else url.searchParams.delete('seed');
     try { history.replaceState(null, '', url); } catch { /* ignore */ }
   };
@@ -4187,14 +4720,21 @@ function startDemo(foley) {
   const SPEEDS = [0.25, 0.5, 1, 2, 4, 8];
   const PALETTE_NAMES = ['', 'Imperial Gold', 'Athonite Silver', 'Lenten Crimson'];
   let speedIdx = 2;
+  const parseUnit = (raw) => {
+    if (raw === null || raw === '') return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : null;
+  };
+  const initProgress = parseUnit(params.get('p'));
+  const initPalette = Math.max(0, Math.min(3, Number(params.get('palette')) | 0));
   const studio = {
     seedOverride: parseSeed(params.get('seed')),
     oreOverride: 0,
-    palette: 0,
+    palette: initPalette,
     handCandle: false,
     speed: 1,
-    paused: false,
-    manualProgress: null,
+    paused: initProgress !== null,
+    manualProgress: initProgress,
     loupeStep: 0,
     manualPan: false,
     panX: 0,
