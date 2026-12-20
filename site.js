@@ -1128,10 +1128,83 @@ void main() {
   colour = vec4(seenAs, 1.0);
 }`;
 
+// A direct, shader-free view of the same stitch tape. Keep the needle
+// separate so its movement never erases stitches from the backing canvas.
+function startSampler(canvas) {
+  const watch = document.getElementById('stitches');
+  document.body.classList.add('watching');
+  watch.hidden = false;
+  watch.textContent = 'Back to site';
+  watch.setAttribute('aria-pressed', 'true');
+  const leave = () => location.assign('?view=plain' + location.hash);
+  watch.addEventListener('click', leave);
+  window.addEventListener('keydown', event => {
+    if (event.key === 'Escape') leave();
+  });
+  canvas.width = 400;
+  canvas.height = 600;
+  canvas.style.objectFit = 'contain';
+  const ctx = canvas.getContext('2d');
+  const cloth = ctx.createImageData(400, 600);
+  function upload(row, count, data) {
+    for (let i = 0; i < data.length; i += 4) {
+      const x = (i / 4) % 400, y = row + Math.floor(i / 1600);
+      const k = ((599 - y) * 400 + x) * 4;
+      const wool = 14 + ((x + y) % 4 < 2 ? 7 : 0);
+      const value = data[i + 3] ? data[i + 2] + data[i + 3] * 0.16 : wool;
+      cloth.data[k] = value;
+      cloth.data[k + 1] = value;
+      cloth.data[k + 2] = value * 0.96;
+      cloth.data[k + 3] = 255;
+    }
+  }
+  const start = performance.now();
+  let cycle = -1, sew;
+  function frame(now) {
+    const clock = (now - start) / 56000;
+    if (cycle !== Math.floor(clock)) {
+      cycle = Math.floor(clock);
+      sew = hoop((73856093 ^ Math.imul(cycle, 2654435761)) >>> 0);
+    }
+    const age = clock - cycle;
+    const needle = sew(still ? 1 : Math.min(1, age / 0.8, (1 - age) / 0.08), upload);
+    ctx.putImageData(cloth, 0, 0);
+    if (needle && age < 0.8) {
+      const {tip: [x, y], anchor: [u, v], lift} = needle;
+      ctx.beginPath();
+      ctx.moveTo(u, 599 - v);
+      ctx.quadraticCurveTo((x + u) / 2 - lift * (y - v), 599 - (y + v) / 2 - lift * (x - u), x, 599 - y);
+      ctx.strokeStyle = '#eee';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x, 599 - y, 10, 0, 2 * Math.PI);
+      ctx.strokeStyle = '#aaa';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(x - 2, 597 - y, 4, 4);
+    }
+    if (!still) requestAnimationFrame(frame);
+  }
+  frame(start);
+  return () => {};
+}
+
 function startDemo() {
   const canvas = document.getElementById('fx');
+  const mode = new URLSearchParams(location.search).get('view');
+  if (mode === 'embroidery') return startSampler(canvas);
+  function plainSite() {
+    canvas.hidden = true;
+    const watch = document.getElementById('stitches');
+    watch.hidden = false;
+    watch.addEventListener('click', () => location.assign('?view=embroidery' + location.hash));
+    return () => {};
+  }
+  if (mode === 'plain') return plainSite();
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false });
-  if (!gl) return () => {};
+  if (!gl) return plainSite();
 
   const compile = (type, source) => {
     const shader = gl.createShader(type);
@@ -1145,14 +1218,14 @@ function startDemo() {
   };
   const vertex = compile(gl.VERTEX_SHADER, VERTEX);
   const fragment = compile(gl.FRAGMENT_SHADER, FRAGMENT);
-  if (!vertex || !fragment) return () => {};
+  if (!vertex || !fragment) return plainSite();
   const program = gl.createProgram();
   gl.attachShader(program, vertex);
   gl.attachShader(program, fragment);
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
     console.error(gl.getProgramInfoLog(program));
-    return () => {};
+    return plainSite();
   }
   gl.useProgram(program);
 
