@@ -18,7 +18,17 @@
     <canvas id="fx" aria-hidden="true"></canvas>
     <aside id="marginalium" aria-live="polite" hidden>
       <div class="m-title"></div>
-      <div class="m-hint">drag / ← → scrub · space pause · n motif · m ore · z loupe · s save</div>
+      <div id="scrubber" role="slider" aria-label="Stitch progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+        <div class="scrub-track"><div class="scrub-fill"></div><div class="scrub-bead"></div></div>
+      </div>
+      <div class="m-hint">drag / ← → scrub · space pause · n / r motif · g index · m ore · z loupe · 0 reset · s save</div>
+    </aside>
+    <aside id="motif-drawer" aria-label="Embroidery motifs" hidden>
+      <div class="drawer-head">
+        <span>Great Schema Motifs</span>
+        <button type="button" id="drawer-close" aria-label="Close motif index">✕</button>
+      </div>
+      <div id="motif-list"></div>
     </aside>
 
     <header>
@@ -36,6 +46,7 @@
         <a href="#linguistics" data-tab="linguistics">Linguistics</a>
         <a href="#ratatui" data-tab="ratatui">Ratatui</a>
         <button type="button" id="stitches" aria-pressed="false" hidden>Embroidery</button>
+        <button type="button" id="motif-toggle" aria-expanded="false" hidden>Motifs</button>
         <button type="button" id="ison" aria-pressed="false" title="A drone and bells, made in your browser">♪ ison</button>
       </nav>
     </header>

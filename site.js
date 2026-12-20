@@ -749,11 +749,15 @@ vec2 cloth(vec2 p) {
   vec2 taken = d.gb * (d.r * 0.48);
   return (p + taken) * ZOOM + vec2(0.5 + 0.2 * sin(time * 0.017), time * 0.014);
 }
+// Shared responsive camera scale: gives ?view=embroidery generous breathing room
+// around the walnut hoop, brass tension screw and bottom marginalium on every screen.
+float viewScale() {
+  return watching ? max(1.26, 1.34 * size.y / (size.x * ZOOM)) : 1.0;
+}
 // Where this pixel is on the screen, and (c) on the cloth.
 vec2 look(out vec2 c) {
   vec2 p = (gl_FragCoord.xy - 0.5 * size) / size.y;
-  // Keep the whole hoop in view even on portrait screens, with optional macro loupe zoom.
-  float scale = watching ? max(1.0, 1.12 * size.y / (size.x * ZOOM)) : 1.0;
+  float scale = viewScale();
   float z = watching ? max(loupe.z, 1.0) : 1.0;
   pix = scale * ZOOM / (size.y * z);
   vec2 pz = watching ? (p / z + loupe.xy) : p;
@@ -1028,9 +1032,12 @@ void main() {
   float x = m.x > 0.0 ? m.x - 0.5 : m.x + 0.5;
   float y = m.y > 0.0 ? m.y - 0.75 : m.y + 0.75;
   bool inClasp = abs(x) < 0.068 && abs(y) < 0.068;
+  bool insideHoop = watching && hoopAt(c) >= 0 && ell(m, vec2(0.496, 0.672)) < 0.0;
 
   // Corner clasps (naugol'niki) at every grid intersection.
-  if (inClasp) {
+  if (insideHoop) {
+    // Keep the taut stretched black wool inside the oval walnut hoop pure and borderless.
+  } else if (inClasp) {
     vec2 vid = vec2(floor(c.x / PANEL.x + 0.5), floor(c.y / PANEL.y + 0.5));
     float cStyle = hash(vid * 2.71 + 5.3 + float(part) * 1.3);
     float cw = 1e3, cl = 1e3;
@@ -1984,7 +1991,7 @@ void main() {
   inner = 0.0;
   lay = 0.0;
   ivec2 at = ivec2(gl_FragCoord.xy);
-  float scale = watching ? max(1.0, 1.12 * size.y / (size.x * ZOOM)) : 1.0;
+  float scale = viewScale();
   vec4 dd = drapeData(p * scale);
   float strain = dd.a;
 
@@ -2179,7 +2186,7 @@ void main() {
   vec2 uv = gl_FragCoord.xy / size, px = 1.0 / size;
 
   // How the cloth hangs here (sampled directly from the live 2D Verlet heightfield).
-  float scale = watching ? max(1.0, 1.12 * size.y / (size.x * ZOOM)) : 1.0;
+  float scale = viewScale();
   vec4 dd = drapeData(p * scale);
   float stood = dd.r;
   vec2 fall = dd.gb * scale;
@@ -2394,8 +2401,8 @@ void main() {
 
   // 2. Turned walnut/ebony oval embroidery hoop with brass tension screw in ?view=embroidery.
   if (watching) {
-    vec2 hq = p * max(1.0, 1.12 * size.y / (size.x * ZOOM)) * ZOOM;
-    vec2 radIn = vec2(0.462, 0.618), radOut = vec2(0.518, 0.674);
+    vec2 hq = p * viewScale() * ZOOM;
+    vec2 radIn = vec2(0.492, 0.668), radOut = vec2(0.546, 0.722);
     float dIn = ell(hq, radIn), dOut = ell(hq, radOut);
     vec2 topP = hq - vec2(0.0, radOut.y + 0.020);
     float ears = box(vec2(abs(topP.x) - 0.026, topP.y), vec2(0.015, 0.022)) - 0.004;
@@ -2420,7 +2427,7 @@ void main() {
     float woodCov = 1.0 - smoothstep(-pix, pix, wood);
     if (woodCov > 0.0) {
       bool isEar = ears < ringWood;
-      float u = clamp(dIn / 0.056, 0.0, 1.0);
+      float u = clamp(dIn / 0.054, 0.0, 1.0);
       float seam = isEar ? 1.0 : 1.0 - 0.72 * exp(-pow((u - 0.25) / 0.038, 2.0));
       float ang = atan(hq.y, hq.x);
       float grain = 0.78 + 0.22 * sin(u * 48.0 + 3.4 * noise(vec2(ang * 14.0, u * 18.0)))
@@ -2619,10 +2626,13 @@ function canvasCloth(canvas, studio) {
     ctx.fillStyle = '#050404';
     ctx.fillRect(0, 0, w, h);
     if (watching) {
-      const zoom = studio && studio.loupe ? 2.2 : 1;
-      const width = Math.min(w, h / 1.5) * zoom;
+      const zoom = studio ? [1, 1.75, 2.8][studio.loupeStep || 0] : 1;
+      const baseH = Math.min(h * 0.80, w * 1.35);
+      const width = (baseH / 1.5) * zoom;
+      const panPx = studio && studio.loupeStep ? -studio.panX * h * zoom : 0;
+      const panPy = studio && studio.loupeStep ? studio.panY * h * zoom : 0;
       const tile = panels[0](clockSec / 56, studio);
-      ctx.drawImage(tile, (w - width) / 2, (h - width * 1.5) / 2, width, width * 1.5);
+      ctx.drawImage(tile, (w - width) / 2 + panPx, (h - width * 1.5) / 2 + panPy, width, width * 1.5);
       if (studio && studio.saveRequested) {
         studio.saveRequested = false;
         studio.capture?.(canvas);
@@ -2850,7 +2860,7 @@ function glCloth(canvas, lost, insist, studio) {
           const py = (j / (CH - 1) - 0.5) * DOMAIN_Y;
           for (let i = 0; i < CW; i++) {
             const px = (i / (CW - 1) - 0.5) * DOMAIN_X;
-            if (Math.hypot(px / 0.335, py / 0.435) < 1.0) {
+            if (Math.hypot(px / 0.355, py / 0.468) < 1.0) {
               const idx = j * CW + i;
               clothZ[idx] *= 0.15;
               clothPrev[idx] = clothZ[idx];
@@ -2894,10 +2904,10 @@ function glCloth(canvas, lost, insist, studio) {
           const k = row + i;
           const c = clothZ[k];
 
-          // Oval turned walnut hoop clamping in ?view=embroidery.
+          // Oval turned walnut hoop clamping in ?view=embroidery (matches radIn/radOut / ZOOM).
           if (watching) {
-            const er = Math.hypot(px / 0.298, py / 0.399);
-            if (er >= 0.96 && er <= 1.15) {
+            const er = Math.hypot(px / 0.3174, py / 0.4310);
+            if (er >= 0.96 && er <= 1.13) {
               clothNext[k] = 0;
               continue;
             }
@@ -3104,17 +3114,25 @@ function glCloth(canvas, lost, insist, studio) {
     const hoops = sew(watching ? watchClock : seconds, part, watching, width / height, studio);
     if (watching && hoops.watchInfo && studio && studio.onStatus) studio.onStatus(hoops.watchInfo);
 
-    // Smooth macro loupe zoom tracking the active needle eye in ?view=embroidery.
-    const wantLoupe = watching && studio && studio.loupe;
-    const tgtZ = wantLoupe ? 2.75 : 1.0;
+    // Multi-step macro loupe (1x -> 1.8x -> 3.0x) with free panning or live needle tracking.
+    const LOUPE_ZOOMS = [1.0, 1.8, 3.0];
+    const stepIdx = watching && studio ? (studio.loupeStep || 0) : 0;
+    const tgtZ = LOUPE_ZOOMS[stepIdx];
     let tgtLx = 0, tgtLy = 0;
-    if (wantLoupe && hoops.watchInfo?.needle?.tip) {
-      const [tx, ty] = hoops.watchInfo.needle.tip;
-      const scale = Math.max(1.0, 1.12 * height / (width * 1.55));
-      tgtLx = Math.max(-0.28, Math.min(0.28, (tx / 400 - 0.5) / (1.55 * scale)));
-      tgtLy = Math.max(-0.38, Math.min(0.38, (ty / 400 - 0.75) / (1.55 * scale)));
+    if (stepIdx > 0) {
+      if (studio.manualPan) {
+        tgtLx = studio.panX;
+        tgtLy = studio.panY;
+      } else if (hoops.watchInfo?.needle?.tip) {
+        const [tx, ty] = hoops.watchInfo.needle.tip;
+        const scale = Math.max(1.26, 1.34 * height / (width * 1.55));
+        tgtLx = Math.max(-0.34, Math.min(0.34, (tx / 400 - 0.5) / (1.55 * scale)));
+        tgtLy = Math.max(-0.44, Math.min(0.44, (ty / 400 - 0.75) / (1.55 * scale)));
+        studio.panX = tgtLx;
+        studio.panY = tgtLy;
+      }
     }
-    const kL = still ? 1 : 0.1;
+    const kL = still ? 1 : (studio && studio.manualPan ? 0.28 : 0.1);
     loupeZ += (tgtZ - loupeZ) * kL;
     loupeX += (tgtLx - loupeX) * kL;
     loupeY += (tgtLy - loupeY) * kL;
@@ -3251,8 +3269,15 @@ function glCloth(canvas, lost, insist, studio) {
 function startDemo(foley) {
   let canvas = document.getElementById('fx');
   const watch = document.getElementById('stitches');
+  const motifBtn = document.getElementById('motif-toggle');
+  const drawer = document.getElementById('motif-drawer');
+  const drawerClose = document.getElementById('drawer-close');
+  const motifList = document.getElementById('motif-list');
   const marg = document.getElementById('marginalium');
   const margTitle = marg?.querySelector('.m-title');
+  const scrubber = document.getElementById('scrubber');
+  const scrubFill = scrubber?.querySelector('.scrub-fill');
+  const scrubBead = scrubber?.querySelector('.scrub-bead');
   const params = new URLSearchParams(location.search);
   const mode = params.get('view');
   const parseSeed = (raw) => {
@@ -3286,12 +3311,67 @@ function startDemo(foley) {
     try { history.replaceState(null, '', url); } catch { /* ignore */ }
   };
 
+  const setDrawer = (open) => {
+    if (!drawer) return;
+    drawer.hidden = !open;
+    motifBtn?.setAttribute('aria-expanded', String(open));
+  };
+
+  const highlightMotif = (seed) => {
+    if (!motifList) return;
+    const fam = ((seed % MOTIF_NAMES.length) + MOTIF_NAMES.length) % MOTIF_NAMES.length;
+    for (const btn of motifList.querySelectorAll('.motif-item')) {
+      btn.classList.toggle('active', Number(btn.dataset.family) === fam);
+    }
+  };
+
+  const selectFamily = (fam, randomBits = false) => {
+    const N = MOTIF_NAMES.length;
+    const salt = randomBits ? Math.floor(Math.random() * 65536) : 0;
+    studio.seedOverride = ((salt * N + fam) >>> 0);
+    studio.manualProgress = null;
+    studio.paused = false;
+    cloth?.resetClock?.();
+    syncUrl();
+    highlightMotif(studio.seedOverride);
+    wakeMarginalium();
+  };
+
+  // Populate collapsible motif index dynamically from MOTIF_NAMES.
+  if (motifList) {
+    const addGroup = (label, indices) => {
+      const h = document.createElement('div');
+      h.className = 'motif-group';
+      h.textContent = label;
+      motifList.append(h);
+      for (const i of indices) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'motif-item';
+        b.dataset.family = String(i);
+        b.textContent = MOTIF_NAMES[i];
+        b.addEventListener('click', () => {
+          selectFamily(i, false);
+          if (window.innerWidth < 860) setDrawer(false);
+        });
+        motifList.append(b);
+      }
+    };
+    const sacredStart = typeof SACRED_START === 'number' ? SACRED_START : 12;
+    addGroup('Cross Traditions', Array.from({ length: sacredStart }, (_, i) => i));
+    addGroup('Great Schema & Sacred Motifs', Array.from({ length: MOTIF_NAMES.length - sacredStart }, (_, i) => sacredStart + i));
+  }
+
+  const LOUPE_LABELS = ['', 'loupe 1.8×', 'loupe 3.0×'];
   const studio = {
     seedOverride: parseSeed(params.get('seed')),
     oreOverride: 0,
     paused: false,
     manualProgress: null,
-    loupe: false,
+    loupeStep: 0,
+    manualPan: false,
+    panX: 0,
+    panY: 0,
     saveRequested: false,
     capture(target) {
       const seedTag = lastInfo ? lastInfo.seed.toString(36) : 'robe';
@@ -3305,14 +3385,22 @@ function startDemo(foley) {
       }, 'image/png');
     },
     onStatus(info) {
+      const seedChanged = !lastInfo || lastInfo.seed !== info.seed;
       lastInfo = info;
-      if (margTitle && watching) {
-        const ore = ORE_NAMES[info.ore] || 'gold';
-        const tags = [];
-        if (studio.paused || studio.manualProgress !== null) tags.push('paused');
-        if (studio.loupe) tags.push('loupe 2.7×');
-        const extra = tags.length ? ` · ${tags.join(' · ')}` : '';
-        margTitle.textContent = `${info.name} · ${info.technique} (${ore}) · ${info.index.toLocaleString()} / ${info.total.toLocaleString()}${extra}`;
+      if (watching) {
+        if (seedChanged) highlightMotif(info.seed);
+        if (margTitle) {
+          const ore = ORE_NAMES[info.ore] || 'gold';
+          const tags = [];
+          if (studio.paused || studio.manualProgress !== null) tags.push('paused');
+          if (studio.loupeStep) tags.push(LOUPE_LABELS[studio.loupeStep]);
+          const extra = tags.length ? ` · ${tags.join(' · ')}` : '';
+          margTitle.textContent = `${info.name} · ${info.technique} (${ore}) · ${info.index.toLocaleString()} / ${info.total.toLocaleString()}${extra}`;
+        }
+        const pct = `${(info.progress * 100).toFixed(2)}%`;
+        if (scrubFill) scrubFill.style.width = pct;
+        if (scrubBead) scrubBead.style.left = pct;
+        scrubber?.setAttribute('aria-valuenow', String(Math.round(info.progress * 100)));
       }
       foley?.onStitch(info, watching);
     },
@@ -3331,48 +3419,105 @@ function startDemo(foley) {
   if (mode !== 'canvas') cloth = glCloth(canvas, fallBack, mode === 'webgl', studio);
   if (!cloth) fallBack();
 
-  const scrubBy = (delta) => {
-    const cur = studio.manualProgress !== null ? studio.manualProgress : (lastInfo ? lastInfo.progress : 0);
-    studio.manualProgress = Math.max(0, Math.min(1, cur + delta));
+  const scrubTo = (p) => {
+    studio.manualProgress = Math.max(0, Math.min(1, p));
     studio.paused = true;
     wakeMarginalium();
     cloth.redraw?.();
   };
+  const scrubBy = (delta) => {
+    const cur = studio.manualProgress !== null ? studio.manualProgress : (lastInfo ? lastInfo.progress : 0);
+    scrubTo(cur + delta);
+  };
+  const resetView = () => {
+    studio.loupeStep = 0;
+    studio.manualPan = false;
+    studio.panX = 0;
+    studio.panY = 0;
+    document.body.classList.remove('zoomed', 'panning');
+    wakeMarginalium();
+    cloth.redraw?.();
+  };
 
-  // Pointer drag and mouse wheel scrub the stitch tape (forward = sew, backward = unpick).
-  let dragging = false, dragX = 0;
+  // Silk-thread hairline scrubber bar click/drag.
+  if (scrubber) {
+    let scrubbingBar = false;
+    const atBar = (clientX) => {
+      const r = scrubber.getBoundingClientRect();
+      return (clientX - r.left) / Math.max(1, r.width);
+    };
+    scrubber.addEventListener('pointerdown', (e) => {
+      if (!watching) return;
+      scrubbingBar = true;
+      scrubber.setPointerCapture?.(e.pointerId);
+      scrubTo(atBar(e.clientX));
+    });
+    scrubber.addEventListener('pointermove', (e) => {
+      if (scrubbingBar && watching) scrubTo(atBar(e.clientX));
+    });
+    scrubber.addEventListener('pointerup', () => { scrubbingBar = false; });
+    scrubber.addEventListener('pointercancel', () => { scrubbingBar = false; });
+  }
+
+  // Canvas drag: scrub stitch tape at 1x, or freely pan when zoomed in / holding Shift.
+  let dragMode = null, dragX = 0, dragY = 0;
   window.addEventListener('pointerdown', (e) => {
     if (!watching || e.target !== canvas || e.button !== 0) return;
-    dragging = true;
     dragX = e.clientX;
-    if (studio.manualProgress === null) studio.manualProgress = lastInfo ? lastInfo.progress : 0;
-    studio.paused = true;
+    dragY = e.clientY;
+    if (studio.loupeStep > 0 || e.shiftKey) {
+      dragMode = 'pan';
+      studio.manualPan = true;
+      document.body.classList.add('panning');
+    } else {
+      dragMode = 'scrub';
+      if (studio.manualProgress === null) studio.manualProgress = lastInfo ? lastInfo.progress : 0;
+      studio.paused = true;
+    }
     wakeMarginalium();
   });
   window.addEventListener('pointermove', (e) => {
-    if (!dragging || !watching) return;
-    const dx = e.clientX - dragX;
-    dragX = e.clientX;
-    scrubBy(dx / Math.max(360, window.innerWidth * 0.65));
+    if (!dragMode || !watching) return;
+    const dx = e.clientX - dragX, dy = e.clientY - dragY;
+    dragX = e.clientX; dragY = e.clientY;
+    if (dragMode === 'pan') {
+      const z = [1.0, 1.8, 3.0][studio.loupeStep] || 1.0;
+      const inv = 1 / (Math.max(200, window.innerHeight) * z);
+      studio.panX = Math.max(-0.38, Math.min(0.38, studio.panX - dx * inv));
+      studio.panY = Math.max(-0.48, Math.min(0.48, studio.panY + dy * inv));
+      cloth.redraw?.();
+    } else {
+      scrubBy(dx / Math.max(360, window.innerWidth * 0.65));
+    }
   });
-  window.addEventListener('pointerup', () => { dragging = false; });
-  window.addEventListener('pointercancel', () => { dragging = false; });
+  window.addEventListener('pointerup', () => { dragMode = null; document.body.classList.remove('panning'); });
+  window.addEventListener('pointercancel', () => { dragMode = null; document.body.classList.remove('panning'); });
+  canvas.addEventListener('dblclick', () => { if (watching) resetView(); });
   window.addEventListener('wheel', (e) => {
-    if (!watching) return;
+    if (!watching || (drawer && !drawer.hidden && drawer.contains(e.target))) return;
     e.preventDefault();
     scrubBy(-e.deltaY * 0.00035);
   }, { passive: false });
+
+  motifBtn?.addEventListener('click', () => setDrawer(drawer?.hidden));
+  drawerClose?.addEventListener('click', () => setDrawer(false));
 
   const setView = (active) => {
     watching = active;
     document.body.classList.toggle('watching', active);
     watch.setAttribute('aria-pressed', String(active));
     watch.textContent = active ? 'Back to site' : 'Embroidery';
+    if (motifBtn) motifBtn.hidden = !active;
     if (marg) marg.hidden = !active;
     if (!active) {
+      setDrawer(false);
       studio.paused = false;
       studio.manualProgress = null;
-      studio.loupe = false;
+      studio.loupeStep = 0;
+      studio.manualPan = false;
+      studio.panX = 0;
+      studio.panY = 0;
+      document.body.classList.remove('zoomed', 'panning');
       clearTimeout(quietTimer);
     } else {
       wakeMarginalium();
@@ -3385,7 +3530,8 @@ function startDemo(foley) {
     if (!watching) return;
     const k = event.key;
     if (k === 'Escape') {
-      setView(false);
+      if (drawer && !drawer.hidden) setDrawer(false);
+      else setView(false);
     } else if (k === ' ') {
       event.preventDefault();
       if (studio.paused || studio.manualProgress !== null) {
@@ -3404,13 +3550,17 @@ function startDemo(foley) {
       event.preventDefault();
       scrubBy(event.shiftKey ? -0.05 : -0.012);
     } else if (k === 'n' || k === 'N') {
+      const N = MOTIF_NAMES.length;
       const base = studio.seedOverride !== null ? studio.seedOverride : (lastInfo ? lastInfo.seed : 0);
-      // Step by 1 + a large multiple of 15 so every press visits the next motif family with fresh ornament bits.
-      studio.seedOverride = ((base + 1 + 15 * 137) >>> 0);
-      studio.manualProgress = null;
-      studio.paused = false;
-      cloth.resetClock?.();
-      syncUrl();
+      const nextFam = (((base % N) + N) % N + 1) % N;
+      selectFamily(nextFam, true);
+    } else if (k === 'r' || k === 'R') {
+      const N = MOTIF_NAMES.length;
+      const cur = studio.seedOverride !== null ? studio.seedOverride : (lastInfo ? lastInfo.seed : 0);
+      const curFam = ((cur % N) + N) % N;
+      selectFamily(curFam, true);
+    } else if (k === 'g' || k === 'G') {
+      setDrawer(drawer?.hidden);
       wakeMarginalium();
     } else if (k === 'm' || k === 'M') {
       const curOre = studio.oreOverride || (lastInfo ? lastInfo.ore : 1);
@@ -3418,9 +3568,13 @@ function startDemo(foley) {
       wakeMarginalium();
       cloth.redraw?.();
     } else if (k === 'z' || k === 'Z') {
-      studio.loupe = !studio.loupe;
+      studio.loupeStep = (studio.loupeStep + 1) % 3;
+      if (studio.loupeStep === 0) studio.manualPan = false;
+      document.body.classList.toggle('zoomed', studio.loupeStep > 0);
       wakeMarginalium();
       cloth.redraw?.();
+    } else if (k === '0') {
+      resetView();
     } else if (k === 's' || k === 'S') {
       studio.saveRequested = true;
       wakeMarginalium();
