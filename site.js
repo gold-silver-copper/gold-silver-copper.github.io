@@ -581,6 +581,7 @@ uniform bool watching;     // only the hoop is in view
 uniform float probe;       // 1 when the page asks for the known answer
 uniform vec3 loupe;        // watching macro loupe: focus xy + zoom (>= 1)
 uniform vec4 address[12];  // which panel each hoop is on, and its needle's lift
+uniform sampler2D drapeTex;// live 2D Verlet cloth heightfield: (h, dh/dx, dh/dy, strain)
 
 const vec4 KNOWN = vec4(0.25, 0.5, 0.75, 1.0);
 const float ZOOM = 1.55;           // cloth units to the screen's height
@@ -616,24 +617,21 @@ mat2 rot(float a) {
 }
 
 // ── the cloth ────────────────────────────────────────────────────────
-
-// The three folds' phases, and how far the cloth stands out from them.
-vec3 folds(vec2 p) {
-  return vec3(7.0 * p.x + 1.1 * sin(0.9 * p.y + 0.07 * time) + 0.05 * time,
-              13.0 * p.x + 1.7 * sin(1.3 * p.y - 0.05 * time + 2.0),
-              29.0 * p.x + 2.3 * sin(0.7 * p.y + 0.03 * time) + 1.5 * p.y);
+// Driven by a live 80x56 anisotropic Verlet cloth solver uploaded to drapeTex:
+// R = height, GB = (dh/dx, dh/dy), A = local cloth tension / strain.
+vec4 drapeData(vec2 p) {
+  vec2 duv = clamp(p * vec2(1.0 / 2.30, 1.0 / 1.30) + 0.5, 0.002, 0.998);
+  return textureLod(drapeTex, duv, 0.0);
 }
 float drape(vec2 p) {
-  vec3 f = folds(p);
-  float deep = 0.7 + 0.3 * sin(1.7 * p.x + 0.6 * p.y + 0.02 * time);
-  return deep * (0.075 * sin(f.x) + 0.024 * sin(f.y)) + 0.005 * sin(f.z);
+  return drapeData(p).r;
 }
 // Where on the cloth the eye looks: cloth is measured along its surface, so
 // more of it is seen on a slope than on a crest.
 vec2 cloth(vec2 p) {
-  vec3 f = folds(p);
-  float taken = 0.0098 * sin(2.0 * f.x) + 0.0019 * sin(2.0 * f.y) + 0.0002 * sin(2.0 * f.z);
-  return vec2(p.x + taken, p.y) * ZOOM + vec2(0.5 + 0.2 * sin(time * 0.017), time * 0.014);
+  vec4 d = drapeData(p);
+  vec2 taken = d.gb * (d.r * 0.48);
+  return (p + taken) * ZOOM + vec2(0.5 + 0.2 * sin(time * 0.017), time * 0.014);
 }
 // Where this pixel is on the screen, and (c) on the cloth.
 vec2 look(out vec2 c) {
@@ -1839,12 +1837,15 @@ void facing2(vec2 here, vec2 left, vec2 right, vec2 down, vec2 up, out vec2 nx, 
 
 void main() {
   vec2 c;
-  look(c);
+  vec2 p = look(c);
   cc = c;
   fine = clamp(1.7 - THREADS * pix * 3.0, 0.0, 1.0);
   inner = 0.0;
   lay = 0.0;
   ivec2 at = ivec2(gl_FragCoord.xy);
+  float scale = watching ? max(1.0, 1.12 * size.y / (size.x * ZOOM)) : 1.0;
+  vec4 dd = drapeData(p * scale);
+  float strain = dd.a;
 
   // Sample border & motif distance fields first so the wool twill draws in
   // and puckers gently around dense embroidery edges.
@@ -1864,8 +1865,9 @@ void main() {
     : (fur.x < fur.y ? vec2(fnx.x, fny.x) : vec2(fnx.y, fny.y));
   float pull = nearEmb > 0.0 ? exp(-nearEmb * 95.0) * smoothstep(0.0, 0.0025, nearEmb) : 0.0;
 
-  // The ground: black wool in a two-and-two twill, gently drawn toward stitch edges.
-  vec2 wc = c - gEmb * (0.0022 * pull);
+  // The ground: black wool in a two-and-two twill, gently drawn toward stitch edges
+  // and subtly sheared/opened by local cloth strain (needle dimples & tight creases).
+  vec2 wc = c - gEmb * (0.0022 * pull) + dd.gb * (0.0028 * strain);
   vec2 w = wc * WEAVE;
   vec2 wi = floor(w), wf = fract(w) - 0.5;
   float turn = mod(wi.x + wi.y, 4.0);
@@ -1874,7 +1876,7 @@ void main() {
   float yarn = warp ? wi.x : wi.y + 57.0;
   float f = warp ? wf.x : wf.y;
   float s = 0.5 * (warp ? turn + wf.y : turn - 2.0 + wf.x) + 0.25;
-  float thick = 0.40 + 0.09 * hash(vec2(yarn, 3.0)) + 0.05 * noise(vec2(yarn, 0.37 * (warp ? w.y : w.x)));
+  float thick = (0.40 + 0.09 * hash(vec2(yarn, 3.0)) + 0.05 * noise(vec2(yarn, 0.37 * (warp ? w.y : w.x)))) * (1.0 - 0.14 * strain);
   float round_ = sqrt(clamp(1.0 - f * f / (thick * thick), 0.0, 1.0));
   float arch = sin(3.14159 * s);
   float crest = round_ * (0.35 + 0.65 * arch);
@@ -2035,10 +2037,11 @@ void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);
   vec2 uv = gl_FragCoord.xy / size, px = 1.0 / size;
 
-  // How the cloth hangs here.
-  float stood = drape(p);
-  const float E = 0.003;
-  vec2 fall = vec2(drape(p + vec2(E, 0.0)) - stood, drape(p + vec2(0.0, E)) - stood) / E;
+  // How the cloth hangs here (sampled directly from the live 2D Verlet heightfield).
+  float scale = watching ? max(1.0, 1.12 * size.y / (size.x * ZOOM)) : 1.0;
+  vec4 dd = drapeData(p * scale);
+  float stood = dd.r;
+  vec2 fall = dd.gb * scale;
 
   // The candle.
   float flame = 0.86 + 0.08 * sin(time * 2.3) + 0.04 * sin(time * 7.1 + 1.3) + 0.02 * sin(time * 13.7);
@@ -2072,14 +2075,17 @@ void main() {
 
   // Shadow: of the folds on each other, softer the farther the fold that
   // casts it, and of the embroidery on what lies beyond it from the candle.
+  // Non-constant loop counts keep Mesa AGX from unrolling all 12 texture loads in parallel.
   float lit = 1.0;
-  for (int i = 1; i <= 7; i++) {
+  int fSteps = probe > 0.5 ? 1 : 7;
+  for (int i = 1; i <= fSteps; i++) {
     float d = 0.016 * float(i) * (1.0 + 0.3 * float(i));
-    lit = min(lit, smoothstep(-0.3, 0.45, rise - (drape(p + toward * d) - stood) / d));
+    lit = min(lit, smoothstep(-0.3, 0.45, rise - (drape((p + toward * d) * scale) - stood) / d));
   }
   lit = 0.04 + 0.96 * lit;
   float shade = 0.0;
-  for (int i = 1; i <= 5; i++) {
+  int sSteps = probe > 0.5 ? 1 : 5;
+  for (int i = 1; i <= sSteps; i++) {
     float d = 0.0024 * float(i);
     float over = texture(lie, uv + toward * (d / pix) * px).w - height;
     shade = max(shade, smoothstep(0.0, 0.002, over - rise * d * 0.25));
@@ -2533,7 +2539,7 @@ function glCloth(canvas, lost, insist, studio) {
   if (!gl) return null;
   if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) return null;
   if (gl.getParameter(gl.MAX_COLOR_ATTACHMENTS) < 3 || gl.getParameter(gl.MAX_DRAW_BUFFERS) < 3
-      || gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) < 14 || gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) < 24) {
+      || gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) < 15 || gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) < 24) {
     return null;
   }
 
@@ -2542,6 +2548,7 @@ function glCloth(canvas, lost, insist, studio) {
     atlas: 0, work: 1, chalk0: 2, chalk1: 3, chalk2: 4,
     baseTone: 5, baseLie: 6, baseSheen: 7,
     tone: 8, lie: 9, sheen: 10, scene: 11, glow: 12,
+    drapeTex: 14,
   };
   const programs = {};
   for (const [name, source] of Object.entries(PASSES)) {
@@ -2647,6 +2654,183 @@ function glCloth(canvas, lost, insist, studio) {
   };
 
   const sew = embroidery(gl);
+
+  // Live 80x56 anisotropic Verlet cloth physics solver uploaded to UNITS.drapeTex.
+  // Models structural/shear/bending stiffness (higher on embroidered medallions,
+  // supple in wool gutters), candle thermal draft, pointer billowing, and in
+  // ?view=embroidery an oval hoop Dirichlet clamp with needle-plunge elastic dimples.
+  const CW = 80, CH = 56, CN = CW * CH;
+  const DOMAIN_X = 2.30, DOMAIN_Y = 1.30;
+  const DX = DOMAIN_X / (CW - 1), DY = DOMAIN_Y / (CH - 1);
+  const clothZ = new Float32Array(CN);
+  const clothPrev = new Float32Array(CN);
+  const clothNext = new Float32Array(CN);
+  const clothLap = new Float32Array(CN);
+  const clothTexData = new Float32Array(CN * 4);
+  const drapeTexture = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0 + UNITS.drapeTex);
+  gl.bindTexture(gl.TEXTURE_2D, drapeTexture);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, CW, CH, 0, gl.RGBA, gl.FLOAT, clothTexData);
+
+  let prevPtrPx = 0, prevPtrPy = 0, prevWatchingSim = false;
+  const stepCloth = (seconds, watching, needleInfo, ptrClientX, ptrClientY, substeps = 2) => {
+    // Pointer position in p-space and brush velocity.
+    const asp = Math.max(0.5, window.innerWidth / Math.max(1, window.innerHeight));
+    const ppx = ptrClientX * 0.5 * asp;
+    const ppy = ptrClientY * 0.5;
+    const pvx = ppx - prevPtrPx, pvy = ppy - prevPtrPy;
+    prevPtrPx = ppx; prevPtrPy = ppy;
+    const pSpeed = Math.min(0.18, Math.hypot(pvx, pvy));
+
+    // When switching watching mode, softly settle interior heights.
+    if (watching !== prevWatchingSim) {
+      prevWatchingSim = watching;
+      if (watching) {
+        for (let j = 0; j < CH; j++) {
+          const py = (j / (CH - 1) - 0.5) * DOMAIN_Y;
+          for (let i = 0; i < CW; i++) {
+            const px = (i / (CW - 1) - 0.5) * DOMAIN_X;
+            if (Math.hypot(px / 0.335, py / 0.435) < 1.0) {
+              const idx = j * CW + i;
+              clothZ[idx] *= 0.15;
+              clothPrev[idx] = clothZ[idx];
+            }
+          }
+        }
+      }
+    }
+
+    // Active needle position in p-space for elastic drumhead dimple & take-up tug.
+    let nPx = 0, nPy = 0, nForce = 0;
+    if (watching && needleInfo && !needleInfo.isJump) {
+      nPx = (needleInfo.tip[0] / 400 - 0.5) / 1.55;
+      nPy = (needleInfo.tip[1] / 400 - 0.75) / 1.55;
+      const ph = needleInfo.phase;
+      if (ph >= 0.06 && ph <= 0.28) {
+        nForce = -0.0046 * Math.sin(Math.PI * (ph - 0.06) / 0.22);
+      } else if (ph >= 0.58 && ph <= 0.82) {
+        nForce = 0.0022 * Math.sin(Math.PI * (ph - 0.58) / 0.24);
+      }
+    }
+
+    const driftX = 0.5 + 0.2 * Math.sin(seconds * 0.017);
+    const driftY = seconds * 0.014;
+    for (let step = 0; step < substeps; step++) {
+      // Precompute Laplacian for bending resistance (biharmonic term).
+      for (let j = 1; j < CH - 1; j++) {
+        const row = j * CW;
+        for (let i = 1; i < CW - 1; i++) {
+          const k = row + i;
+          const c = clothZ[k];
+          clothLap[k] = (clothZ[k - 1] + clothZ[k + 1] - 2 * c) + 0.85 * (clothZ[k - CW] + clothZ[k + CW] - 2 * c);
+        }
+      }
+
+      for (let j = 1; j < CH - 1; j++) {
+        const py = (j / (CH - 1) - 0.5) * DOMAIN_Y;
+        const row = j * CW;
+        for (let i = 1; i < CW - 1; i++) {
+          const px = (i / (CW - 1) - 0.5) * DOMAIN_X;
+          const k = row + i;
+          const c = clothZ[k];
+
+          // Oval turned walnut hoop clamping in ?view=embroidery.
+          if (watching) {
+            const er = Math.hypot(px / 0.298, py / 0.399);
+            if (er >= 0.96 && er <= 1.15) {
+              clothNext[k] = 0;
+              continue;
+            }
+            if (er < 0.96) {
+              // Drum-tight stretched embroidery wool inside the oval hoop.
+              const lap = (clothZ[k - 1] + clothZ[k + 1] + clothZ[k - CW] + clothZ[k + CW] - 4 * c);
+              const shear = 0.25 * (clothZ[k - CW - 1] + clothZ[k - CW + 1] + clothZ[k + CW - 1] + clothZ[k + CW + 1] - 4 * c);
+              let f = 0.19 * lap + 0.05 * shear - 0.045 * c;
+              if (nForce !== 0) {
+                const dx = px - nPx, dy = py - nPy;
+                const r2 = dx * dx + dy * dy;
+                if (r2 < 0.012) f += nForce * Math.exp(-r2 / 0.0014);
+              }
+              const next = c + (c - clothPrev[k]) * 0.86 + f;
+              clothNext[k] = Math.max(-0.045, Math.min(0.045, next));
+              continue;
+            }
+          }
+
+          // Hanging Great Schema wool robe: anisotropic warp/weft tension,
+          // shear, spatial embroidery bending stiffness, and slow candle draft.
+          const cx = px * 1.55 + driftX, cy = py * 1.55 + driftY;
+          const mx = Math.abs((cx - Math.floor(cx)) - 0.5);
+          const my = Math.abs(((cy / 1.5) - Math.floor(cy / 1.5)) - 0.5);
+          const inMedallion = mx < 0.36 && my < 0.37;
+          const bend = inMedallion ? 0.022 : 0.006;
+
+          const f1 = 7.0 * px + 1.1 * Math.sin(0.9 * py + 0.07 * seconds) + 0.05 * seconds;
+          const f2 = 13.0 * px + 1.7 * Math.sin(1.3 * py - 0.05 * seconds + 2.0);
+          const deep = 0.72 + 0.28 * Math.sin(1.7 * px + 0.6 * py + 0.02 * seconds);
+          const gutterBoost = inMedallion ? 0.78 : 1.16;
+          const zRest = deep * gutterBoost * (0.072 * Math.sin(f1) + 0.021 * Math.sin(f2));
+
+          const structX = clothZ[k - 1] + clothZ[k + 1] - 2 * c;
+          const structY = clothZ[k - CW] + clothZ[k + CW] - 2 * c;
+          const shear = 0.25 * (clothZ[k - CW - 1] + clothZ[k - CW + 1] + clothZ[k + CW - 1] + clothZ[k + CW + 1] - 4 * c);
+          const biharm = clothLap[k - 1] + clothLap[k + 1] + clothLap[k - CW] + clothLap[k + CW] - 4 * clothLap[k];
+
+          let f = 0.075 * structX + 0.125 * structY + 0.032 * shear - bend * biharm + 0.036 * (zRest - c);
+          // Subtle pointer brush billowing on the hanging robe.
+          if (!watching && pSpeed > 0.001) {
+            const dx = px - ppx, dy = py - ppy;
+            const r2 = dx * dx + dy * dy;
+            if (r2 < 0.14) {
+              f -= pSpeed * 0.055 * Math.exp(-r2 / 0.024);
+            }
+          }
+          const next = c + (c - clothPrev[k]) * 0.945 + f;
+          clothNext[k] = Math.max(-0.13, Math.min(0.13, next));
+        }
+      }
+      // Copy boundary edges cleanly so folds continue smoothly off-screen.
+      for (let i = 0; i < CW; i++) {
+        clothNext[i] = clothNext[CW + i];
+        clothNext[(CH - 1) * CW + i] = clothNext[(CH - 2) * CW + i];
+      }
+      for (let j = 0; j < CH; j++) {
+        clothNext[j * CW] = clothNext[j * CW + 1];
+        clothNext[j * CW + CW - 1] = clothNext[j * CW + CW - 2];
+      }
+      clothPrev.set(clothZ);
+      clothZ.set(clothNext);
+    }
+
+    // Pack (height, dh/dx, dh/dy, strain) into RGBA16F texture.
+    const inv2Dx = 0.5 / DX, inv2Dy = 0.5 / DY;
+    for (let j = 0; j < CH; j++) {
+      const jm = Math.max(0, j - 1), jp = Math.min(CH - 1, j + 1);
+      const row = j * CW;
+      for (let i = 0; i < CW; i++) {
+        const im = Math.max(0, i - 1), ip = Math.min(CW - 1, i + 1);
+        const k = row + i, o = k * 4;
+        const h = clothZ[k];
+        const gx = (clothZ[row + ip] - clothZ[row + im]) * inv2Dx;
+        const gy = (clothZ[jp * CW + i] - clothZ[jm * CW + i]) * inv2Dy;
+        const lap = Math.abs(clothZ[row + im] + clothZ[row + ip] + clothZ[jm * CW + i] + clothZ[jp * CW + i] - 4 * h);
+        const strain = Math.min(1, Math.hypot(gx, gy) * 0.55 + lap * 22.0);
+        clothTexData[o] = h;
+        clothTexData[o + 1] = gx;
+        clothTexData[o + 2] = gy;
+        clothTexData[o + 3] = strain;
+      }
+    }
+    gl.activeTexture(gl.TEXTURE0 + UNITS.drapeTex);
+    gl.bindTexture(gl.TEXTURE_2D, drapeTexture);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, CW, CH, gl.RGBA, gl.FLOAT, clothTexData);
+  };
+  // Pre-settle initial folds before startup probes & static reduced-motion frames.
+  stepCloth(7.0, false, null, 0, 0, 24);
 
   // The words are written with the page's Church Slavonic face onto a
   // canvas, one to a row, and both borders and pattern read them from there.
@@ -2794,6 +2978,7 @@ function glCloth(canvas, lost, insist, studio) {
     gl.uniform1f(programs.pattern.at('arrival'), Math.min(1, (seconds - arrived) / 2.4));
     ptrX += (tgtX - ptrX) * 0.07;
     ptrY += (tgtY - ptrY) * 0.07;
+    stepCloth(seconds, watching, hoops.watchInfo?.needle || null, still ? 0 : ptrX, still ? 0 : ptrY, still ? 8 : 2);
     gl.useProgram(programs.light.program);
     gl.uniform2f(programs.light.at('pointer'), ptrX, ptrY);
     gl.useProgram(programs.machine.program);
