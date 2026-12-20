@@ -24,6 +24,7 @@ const SEWN_WORDS = [
   'ДА ВОСКРЕСНЕТЪ БОГЪ ✠ И РАСТОЧАТСѦ ВРАЗИ ЕГО ✠ ',
   'СВѦТЪ СВѦТЪ СВѦТЪ ГОСПОДЬ САВАОѲЪ ✠ ИСПОЛНЬ НЕБО И ЗЕМЛѦ СЛАВЫ ТВОЕѦ ✠ ',
   'РАДУЙСѦ ЧЕСТНЫЙ И ЖИВОТВОРѦЩІЙ КРЕСТЕ ✠ ПРОГОНѦЙ БѢСЫ СИЛОЮ ТВОЕЮ ✠ ',
+  'Г', 'Г А', 'Ф', 'Х', 'П', 'А', 'Ѡ',
 ];
 // The atlas of words is this many of its row heights wide.
 const ATLAS_SPAN = 32;
@@ -536,6 +537,15 @@ int prayer(float h) {
   if (i == 4) return 14;
   return 15;
 }
+// Deterministic 1x2 vertical cartouche pairing shared by BORDERS and PATTERN:
+// 0 = normal 1x1 cell, 1 = bottom half of a 1x2 Calvary cartouche, 2 = top half.
+// Restricted to even columns so cartouches never collide with live odd-column hoops.
+int spanCell(vec2 id) {
+  if (abs(mod(id.x, 2.0)) > 0.5) return 0;
+  float py = floor(id.y * 0.5) * 2.0;
+  if (hash(vec2(id.x, py) * 1.43 + 17.1 + float(part) * 5.3) > 0.38) return 0;
+  return (id.y - py < 0.5) ? 1 : 2;
+}
 `;
 
 const BORDERS = `// ── the borders ──────────────────────────────────────────────────────
@@ -672,30 +682,49 @@ void main() {
   look(c);
   vec2 id = floor(c / PANEL);
   vec2 m = (fract(c / PANEL) - 0.5) * PANEL;
+  int sp = spanCell(id);
+  bool innerSeam = (sp == 1 && m.y > 0.0) || (sp == 2 && m.y < 0.0);
 
   // Match the panel subdivision so inner sub-frames sit around halves or quarters.
   float cut = hash(id * 0.71 + 11.3 + float(part) * 3.7);
   vec2 off = vec2(0.0), reach = vec2(0.425, 0.66);
   bool split = false;
-  if (cut < 0.2) {
-    vec2 side = vec2(m.x < 0.0 ? -1.0 : 1.0, m.y < 0.0 ? -1.0 : 1.0);
-    off = side * vec2(0.2125, 0.33);
-    reach *= 0.5;
-    split = true;
-  } else if (cut < 0.42) {
-    float side = m.y < 0.0 ? -1.0 : 1.0;
-    off = vec2(0.0, side * 0.33);
-    reach = vec2(0.425, 0.33);
-    split = true;
+  if (sp == 0) {
+    if (cut < 0.2) {
+      vec2 side = vec2(m.x < 0.0 ? -1.0 : 1.0, m.y < 0.0 ? -1.0 : 1.0);
+      off = side * vec2(0.2125, 0.33);
+      reach *= 0.5;
+      split = true;
+    } else if (cut < 0.42) {
+      float side = m.y < 0.0 ? -1.0 : 1.0;
+      off = vec2(0.0, side * 0.33);
+      reach = vec2(0.425, 0.33);
+      split = true;
+    }
   }
   if (hoopAt(c) >= 0) split = false;
 
-  // Shaped panel frames: classic rectangle, Byzantine inward-notched corners,
-  // chamfered octagon, or pearl-beaded galloon rail.
+  // Shaped panel frames: monumental 1x2 Calvary cartouche frame, or classic /
+  // Byzantine inward-notched / chamfered octagon / pearl-beaded 1x1 frames.
   // In ?view=embroidery, leave the hooped panel clean wool inside the wooden hoop.
   vec4 fur = vec4(1e3, 1e3, 0.0, 0.0);
   float bPearl = 0.0;
-  if (!(watching && hoopAt(c) >= 0)) {
+  float bMetal1 = 0.0;
+  float bMetal2 = 0.0;
+  if (sp > 0) {
+    vec2 cm = vec2(m.x, m.y + (sp == 1 ? -0.75 : 0.75));
+    vec2 fb = vec2(0.425, 1.41);
+    float outer = max(box(cm, fb), 0.056 - length(abs(cm) - fb));
+    fur.x = abs(outer) - 0.010;
+    // Inner seed-pearl liturgical border + waist clasps flanking the shared seam.
+    float innerF = abs(outer + 0.026) - 0.0045;
+    float cornerP = length(abs(cm) - (fb - vec2(0.014))) - 0.014;
+    float waistP = length(vec2(abs(cm.x) - fb.x, cm.y)) - 0.016;
+    fur.y = min(innerF, min(cornerP, waistP));
+    bPearl = 1.0;
+    float cmRare = hash(vec2(id.x, floor(id.y * 0.5) * 2.0) * 3.17 + 19.3 + float(part) * 4.1);
+    bMetal2 = cmRare < 0.42 ? 1.0 + floor(cmRare / 0.42 * 3.0) : 0.0;
+  } else if (!(watching && hoopAt(c) >= 0)) {
     float fHash = hash(id * 2.13 + 7.7 + float(part) * 1.9);
     vec2 fb = vec2(0.425, 0.66);
     if (fHash < 0.38) {
@@ -721,12 +750,9 @@ void main() {
       bPearl = 1.0;
     }
     if (split) fur.y = min(fur.y, abs(box(m - off, reach - 0.03)) - 0.004);
+    float fmRare = hash(id * 3.17 + 19.3 + float(part) * 4.1);
+    bMetal2 = fmRare < 0.18 ? 1.0 + floor(fmRare / 0.18 * 3.0) : 0.0;
   }
-
-  // Subtle occasional metallic frame cord (~18% of panels).
-  float fmRare = hash(id * 3.17 + 19.3 + float(part) * 4.1);
-  float bMetal1 = 0.0;
-  float bMetal2 = fmRare < 0.18 ? 1.0 + floor(fmRare / 0.18 * 3.0) : 0.0;
 
   float x = m.x > 0.0 ? m.x - 0.5 : m.x + 0.5;
   float y = m.y > 0.0 ? m.y - 0.75 : m.y + 0.75;
@@ -759,7 +785,7 @@ void main() {
       bMetal2 = ore;
       if (cm < 0.10) bMetal1 = ore;
     }
-  } else if (abs(y) < 0.072) {
+  } else if (!innerSeam && abs(y) < 0.072) {
     // Horizontal band between rows: twin selvedge cords plus prayer or frieze.
     fur.y = min(fur.y, abs(abs(y) - 0.066) - 0.004);
     bPearl = 0.0;
@@ -884,10 +910,13 @@ void rood(vec2 m, vec4 h, bool squat, inout vec4 s) {
   float foot = o.y - down;
 
   if (family == 7) {
-    // Chi-Rho.
+    // Chi-Rho, flanked by Slavonic Alpha and Omega.
     white = min(seg(m, vec2(-0.2, -0.26), vec2(0.2, 0.2), 0.8 * w), seg(m, vec2(0.2, -0.26), vec2(-0.2, 0.2), 0.8 * w));
     white = min(white, box(m - vec2(0.0, 0.02), vec2(0.8 * w, 0.36)));
     white = min(white, max(abs(length(m - vec2(0.085, 0.29)) - 0.085) - 0.7 * w, -m.x - w));
+    if (letters) {
+      s.w = max(s.w, max(word(21, m - vec2(-0.26, -0.02), 0.095), word(22, m - vec2(0.26, -0.02), 0.095)));
+    }
   } else {
     if (family == 4) p = rot(0.7853982) * p;
     white = min(arm(vec2(abs(p.x), p.y), side, w, end), arm(vec2(p.y, p.x), up, w, end));
@@ -967,8 +996,14 @@ void rood(vec2 m, vec4 h, bool squat, inout vec4 s) {
     linen = min(linen, min(box(q, vec2(0.007, 0.038)), box(q, vec2(0.038, 0.007))));
   } else if (around == 3) {
     if (letters) {
-      s.w = max(max(word(1, p - vec2(-0.13, 0.11), 0.08), word(2, p - vec2(0.13, 0.11), 0.08)),
-                max(word(3, p - vec2(-0.13, -0.11), 0.08), word(4, p - vec2(0.13, -0.11), 0.08)));
+      // Great Schema tetragrams: ІС ХС НИ КА, Ф Х Ф П (Light of Christ), or Т К П Г (Place of the Skull).
+      float tg = fract(h.x * 37.0);
+      int a1 = tg < 0.48 ? 1 : (tg < 0.76 ? 18 : 10);
+      int a2 = tg < 0.48 ? 2 : (tg < 0.76 ? 19 : 9);
+      int a3 = tg < 0.48 ? 3 : (tg < 0.76 ? 18 : 20);
+      int a4 = tg < 0.48 ? 4 : (tg < 0.76 ? 20 : 16);
+      s.w = max(max(word(a1, p - vec2(-0.13, 0.11), 0.082), word(a2, p - vec2(0.13, 0.11), 0.082)),
+                max(word(a3, p - vec2(-0.13, -0.11), 0.082), word(a4, p - vec2(0.13, -0.11), 0.082)));
     }
   } else if (around == 4) {
     third = min(third, seg(abs(p), vec2(0.055), vec2(0.15), 0.005));
@@ -1052,6 +1087,8 @@ void golgotha(vec2 m, float seed, inout vec4 s) {
   ink = max(ink, max(word(5, m - vec2(-0.2, 0.565), 0.075), word(6, m - vec2(0.21, 0.565), 0.075)));
   ink = max(ink, max(word(7, m - vec2(-0.33, -0.5), 0.07), word(8, m - vec2(0.33, -0.5), 0.07)));
   ink = max(ink, max(word(9, m - vec2(-0.345, 0.13), 0.07), word(10, m - vec2(0.345, 0.13), 0.07)));
+  ink = max(ink, max(word(16, m - vec2(-0.22, -0.42), 0.068), word(16, m - vec2(0.22, -0.42), 0.068)));
+  ink = max(ink, word(17, m - vec2(0.0, -0.58), 0.065));
   s.w = ink;
 }
 
@@ -1101,8 +1138,12 @@ void nika(vec2 m, float seed, inout vec4 s) {
   if (seed < 0.5) s.x = min(white, ring);
   else { s.x = white; s.z = abs(length(m) - 0.33) - 0.006; }
   if (!letters) return;
-  float ink = max(word(1, m - vec2(-0.13, 0.13), 0.085), word(2, m - vec2(0.13, 0.13), 0.085));
-  s.w = max(ink, max(word(3, m - vec2(-0.13, -0.13), 0.085), word(4, m - vec2(0.13, -0.13), 0.085)));
+  int a1 = seed < 0.45 ? 1 : (seed < 0.74 ? 18 : 10);
+  int a2 = seed < 0.45 ? 2 : (seed < 0.74 ? 19 : 9);
+  int a3 = seed < 0.45 ? 3 : (seed < 0.74 ? 18 : 20);
+  int a4 = seed < 0.45 ? 4 : (seed < 0.74 ? 20 : 16);
+  float ink = max(word(a1, m - vec2(-0.13, 0.13), 0.085), word(a2, m - vec2(0.13, 0.13), 0.085));
+  s.w = max(ink, max(word(a3, m - vec2(-0.13, -0.13), 0.085), word(a4, m - vec2(0.13, -0.13), 0.085)));
 }
 
 // The head of Adam over crossed bones, under a small cross.
@@ -1212,6 +1253,72 @@ void polystavrion(vec2 m, float seed, inout vec4 s) {
   s.z = seed > 0.5 ? boss : length(mc) - 0.018;
 }
 
+// Monumental 1x2 vertical Calvary cartouche: arched rocky cave with Adam's skull
+// & bones, full-height 8-pointed Great Schema cross, Lance & Sponge-reed, radiant
+// siyanie glory, crowning six-winged Seraph, and authentic Slavonic tetragrams.
+void calvary(vec2 m, vec4 h, inout vec4 s) {
+  // 1. Monumental 8-pointed cross (m.y in [-0.74, +0.76]).
+  float white = box(m - vec2(0.0, 0.01), vec2(0.025, 0.74));
+  white = min(white, box(m - vec2(0.0, 0.54), vec2(0.115, 0.020)));
+  white = min(white, box(m - vec2(0.0, 0.28), vec2(0.255, 0.025)));
+  white = min(white, seg(m, vec2(-0.11, -0.24), vec2(0.11, -0.34), 0.021));
+  // Subtle flared finials at main transom & summit.
+  vec2 atip = vec2(abs(m.x) - 0.255, m.y - 0.28);
+  white = min(white, min(length(atip) - 0.032, length(m - vec2(0.0, 0.75)) - 0.032));
+
+  // 2. Stepped Golgotha pedestal & rocky cave at the base (m.y in [-1.20, -0.72]).
+  white = min(white, box(m - vec2(0.0, -0.76), vec2(0.115, 0.036)));
+  white = min(white, box(m - vec2(0.0, -0.84), vec2(0.195, 0.036)));
+  white = min(white, box(m - vec2(0.0, -0.92), vec2(0.275, 0.036)));
+  float rock = max(box(m - vec2(0.0, -1.07), vec2(0.325, 0.125)), 0.118 - length(m - vec2(0.0, -1.115)));
+  white = min(white, rock);
+  // Cave arch rim.
+  float caveArch = max(abs(length(m - vec2(0.0, -1.115)) - 0.118) - 0.008, -1.18 - m.y);
+
+  // 3. Adam's skull & crossed bones nested inside the dark cave.
+  vec2 sk = m - vec2(0.0, -1.075);
+  float skull = min(length(sk) - 0.044, box(sk + vec2(0.0, 0.040), vec2(0.024, 0.018)));
+  skull = max(skull, -(length(vec2(abs(sk.x) - 0.017, sk.y + 0.002)) - 0.011));
+  float bones = min(seg(m, vec2(-0.075, -1.165), vec2(0.075, -1.125), 0.008),
+                    seg(m, vec2(0.075, -1.165), vec2(-0.075, -1.125), 0.008));
+  float linen = min(min(skull, bones), caveArch);
+
+  // 4. Lance (Kopie), Sponge-reed (Trost'), radiant siyanie glory & pearl halo.
+  float cord = seg(m, vec2(-0.145, -0.72), vec2(-0.305, 0.44), 0.0075);
+  cord = min(cord, seg(m, vec2(-0.307, 0.445), vec2(-0.324, 0.515), 0.016));
+  cord = min(cord, seg(m, vec2(0.145, -0.72), vec2(0.305, 0.44), 0.0075));
+  cord = min(cord, box(m - vec2(0.312, 0.475), vec2(0.022, 0.026)));
+  vec2 cp = abs(m - vec2(0.0, 0.28));
+  cord = min(cord, abs(length(cp) - 0.145) - 0.007);
+  cord = min(cord, min(seg(cp, vec2(0.06, 0.06), vec2(0.20, 0.20), 0.0055),
+                       min(seg(cp, vec2(0.07, 0.03), vec2(0.19, 0.095), 0.0045),
+                           seg(cp, vec2(0.03, 0.07), vec2(0.095, 0.19), 0.0045))));
+
+  // 5. Crowning six-winged Seraph at the arched summit.
+  vec4 ser = vec4(1e3, 1e3, 1e3, 0.0);
+  if (m.y > 0.78) {
+    seraph((m - vec2(0.0, 1.07)) / 0.56, h.x, ser);
+    ser.xyz *= 0.56;
+  }
+  s.xyz = vec3(min(white, ser.x), min(linen, ser.y), min(cord, ser.z));
+
+  if (!letters) return;
+  float ink = max(word(5, m - vec2(-0.26, 1.08), 0.074), word(6, m - vec2(0.26, 1.08), 0.074));
+  ink = max(ink, max(word(1, m - vec2(-0.27, 0.54), 0.082), word(2, m - vec2(0.27, 0.54), 0.082)));
+  ink = max(ink, max(word(9, m - vec2(-0.35, 0.20), 0.070), word(10, m - vec2(0.35, 0.20), 0.070)));
+  ink = max(ink, max(word(3, m - vec2(-0.125, 0.07), 0.076), word(4, m - vec2(0.125, 0.07), 0.076)));
+  // Lower quarters: authentic Great Schema tetragram (Ф Х Ф П or Т К П Г).
+  bool lightChrist = h.y < 0.52;
+  ink = max(ink, max(word(lightChrist ? 18 : 10, m - vec2(-0.24, -0.14), 0.076),
+                     word(lightChrist ? 19 : 9,  m - vec2(0.24, -0.14), 0.076)));
+  ink = max(ink, max(word(lightChrist ? 18 : 20, m - vec2(-0.24, -0.52), 0.076),
+                     word(lightChrist ? 20 : 16, m - vec2(0.24, -0.52), 0.076)));
+  ink = max(ink, max(word(7, m - vec2(-0.33, -0.84), 0.068), word(8, m - vec2(0.33, -0.84), 0.068)));
+  ink = max(ink, max(word(16, m - vec2(-0.22, -0.99), 0.066), word(16, m - vec2(0.22, -0.99), 0.066)));
+  ink = max(ink, word(17, m - vec2(0.0, -1.27), 0.066));
+  s.w = ink;
+}
+
 void motif(int kind, vec2 m, vec4 h, bool squat, inout vec4 s) {
   if (kind == 0) golgotha(m, h.x, s);
   else if (kind == 1) krin(m, h.x, s);
@@ -1265,19 +1372,25 @@ void main() {
   float reveal = clamp(arrival * 3.2 - length(p) * 1.3, 0.0, 1.0);
   vec2 id = floor(c / PANEL);
   vec2 m = (fract(c / PANEL) - 0.5) * PANEL;
+  int sp = spanCell(id);
+  vec2 spanId = sp > 0 ? vec2(id.x, floor(id.y * 0.5) * 2.0) : id;
 
   // How the panel is worked: 0 satin and fill, 1 outline, 2 applique,
   // 3 cross-stitch, 4 couched goldwork (v prikrep), 5 seed-pearl couching (sazhenie po beli).
-  float how = hash(id * 1.37 + 21.7 + float(part) * 2.9);
+  float how = hash(spanId * 1.37 + 21.7 + float(part) * 2.9);
   int mode = how < 0.36 ? 0 : (how < 0.49 ? 1 : (how < 0.63 ? 2 : (how < 0.76 ? 3 : (how < 0.88 ? 4 : 5))));
+  if (sp > 0 && (mode == 1 || mode == 3)) mode = how < 0.60 ? 0 : 5;
   vec2 ms = mode == 3 ? (floor(m * COUNT) + 0.5) / COUNT : m;
 
-  // A panel is one piece, or two halves, or four quarters.
+  // A panel is a monumental 1x2 cartouche, one whole piece, two halves, or four quarters.
   float cut = hash(id * 0.71 + 11.3 + float(part) * 3.7);
-  vec2 off = vec2(0.0), reach = vec2(0.425, 0.66), sid = id * 4.0;
+  vec2 off = vec2(0.0), reach = vec2(0.425, 0.66), sid = spanId * 4.0;
   float k = 1.0;
   bool wide = false;
-  if (cut < 0.2) {
+  if (sp > 0) {
+    off = vec2(0.0, sp == 1 ? 0.75 : -0.75);
+    reach = vec2(0.425, 1.41);
+  } else if (cut < 0.2) {
     vec2 side = vec2(ms.x < 0.0 ? -1.0 : 1.0, ms.y < 0.0 ? -1.0 : 1.0);
     off = side * vec2(0.2125, 0.33);
     reach *= 0.5;
@@ -1350,12 +1463,17 @@ void main() {
     vec4 h = vec4(hash(key * 1.31 + 5.5), hash(key * 0.63 + 2.9), hash(key * 1.93 + 7.1), 0.0);
     vec4 g = vec4(1e3, 1e3, 1e3, 0.0);
     letters = linen;
-    motif(kind, q / unit, h, wide, g);
-    g.xyz *= unit;
-    if (swap) g.xy = g.yx;
-    if (cross < 1e2) {
-      g.xyz = mix(vec3(1e3), vec3(cross), step(g.xyz, vec3(0.0)));
-      g.w = 0.0;
+    if (sp > 0) {
+      unit = 1.0;
+      calvary(q, h, g);
+    } else {
+      motif(kind, q / unit, h, wide, g);
+      g.xyz *= unit;
+      if (swap) g.xy = g.yx;
+      if (cross < 1e2) {
+        g.xyz = mix(vec3(1e3), vec3(cross), step(g.xyz, vec3(0.0)));
+        g.w = 0.0;
+      }
     }
     mot = g;
   }
