@@ -421,28 +421,45 @@ function hoop(seed) {
     if (length < 1e-4) return;
     const dx = (u - x) / length, dy = (v - y) / length;
     const r = width / 2;
-    const j0 = Math.max(0, Math.floor(Math.min(y, v) - r)), j1 = Math.min(599, Math.ceil(Math.max(y, v) + r));
-    const i0 = Math.max(0, Math.floor(Math.min(x, u) - r)), i1 = Math.min(399, Math.ceil(Math.max(x, u) + r));
+    const pad = r + 2.0;
+    const j0 = Math.max(0, Math.floor(Math.min(y, v) - pad)), j1 = Math.min(599, Math.ceil(Math.max(y, v) + pad));
+    const i0 = Math.max(0, Math.floor(Math.min(x, u) - pad)), i1 = Math.min(399, Math.ceil(Math.max(x, u) + pad));
     const mR = style === 1 ? 255 : 0;
     const mG = style >= 2 ? 255 : 0;
     const mB = style === 3 ? 255 : 0;
     for (let j = j0; j <= j1; j++) {
       for (let i = i0; i <= i1; i++) {
         const t = (i - x) * dx + (j - y) * dy;
-        const f = ((j - y) * dx - (i - x) * dy) / r;
-        const crest = 1 - f * f - (Math.max(-t, t - length, 0) / r) ** 2;
-        if (crest <= 0) continue;
+        const fAbs = (j - y) * dx - (i - x) * dy;
+        const f = fAbs / r;
+        const endD = Math.max(-t, t - length, 0);
+        const crest = 1 - f * f - (endD / r) ** 2;
         const index = j * 400 + i, k = index * 4;
-        undo.push(index, words[index], matWords[index]);
-        const lift = Math.sqrt(crest) * Math.min(1, Math.max(0, Math.min(t, length - t) / 2.5));
-        pixels[k] = 128 + 127 * dx;
-        pixels[k + 1] = 128 + 127 * dy;
-        pixels[k + 2] = silk * (36 + lift * (190 + 24 * Math.sin(1.4 * t + 4 * f)));
-        pixels[k + 3] = 20 + 155 * lift + pixels[k + 3] * 0.29;
-        matPixels[k] = mR;
-        matPixels[k + 1] = mG;
-        matPixels[k + 2] = mB;
-        matPixels[k + 3] = 255;
+        if (crest > 0) {
+          undo.push(index, words[index], matWords[index]);
+          const dive = Math.min(1, Math.max(0, Math.min(t, length - t) / 2.6));
+          const lift = Math.sqrt(crest) * Math.pow(dive, 0.72);
+          const ply = 0.87 + 0.13 * Math.sin(1.45 * t + 4.4 * f);
+          pixels[k] = 128 + 127 * dx;
+          pixels[k + 1] = 128 + 127 * dy;
+          pixels[k + 2] = Math.min(255, silk * (26 + lift * (202 * ply)));
+          pixels[k + 3] = Math.min(255, 16 + 164 * lift + pixels[k + 3] * 0.28);
+          matPixels[k] = mR;
+          matPixels[k + 1] = mG;
+          matPixels[k + 2] = mB;
+          matPixels[k + 3] = 255;
+        } else if (pixels[k + 3] > 0) {
+          // Cast a soft inter-layer contact shadow skirt onto already-laid threads beneath,
+          // deepened right at the needle-entry / exit puncture pits.
+          const dist = Math.hypot(Math.max(0, Math.abs(fAbs) - r), endD);
+          if (dist < 1.9) {
+            undo.push(index, words[index], matWords[index]);
+            let ao = 0.54 + 0.46 * (dist / 1.9);
+            const hD = Math.min(Math.hypot(i - x, j - y), Math.hypot(i - u, j - v));
+            if (hD < 1.8) ao *= 0.68 + 0.32 * (hD / 1.8);
+            pixels[k + 2] = Math.round(pixels[k + 2] * ao);
+          }
+        }
       }
     }
   }
@@ -450,7 +467,7 @@ function hoop(seed) {
     const clamped = Math.max(0, Math.min(1, progress));
     const target = clamped * duration;
     function dirty(s) {
-      const pad = Math.ceil((s.width || 0) / 2) + 2;
+      const pad = Math.ceil((s.width || 0) / 2) + 4;
       low = Math.max(0, Math.min(low, Math.floor(Math.min(s.from[1], s.to[1]) - pad)));
       high = Math.min(600, Math.max(high, Math.ceil(Math.max(s.from[1], s.to[1]) + pad)));
     }
@@ -551,7 +568,8 @@ function embroidery(gl) {
       addresses.set([x, y, showNeedle ? needle.lift : -1, ore], k);
       if (needle) {
         heads.set([...needle.anchor, ...needle.tip], k);
-        styles[index] = needle.style;
+        // Pack integer material style (0..3) + fractional stitch phase (0..0.99) for take-up cinch.
+        styles[index] = needle.style + Math.min(0.99, Math.max(0, needle.phase || 0));
       }
       if (watching) {
         watchInfo = {
@@ -2103,12 +2121,18 @@ void main() {
   float turned = dot(N, L);
   float wrap = clamp((turned + 0.25) / 1.25, 0.0, 1.0);
   vec3 warm = vec3(1.0, 0.89, 0.74) * flame * 1.35 / (1.0 + 3.4 * away * away + 0.9 * away);
-  // A thread shines in a line across itself: once from its surface, and
-  // again, wider and coloured, from light that went in and came back out.
-  float th = dot(T, H);
-  float across = sqrt(max(1.0 - th * th, 0.0));
+  // Dual-lobe Marschner silk sheen: primary specular shifted along the twisted 2-ply
+  // helix (R), warm internal transmitted lobe (TT), plus metallic micro-facet coil glint.
+  vec3 TR = normalize(T + N * 0.11);
+  vec3 TT = normalize(T - N * 0.08);
+  float thR = dot(TR, H), thT = dot(TT, H);
+  float across = sqrt(max(1.0 - thR * thR, 0.0));
+  float acrossT = sqrt(max(1.0 - thT * thT, 0.0));
   float facingL = smoothstep(-0.1, 0.3, turned);
-  float shine = (pow(across, tight) + 0.35 * pow(across, tight * 0.22)) * facingL;
+  float sparkle = s.a * pow(max(sin(dot(c * 240.0, along) + dot(N.xy, vec2(18.0, 13.0)) + thR * 14.0), 0.0), 14.0)
+                * pow(across, 10.0) * facingL * 1.45;
+  float shine = (pow(across, tight) + 0.38 * pow(acrossT, tight * 0.22)) * facingL + sparkle;
+  float subEdge = pow(1.0 - clamp(turned, 0.0, 1.0), 2.4) * raised * (1.0 - s.a) * 0.16;
   // Wool has no shine, but its nap glows where the light grazes it.
   float graze = pow(1.0 - clamp(N.z, 0.0, 1.0), 2.0) + 0.5 * pow(1.0 - clamp(turned, 0.0, 1.0), 4.0) * facingL;
   // The lamp, swinging slowly on its chain (and gently following pointer tilt): its light crosses the silk.
@@ -2118,13 +2142,17 @@ void main() {
   vec3 M = reachM * inversesqrt(awayM);
   vec3 lamp = vec3(1.0, 0.84, 0.66) * 0.5 / (1.0 + 5.0 * awayM * awayM + awayM) * open;
   float turnedM = dot(N, M);
-  float tm = dot(T, normalize(M + V));
-  float acrossM = sqrt(max(1.0 - tm * tm, 0.0));
-  float shineM = (pow(acrossM, tight) + 0.35 * pow(acrossM, tight * 0.22)) * smoothstep(-0.1, 0.3, turnedM);
+  vec3 HM = normalize(M + V);
+  float tmR = dot(TR, HM), tmT = dot(TT, HM);
+  float acrossM = sqrt(max(1.0 - tmR * tmR, 0.0));
+  float acrossMT = sqrt(max(1.0 - tmT * tmT, 0.0));
+  float sparkleM = s.a * pow(max(sin(dot(c * 240.0, along) + dot(N.xy, vec2(18.0, 13.0)) + tmR * 14.0), 0.0), 14.0)
+                 * pow(acrossM, 10.0) * smoothstep(-0.1, 0.3, turnedM) * 1.45;
+  float shineM = (pow(acrossM, tight) + 0.38 * pow(acrossMT, tight * 0.22)) * smoothstep(-0.1, 0.3, turnedM) + sparkleM;
   vec3 night = vec3(0.20, 0.27, 0.42) * 0.085 * (0.75 + 0.25 * dot(N, normalize(vec3(0.6, -0.3, 0.75))));
   vec3 dusk = vec3(0.016, 0.014, 0.015);
 
-  vec3 seenAs = albedo * (warm * wrap * lit + lamp * clamp((turnedM + 0.25) / 1.25, 0.0, 1.0) + (night + dusk) * open)
+  vec3 seenAs = albedo * (warm * (wrap + subEdge) * lit + lamp * clamp((turnedM + 0.25) / 1.25, 0.0, 1.0) + (night + dusk) * open)
               + glint * gloss * (shine * warm * lit + shineM * lamp + 0.3 * shine * night * open)
               + (albedo + 0.003) * fuzz * graze * (warm * lit + lamp + night * open) * 1.3;
 
@@ -2170,44 +2198,49 @@ void main() {
   vec3 warm = vec3(1.0, 0.89, 0.74) * flame * 1.35 / (1.0 + 3.4 * away * away + 0.9 * away);
   vec3 night = vec3(0.028, 0.038, 0.059);
 
-  // 1. The embroidery head: presser foot, plunging needle & active thread.
+  // 1. The embroidery head: presser foot, plunging needle & progressive take-up cinch thread.
   int hoop = hoopAt(c);
   if (hoop >= 0 && address[hoop].z >= 0.0) {
     float lift = address[hoop].z;
+    float cinch = smoothstep(0.58, 0.86, fract(headStyle[hoop]));
     vec4 path = (head[hoop] + 0.5) / 400.0;
     vec2 local = fract(c / PANEL) * PANEL;
     vec2 dn = local - path.zw;
     vec2 eyeOff = vec2(0.0, 0.017 * lift);
     vec2 eyePos = path.zw + eyeOff;
-    vec2 span = eyePos - path.xy;
+    vec2 thrEnd = mix(eyePos, path.zw, cinch);
+    vec2 span = thrEnd - path.xy;
     float spanLen = length(span);
-    vec2 mid = mix(path.xy, eyePos, 0.52)
-             + (spanLen > 1e-4 ? vec2(-span.y, span.x) / spanLen : vec2(0.0, 1.0)) * (spanLen * lift * 0.32 + 0.004 * lift);
+    float bow = (spanLen * lift * 0.34 + 0.004 * lift) * (1.0 - cinch);
+    vec2 mid = mix(path.xy, thrEnd, 0.52)
+             + (spanLen > 1e-4 ? vec2(-span.y, span.x) / spanLen : vec2(0.0, 1.0)) * bow;
 
-    // Dynamic candle-cast shadows: sharpen as needle plunges, stretch as it lifts.
+    // Dynamic candle-cast shadows: sharpen as needle plunges and thread cinches flush onto wool.
     float hFoot = 0.007 + lift * 0.006;
     float sh = smoothstep(-0.001, 0.0028 + hFoot * 0.45, footSdf(dn + toward * hFoot));
     sh = min(sh, smoothstep(0.0, 0.0022 + lift * 0.0038, seg(dn, vec2(0.0), -toward * (0.005 + lift * 0.026), 0.0024)));
     if (spanLen > 0.001) {
-      vec2 sMid = mid - toward * (0.005 + lift * 0.016);
-      vec2 sEnd = eyePos - toward * (0.004 + lift * 0.022);
+      float loft = 1.0 - cinch * 0.88;
+      vec2 sMid = mid - toward * ((0.005 + lift * 0.016) * loft);
+      vec2 sEnd = thrEnd - toward * ((0.004 + lift * 0.022) * loft);
       float td = min(seg(local, path.xy, sMid, 0.0), seg(local, sMid, sEnd, 0.0));
-      sh = min(sh, smoothstep(0.0018, 0.0045 + lift * 0.005, td));
+      sh = min(sh, smoothstep(0.0018, 0.0042 + lift * 0.0045 * loft, td));
     }
     seenAs *= 0.44 + 0.56 * sh;
 
-    // Material-matched catenary upper thread from anchor hole into needle eye.
+    // Material-matched catenary upper thread snapping smoothly flat during take-up cinch.
     if (spanLen > 0.001) {
-      float d1 = seg(local, path.xy, mid, 0.0), d2 = seg(local, mid, eyePos, 0.0);
+      float d1 = seg(local, path.xy, mid, 0.0), d2 = seg(local, mid, thrEnd, 0.0);
       float td = min(d1, d2);
-      float tCov = 1.0 - smoothstep(0.0028 - pix, 0.0028 + pix, td);
+      float rad = mix(0.0028, 0.0038, cinch);
+      float tCov = 1.0 - smoothstep(rad - pix, rad + pix, td);
       if (tCov > 0.0) {
-        vec2 tDir = normalize((d1 < d2 ? mid - path.xy : eyePos - mid) + 1e-6);
-        float f = clamp(td / 0.0028, 0.0, 1.0);
+        vec2 tDir = normalize((d1 < d2 ? mid - path.xy : thrEnd - mid) + 1e-6);
+        float f = clamp(td / rad, 0.0, 1.0);
         float twist = 0.82 + 0.22 * sin(dot(local - path.xy, tDir) * 320.0 + f * 3.8);
-        float th = dot(normalize(vec3(tDir, 0.15 * lift)), H);
+        float th = dot(normalize(vec3(tDir, 0.15 * lift * (1.0 - cinch))), H);
         float across = sqrt(max(1.0 - th * th, 0.0));
-        float st = headStyle[hoop];
+        float st = floor(headStyle[hoop]);
         float oreId = address[hoop].w;
         vec3 ore = oreId < 1.5 ? GOLD : (oreId < 2.5 ? SILVER : COPPER);
         bool isMetal = st >= 1.5;
