@@ -36,7 +36,15 @@ GitHub Pages serves the repository root, so `pkg/` and `tui/` are committed.
 
 ## The cloth
 
-`site.js` runs one fragment shader at half the screen's resolution: an endless great-schema robe. The cloth is cut into panels; each is embroidered stitch by stitch with a motif (the cross on Golgotha with spear, reed and skull; a six-winged seraph; the ІС ХС НИ КА cross; the head of Adam; a field of crosses) chosen by hashing the panel's place and how often it has been unpicked, so it never repeats. The letters and the Trisagion between the rows come from a texture the page writes with the Monomakh face. Folds and a candle light it; opening a tab sews a new cloth. The `♪ ison` button starts a Web Audio drone with bells. `prefers-reduced-motion` stills it.
+`site.js` runs one fragment shader at the screen's resolution (capped at 2.5 million pixels, and lowered if frames come slowly): an endless great-schema robe.
+
+- **Layout**: the cloth is cut into panels; a hash of each panel's place leaves it whole or cuts it into halves or quarters. Borders between columns and bands between rows are each one of several styles.
+- **Motifs**: ten signed-distance drawings (the cross on Golgotha, the flowering cross, a seraph, the ІС ХС НИ КА cross, the head of Adam, the instruments of the Passion, the crown of thorns, an eight-pointed star, a panel of prayer, a field of crosses), each with variants. A panel's motif is chosen by hashing its place and how often it has been unpicked, so the cloth never repeats; it is sewn in stitch by stitch and later unpicked.
+- **Letters**: the abbreviations and three prayers come from a mipmapped texture the page writes with the Monomakh face.
+- **Material**: black wool twill; silk laid in satin stitch with an anisotropic highlight along the thread; gold cord couched round everything red; the embroidery stands up from the wool and casts a shadow on it.
+- **Light**: folds are a height field whose slope also stretches the cloth, self-shadowed toward a flickering candle, with a cool fill and a sheen at grazing angles.
+
+Opening a tab sews a new cloth. The `♪ ison` button starts a Web Audio drone with bells. `prefers-reduced-motion` stills it.
 
 ## Building
 

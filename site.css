@@ -51,15 +51,13 @@ body {
   font: 15px/1.6 var(--mono);
 }
 
-/* The cloth hangs behind everything, at half the screen's resolution. */
+/* The cloth hangs behind everything. */
 #fx {
   position: fixed;
   inset: 0;
   width: 100vw;
   height: 100vh;
   z-index: -1;
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
 }
 
 /* ── header ─────────────────────────────────────────────────────────── */
