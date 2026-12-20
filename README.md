@@ -36,7 +36,7 @@ GitHub Pages serves the repository root, so `pkg/` and `tui/` are committed.
 
 ## The cloth
 
-`site.js` runs one fragment shader at the screen's resolution (capped at 2.5 million pixels, and lowered if frames come slowly): an endless great-schema robe.
+`site.js` uses Canvas 2D by default for the animated cross panels and the single-hoop Embroidery view. `?view=plain` disables the cloth. The optional `?view=webgl` robe below runs one fragment shader at the screen's resolution (capped at 2.5 million pixels, and lowered if frames come slowly): an endless great-schema robe.
 
 - **Layout**: the cloth is cut into panels; a hash of each panel's place leaves it whole or cuts it into halves or quarters. Borders between columns and bands between rows are each one of several styles.
 - **Embroidery**: select Embroidery to watch a single hoop. Escape or Back to site returns to the page. The same machine works alternate columns in the background. JavaScript plans the penetrations, trims and jumps, then updates the exposed thread direction, brightness and relief in a WebGL texture array. Unpicking restores the underlying threads in reverse order. This is a visual simulation, not machine-ready stitch data or a bobbin physics model.

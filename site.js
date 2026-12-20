@@ -1128,22 +1128,11 @@ void main() {
   colour = vec4(seenAs, 1.0);
 }`;
 
-// A direct, shader-free view of the same stitch tape. Keep the needle
-// separate so its movement never erases stitches from the backing canvas.
-function startSampler(canvas) {
-  const watch = document.getElementById('stitches');
-  document.body.classList.add('watching');
-  watch.hidden = false;
-  watch.textContent = 'Back to site';
-  watch.setAttribute('aria-pressed', 'true');
-  const leave = () => location.assign('?view=plain' + location.hash);
-  watch.addEventListener('click', leave);
-  window.addEventListener('keydown', event => {
-    if (event.key === 'Escape') leave();
-  });
+// Each Canvas panel keeps its own reversible stitch tape and wool backing.
+function samplerPanel(seed) {
+  const canvas = document.createElement('canvas');
   canvas.width = 400;
   canvas.height = 600;
-  canvas.style.objectFit = 'contain';
   const ctx = canvas.getContext('2d');
   const cloth = ctx.createImageData(400, 600);
   function upload(row, count, data) {
@@ -1158,13 +1147,11 @@ function startSampler(canvas) {
       cloth.data[k + 3] = 255;
     }
   }
-  const start = performance.now();
   let cycle = -1, sew;
-  function frame(now) {
-    const clock = (now - start) / 56000;
+  return clock => {
     if (cycle !== Math.floor(clock)) {
       cycle = Math.floor(clock);
-      sew = hoop((73856093 ^ Math.imul(cycle, 2654435761)) >>> 0);
+      sew = hoop((seed ^ Math.imul(cycle, 2654435761)) >>> 0);
     }
     const age = clock - cycle;
     const needle = sew(still ? 1 : Math.min(1, age / 0.8, (1 - age) / 0.08), upload);
@@ -1185,16 +1172,82 @@ function startSampler(canvas) {
       ctx.fillStyle = '#fff';
       ctx.fillRect(x - 2, 597 - y, 4, 4);
     }
-    if (!still) requestAnimationFrame(frame);
+    return canvas;
+  };
+}
+
+function startSampler(canvas, watching) {
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const watch = document.getElementById('stitches');
+  const panels = [73856093, 19349663, 83492791].map(samplerPanel);
+  const start = performance.now();
+  let opened = start, part = 0;
+  function draw(now) {
+    const scale = Math.min(2, Math.sqrt(2.5e6 / (innerWidth * innerHeight)));
+    const w = Math.round(innerWidth * scale), h = Math.round(innerHeight * scale);
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    ctx.fillStyle = '#050404';
+    ctx.fillRect(0, 0, w, h);
+    if (watching) {
+      const width = Math.min(w, h / 1.5);
+      ctx.drawImage(panels[0](Math.max(0, now - opened) / 56000), (w - width) / 2, (h - width * 1.5) / 2, width, width * 1.5);
+      return;
+    }
+    const clock = (now - start) / 56000 + part * 5;
+    const tiles = panels.map((panel, i) => panel(clock + 0.82 - i * 0.26));
+    const width = Math.min(w, Math.max(h / 3, (w - 980 * scale) / 2));
+    const height = width * 1.5;
+    ctx.globalAlpha = 0.68;
+    for (let col = 0; col * width < w; col++) {
+      for (let row = 0; row * height < h; row++) {
+        const x = col * width, y = row * height;
+        ctx.drawImage(tiles[(col + row) % tiles.length], x, y, width, height);
+        ctx.strokeStyle = '#918e85';
+        ctx.setLineDash([4, 2]);
+        ctx.strokeRect(x + 6, y + 6, width - 12, height - 12);
+      }
+    }
+    ctx.globalAlpha = 1;
   }
-  frame(start);
-  return () => {};
+  function setView(active) {
+    watching = active;
+    opened = performance.now();
+    document.body.classList.toggle('watching', active);
+    watch.setAttribute('aria-pressed', String(active));
+    watch.textContent = active ? 'Back to site' : 'Embroidery';
+    draw(opened);
+  }
+  watch.hidden = false;
+  watch.addEventListener('click', () => setView(!watching));
+  window.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && watching) setView(false);
+  });
+  setView(watching);
+  if (still) window.addEventListener('resize', () => draw(start));
+  else {
+    let previous = start;
+    function frame(now) {
+      if (now - previous >= 1000 / 30) {
+        draw(now);
+        previous = now;
+      }
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
+  return index => {
+    part = index;
+    if (still) draw(start);
+  };
 }
 
 function startDemo() {
   const canvas = document.getElementById('fx');
   const mode = new URLSearchParams(location.search).get('view');
-  if (mode === 'embroidery') return startSampler(canvas);
+  if (mode !== 'webgl' && mode !== 'plain') return startSampler(canvas, mode === 'embroidery');
   function plainSite() {
     canvas.hidden = true;
     const watch = document.getElementById('stitches');
