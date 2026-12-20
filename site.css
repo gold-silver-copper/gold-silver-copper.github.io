@@ -362,3 +362,15 @@ textarea:focus { outline: none; border-color: var(--bone); }
   .panel.enter,
   table.paradigm td.changed { animation: none; }
 }
+
+/* Leave the cloth and a way back, without losing the reader's place. */
+body.watching { overflow: hidden; }
+.watching header, .watching main { visibility: hidden; }
+.watching #stitches {
+  visibility: visible;
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  color: var(--bone);
+  border-color: var(--dust);
+}

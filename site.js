@@ -5,8 +5,8 @@ const TABS = ['home', 'grift', 'ruthenian', 'linguistics', 'ratatui'];
 const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ═══════════════════════════════════════════════════════════════════════
-// The cloth: one fragment shader that embroiders an endless great-schema
-// robe and lights it. The cloth is cut into panels, some of them again into
+// The cloth: a stitch planner and a fragment shader that embroider an endless great-schema
+// robe and light it. The cloth is cut into panels, some of them again into
 // halves or quarters; each is sewn with a motif chosen by hashing where it
 // is and how many times it has been unpicked, so the cloth never repeats.
 // It is black wool twill with white silk laid on it, hanging in
@@ -25,12 +25,229 @@ const SEWN_WORDS = [
 // The atlas of words is this many of its row heights wide.
 const ATLAS_SPAN = 32;
 
+// Digitise a cross in hoop coordinates (400 units across, y upwards).
+// A move without thread is a trim and jump, not a line across the work.
+function punchCross(seed) {
+  const tape = [];
+  let last = [200, 300];
+  function move(to, width = 0, silk = 1) {
+    const distance = Math.hypot(to[0] - last[0], to[1] - last[1]);
+    if (distance > 0.01) tape.push({ from: last, to, width, silk, beats: width ? 1 : 2 + distance / 20 });
+    last = to;
+  }
+  function run(path, width, silk, bean = false) {
+    move(path[0]);
+    for (const point of path.slice(1)) {
+      const prev = last;
+      move(point, width, silk);
+      if (bean) {
+        move(prev, width, silk);
+        move(point, width, silk);
+      }
+    }
+  }
+  const samples = (n, f) => Array.from({ length: n + 1 }, (_, i) => f(i / n, i));
+  // A centre walk to stabilise the wool, then alternating rail penetrations.
+  // Split broad columns into staggered tatami rows to avoid long floats.
+  function column(a, b, radius, flare = 0, silk = 1) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy);
+    const point = (t, offset) => [a[0] + t * dx - offset * dy / length, a[1] + t * dy + offset * dx / length];
+    const rail = t => radius + t * flare;
+    run(samples(Math.ceil(length / 12), t => point(1 - t, 0)), 2.8, 0.46);
+    if (radius + flare <= 15) {
+      run(samples(Math.ceil(length / 2), (t, i) => point(t, (i % 2 ? 1 : -1) * rail(t))), 3.7, silk);
+    } else {
+      const rows = Math.ceil(length / 3);
+      for (let i = 0; i <= rows; i++) {
+        const t = i / rows, w = rail(t);
+        const row = [point(t, -w)];
+        for (let x = -w + 6 + (i % 3) * 6; x < w - 3; x += 18) row.push(point(t, x));
+        row.push(point(t, w));
+        if (i % 2) row.reverse();
+        for (const p of row) move(p, 3.5, silk);
+      }
+    }
+  }
+  function ring(x, y, r, bean) {
+    const n = Math.ceil(2 * Math.PI * r / 10);
+    const at = (t, radius) => [x + radius * Math.cos(2 * Math.PI * t), y + radius * Math.sin(2 * Math.PI * t)];
+    run(samples(n, t => at(t, r)), bean ? 3 : 6, 0.64, bean);
+    if (!bean) {
+      // Couch the laid cord with short transverse ties.
+      for (let i = 0; i < n; i += 2) run([at(i / n, r - 5), at(i / n, r + 5)], 2.6, 1);
+    }
+  }
+  // Greek, three-barred, patriarchal, slanted foot, anchor, saltire,
+  // Jerusalem and flowering. Keep the quarter ornaments clear of the arms.
+  const family = seed % 8, end = family === 6 ? 2 : (seed >> 3 & 7);
+  const equal = family === 0 || family === 5 || family === 6;
+  const y = equal ? 300 : 366;
+  const span = equal ? 118 : 99;
+  if (seed & 64) ring(200, y, 74, false);
+  function arm(dx, dy) {
+    const tip = [200 + dx, y + dy];
+    column([200, y], tip, end === 1 ? 7 : 11, end === 1 ? 20 : 0);
+    const len = Math.hypot(dx, dy);
+    const p = (u, v) => [tip[0] + (dx * u - dy * v) / len, tip[1] + (dy * u + dx * v) / len];
+    if (end === 2) column(p(0, -29), p(0, 29), 7);
+    if (end === 3) ring(...tip, 15, false);
+    if (end === 4) for (const s of [-1, 1]) column(p(-10, 0), p(15, s * 20), 6);
+    if (end === 5) for (const s of [-1, 0, 1]) ring(...p(s ? -5 : 12, s * 16), 9, true);
+    if (end === 6) column(p(-31, -27), p(-31, 27), 6);
+    if (end === 7) {
+      column(p(-18, 0), p(0, 0), 2, 13);
+      column(p(18, 0), p(0, 0), 2, 13);
+    }
+  }
+  if (family === 5) {
+    for (const dx of [-93, 93]) for (const dy of [-93, 93]) arm(dx, dy);
+  } else {
+    arm(0, equal ? -118 : -239);
+    arm(0, equal ? 118 : 129);
+    arm(-span, 0);
+    arm(span, 0);
+  }
+  if (family === 1 || family === 2) column([146, 438], [254, 438], 7);
+  if (family === 1 || family === 3) column([155, 261], [245, 225], 8);
+  if (family === 4) {
+    run(samples(18, t => [200 - 81 * Math.cos(Math.PI * t), 190 - 63 * Math.sin(Math.PI * t)]), 4, 0.8, true);
+  } else if (family === 7) {
+    // Turn the satin rails around the scroll, shortening the inner stitches.
+    for (const side of [-1, 1]) {
+      const scroll = (t, r) => [200 + side * (65 - r * Math.cos(t)), 192 - r * Math.sin(t)];
+      run(samples(28, t => scroll(4.8 * t, 65)), 2.8, 0.46);
+      run(samples(165, (t, i) => scroll(4.8 * (1 - t), i % 2 ? 70 : 60)), 3.7, 0.8);
+      ring(...scroll(4.8, 65), 12, true);
+    }
+  } else if (!equal && (seed & 512)) {
+    for (let i = 0; i < 3; i++) column([160 - i * 23, 119 - i * 17], [240 + i * 23, 119 - i * 17], 7, 0, 0.68);
+  }
+  if (seed & 128) ring(200, y, 24, true);
+  for (const [dx, dy] of [[-92, -78], [-92, 78], [92, -78], [92, 78]]) {
+    const x = 200 + (family === 5 ? (dx + dy) * 0.75 : dx);
+    const v = y + (family === 5 ? (dx - dy) * 0.75 : dy);
+    if (family !== 6 && (seed & 256)) ring(x, v, 12, true);
+    else {
+      column([x - 16, v], [x + 16, v], 4, 0, 0.65);
+      column([x, v - 16], [x, v + 16], 4, 0, 0.65);
+    }
+  }
+  return tape;
+}
+
+// Keep only the exposed ply at each texel. RG: tangent, B: silk value,
+// A: relief. Save the covered texels so unpicking restores every crossing.
+function hoop(seed) {
+  const tape = punchCross(seed);
+  const duration = tape.reduce((sum, s) => sum + s.beats, 0);
+  const pixels = new Uint8ClampedArray(400 * 600 * 4);
+  const words = new Uint32Array(pixels.buffer);
+  const undo = [];
+  let next = 0, elapsed = 0, low = 0, high = 600;
+  function lay({ from: [x, y], to: [u, v], width, silk }) {
+    if (!width) return;
+    const length = Math.hypot(u - x, v - y), dx = (u - x) / length, dy = (v - y) / length;
+    const r = width / 2;
+    for (let j = Math.floor(Math.min(y, v) - r); j <= Math.max(y, v) + r; j++) {
+      for (let i = Math.floor(Math.min(x, u) - r); i <= Math.max(x, u) + r; i++) {
+        const t = (i - x) * dx + (j - y) * dy;
+        const f = ((j - y) * dx - (i - x) * dy) / r;
+        const crest = 1 - f * f - (Math.max(-t, t - length, 0) / r) ** 2;
+        if (crest <= 0) continue;
+        const index = j * 400 + i, k = index * 4;
+        undo.push(index, words[index]);
+        const lift = Math.sqrt(crest) * Math.min(1, Math.max(0, Math.min(t, length - t) / 2.5));
+        pixels[k] = 128 + 127 * dx;
+        pixels[k + 1] = 128 + 127 * dy;
+        pixels[k + 2] = silk * (36 + lift * (190 + 24 * Math.sin(1.4 * t + 4 * f)));
+        pixels[k + 3] = 20 + 155 * lift + pixels[k + 3] * 0.29;
+      }
+    }
+  }
+  return (progress, upload) => {
+    const target = progress * duration;
+    function dirty(s) {
+      low = Math.min(low, Math.floor(Math.min(s.from[1], s.to[1]) - 4));
+      high = Math.max(high, Math.ceil(Math.max(s.from[1], s.to[1]) + 4));
+    }
+    while (next && elapsed > target) {
+      const s = tape[--next];
+      dirty(s);
+      while (undo.length > s.mark) {
+        const saved = undo.pop();
+        words[undo.pop()] = saved;
+      }
+      elapsed = s.start;
+    }
+    while (next < tape.length && elapsed + tape[next].beats <= target) {
+      const s = tape[next++];
+      dirty(s);
+      s.start = elapsed;
+      s.mark = undo.length;
+      lay(s);
+      elapsed += s.beats;
+    }
+    if (high > low) upload(low, high - low, new Uint8Array(pixels.buffer, low * 1600, (high - low) * 1600));
+    low = 600;
+    high = 0;
+    const s = tape[next];
+    if (!s) return null;
+    const phase = (target - elapsed) / s.beats;
+    // Feed only with the needle clear; dwell at the new hole for penetration and take-up.
+    const t = s.width ? Math.max(0, Math.min(1, (phase - 0.18) / 0.44)) : phase;
+    const feed = t * t * (3 - 2 * t);
+    const tip = s.from.map((x, i) => x + feed * (s.to[i] - x));
+    return { tip, anchor: s.width ? s.from : tip, lift: s.width ? Math.max(0, Math.sin(Math.PI * phase / 0.8)) : 1 };
+  };
+}
+
+// Twelve reusable hoops cover the odd columns around the camera. Check the
+// world address in the shader too: on ultrawide screens fall back to motifs.
+function embroidery(gl, uniform) {
+  const slots = [];
+  const addresses = new Float32Array(12 * 4), heads = new Float32Array(12 * 4);
+  const address = uniform('address'), head = uniform('head');
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture());
+  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 400, 600, 12);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.uniform1i(uniform('work'), 1);
+  gl.activeTexture(gl.TEXTURE0);
+  return (seconds, part, watching, aspect) => {
+    gl.activeTexture(gl.TEXTURE1);
+    addresses.fill(0);
+    const row = watching ? 0 : Math.floor(seconds * 0.014 / 1.5);
+    for (let y = row - 1; y <= row + 1; y++) for (const x of [-3, -1, 1, 3]) {
+      if (watching ? x !== 1 || y !== 0 : Math.abs(x) > 0.775 * aspect + 0.74) continue;
+      const index = ((y + 3) % 3) * 4 + ((x + 7) / 2) % 4;
+      const k = index * 4;
+      const clock = watching ? seconds / 56 : seconds / 64 + (x + 3) * 0.19 + (y + 3) * 0.47;
+      const cycle = Math.floor(clock), age = clock - cycle;
+      const seed = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(part, 83492791) ^ Math.imul(cycle, 2654435761)) >>> 0;
+      if (slots[index]?.seed !== seed) slots[index] = { seed, sew: hoop(seed) };
+      const progress = still ? 1 : Math.min(1, age / (watching ? 0.8 : 0.56), (1 - age) / 0.08);
+      const needle = slots[index].sew(progress, (start, count, data) => {
+        gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, start, index, 400, count, 1, gl.RGBA, gl.UNSIGNED_BYTE, data);
+      });
+      addresses.set([x, y, needle && age < 0.92 ? needle.lift : -1, 1], k);
+      if (needle) heads.set([...needle.anchor, ...needle.tip], k);
+    }
+    gl.uniform4fv(address, addresses);
+    gl.uniform4fv(head, heads);
+    gl.activeTexture(gl.TEXTURE0);
+  };
+}
+
 const VERTEX = `#version 300 es
 in vec2 corner;
 void main() { gl_Position = vec4(corner, 0.0, 1.0); }`;
 
 const FRAGMENT = `#version 300 es
 precision highp float;
+uniform highp sampler2DArray work;
+uniform vec4 address[12], head[12];
+uniform bool watching;
 uniform vec2 size;       // of the canvas, in its own pixels
 uniform float time;      // seconds
 uniform int part;        // the open tab: each has its own cloth
@@ -42,8 +259,11 @@ out vec4 colour;
 
 const float ROWS = ${SEWN_WORDS.length}.0;
 const float ROW_SPAN = 1.0 / ${ATLAS_SPAN}.0;
-const float ZOOM = 2.1;            // panels to the screen's height, roughly
+const float ZOOM = 1.55;           // cloth units to the screen's height
 const vec2 PANEL = vec2(1.0, 1.5);
+const float THREADS = 84.0;        // threads side by side to the cloth's unit
+const float SATIN = 0.024;         // the longest a satin stitch reaches in from an edge
+const float COUNT = 40.0;          // cross-stitches to the cloth's unit
 
 // Linear colours.
 const vec3 WOOL = vec3(0.0195, 0.0165, 0.0155);
@@ -54,9 +274,28 @@ const vec3 SILVER = vec3(0.60, 0.61, 0.63);
 const vec3 COPPER = vec3(0.48, 0.17, 0.035);
 
 float pix;     // cloth units to a pixel
+float fine;    // how well single threads can be seen, 0 to 1
 float unit;    // cloth units to a motif's unit
 float lines;   // how many lines a panel of text holds
 bool letters;  // whether this pass reads the words
+
+// What sew found about the piece of cloth it looked at.
+int g_mode;      // how it is worked: 0 satin and fill, 1 outline, 2 applique, 3 cross-stitch
+float g_lay;     // which way its fill is laid
+float g_metal;   // 0, or its cord is 1 gold, 2 silver, 3 copper
+float g_tau;     // how much of it the machine has sewn, 0 to 1
+int hoopIndex;
+vec2 g_q;        // where in it, from its middle
+vec2 g_reach;    // half its size
+
+// Shader-only passes on the surrounding motifs.
+bool p_under, p_fill, p_edge, p_linen, p_third;
+
+// The surface being built up at this pixel.
+vec2 cc;
+vec3 albedo, glint;
+vec2 tilt, along;
+float gloss, tight, fuzz, height, raised;
 
 float hash(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
@@ -100,39 +339,194 @@ float word(int row, vec2 q, float h) {
 float line(int row, vec2 q, float h, float begun) {
   float y = q.y / h;
   if (abs(y) > 0.5) return 0.0;
-  float along = mod(q.x / h + begun, widths[row]);
-  return textureLod(atlas, vec2(along * ROW_SPAN, (float(row) + 0.5 - y) / ROWS), lod(h)).r;
+  float far = mod(q.x / h + begun, widths[row]);
+  return textureLod(atlas, vec2(far * ROW_SPAN, (float(row) + 0.5 - y) / ROWS), lod(h)).r;
 }
 int prayer(float h) {
   return h < 0.34 ? 0 : (h < 0.67 ? 11 : 12);
 }
 
-// ── motifs ───────────────────────────────────────────────────────────
-// Each is drawn in a panel 0.85 wide and 1.3 tall about the origin, and
-// gives s: the distances to its white, linen and third thread, and its letters.
+// ── crosses ──────────────────────────────────────────────────────────
+
+// One arm of a cross, along +x from the origin: len long, w half as wide,
+// ended in one of ten ways.
+float arm(vec2 p, float len, float w, int end) {
+  p.y = abs(p.y);
+  float d = box(p - vec2(0.5 * len, 0.0), vec2(0.5 * len, w));
+  vec2 e = p - vec2(len, 0.0);
+  if (end == 1) {          // pattee: it widens
+    float wide = mix(0.45, 2.3, clamp(p.x / len, 0.0, 1.0)) * w;
+    d = max(max(p.y - wide, p.x - len), -p.x) * 0.85;
+  } else if (end == 2) {   // potent: a bar across the tip
+    d = min(d, box(e, vec2(w, 3.0 * w)));
+  } else if (end == 3) {   // crosslet: a bar short of the tip
+    d = min(d, box(e + vec2(3.2 * w, 0.0), vec2(w, 2.8 * w)));
+  } else if (end == 4) {   // bottony: three buds
+    d = min(d, length(e - vec2(0.4 * w, 0.0)) - 1.45 * w);
+    d = min(d, length(e - vec2(-1.3 * w, 1.75 * w)) - 1.3 * w);
+  } else if (end == 5) {   // fleury: a point between two petals
+    d = min(d, (abs(e.x) / 2.4 + p.y / 1.3 - w) * 0.7);
+    d = min(d, ell(rot(-0.9) * (e - vec2(-1.4 * w, 1.5 * w)), vec2(2.1 * w, 0.8 * w)));
+  } else if (end == 6) {   // pointed
+    d = min(d, (abs(e.x) / 2.6 + p.y / 1.9 - w) * 0.7);
+  } else if (end == 7) {   // pommy: a ball
+    d = min(d, length(e) - 1.9 * w);
+  } else if (end == 8) {   // moline: forked
+    d = min(d, seg(p, vec2(len - w, 0.0), vec2(len + 1.6 * w, 2.3 * w), 0.8 * w));
+  } else if (end == 9) {   // Maltese: widening, with a notch
+    float wide = mix(0.3, 2.6, clamp(p.x / len, 0.0, 1.0)) * w;
+    d = max(max(p.y - wide, -p.x), p.x - len + 1.5 * w * (1.0 - p.y / (2.6 * w))) * 0.8;
+  }
+  return d;
+}
+
+// A cross drawn from three numbers. Its family (Latin, three-barred,
+// patriarchal, Greek, saltire, Jerusalem, ringed, Chi-Rho), how its arms
+// end, what is at its middle, what it stands on and what is around it are
+// chosen apart, so there are tens of thousands. squat keeps to those that
+// fit a piece wider than tall.
+void rood(vec2 m, vec4 h, bool squat, inout vec4 s) {
+  int family = int(h.x * 8.0);
+  int end = int(fract(h.x * 8.0) * 10.0);
+  int centre = int(h.y * 6.0);
+  int base = int(fract(h.y * 6.0) * 6.0);
+  int around = int(h.z * 7.0);
+  float w = mix(0.017, 0.03, fract(h.z * 7.0));
+  if (squat) {
+    if (family < 3) family += 3;
+    if (family == 7) family = 3;
+    base = 0;
+    if (around == 5) around = 0;
+  }
+  float white = 1e3, linen = 1e3, third = 1e3;
+  vec2 o = vec2(0.0);                       // where the arms meet
+  float side = 0.3, up = 0.3, down = 0.3;   // how far they go
+  if (family == 0) { o.y = 0.14; side = 0.2; up = 0.26; down = 0.5; }
+  else if (family == 1) { o.y = 0.2; side = 0.2; up = 0.27; down = 0.58; }
+  else if (family == 2) { o.y = 0.08; side = 0.22; up = 0.32; down = 0.5; }
+  else if (family == 4) { base = 0; if (around == 3 || around == 5) around = 1; }
+  else if (family == 5) { end = 2; around = 0; }
+  else if (family == 7) { o.y = -0.03; down = 0.31; centre = 0; around = 0; if (base == 4) base = 0; }
+  vec2 p = m - o;
+  float foot = o.y - down;
+
+  if (family == 7) {
+    // Chi-Rho.
+    white = min(seg(m, vec2(-0.2, -0.26), vec2(0.2, 0.2), 0.8 * w), seg(m, vec2(0.2, -0.26), vec2(-0.2, 0.2), 0.8 * w));
+    white = min(white, box(m - vec2(0.0, 0.02), vec2(0.8 * w, 0.36)));
+    white = min(white, max(abs(length(m - vec2(0.085, 0.29)) - 0.085) - 0.7 * w, -m.x - w));
+  } else {
+    if (family == 4) p = rot(0.7853982) * p;
+    white = min(arm(vec2(abs(p.x), p.y), side, w, end), arm(vec2(p.y, p.x), up, w, end));
+    white = min(white, arm(vec2(-p.y, p.x), down, w, end));
+  }
+  if (family == 1) {
+    white = min(white, box(p - vec2(0.0, 0.15), vec2(0.075, 0.8 * w)));
+    white = min(white, seg(p, vec2(-0.09, -0.3), vec2(0.09, -0.37), 0.8 * w));
+  } else if (family == 2) {
+    white = min(white, box(p - vec2(0.0, 0.18), vec2(0.12, 0.8 * w)));
+  } else if (family == 5) {
+    vec2 q = abs(p) - vec2(0.17);
+    linen = min(box(q, vec2(0.012, 0.06)), box(q, vec2(0.06, 0.012)));
+  } else if (family == 6) {
+    white = min(white, abs(length(p) - 0.17) - 0.7 * w);
+    centre = 0;
+  }
+
+  if (centre == 1) third = abs(length(p) - 0.095) - 0.006;
+  else if (centre == 2) white = min(white, box(rot(0.7853982) * p, vec2(1.8 * w)));
+  else if (centre == 3) white = min(white, length(p) - 2.1 * w);
+  else if (centre == 4) linen = min(linen, max(length(p) - 0.11, 0.008 - white));
+  else if (centre == 5) white = max(white, 0.55 * w - length(p));
+
+  if (base == 1) {
+    // The steps of Golgotha.
+    white = min(white, box(m - vec2(0.0, foot - 0.03), vec2(0.09, 0.03)));
+    white = min(white, box(m - vec2(0.0, foot - 0.09), vec2(0.15, 0.03)));
+    white = min(white, box(m - vec2(0.0, foot - 0.15), vec2(0.21, 0.03)));
+  } else if (base == 2) {
+    // A hill.
+    linen = min(linen, max(abs(length(m - vec2(0.0, foot - 0.2)) - 0.2) - 0.007, foot - 0.13 - m.y));
+  } else if (base == 3) {
+    // A crescent.
+    vec2 k = m - vec2(0.0, foot + 0.1);
+    white = min(white, max(length(k) - 0.13, 0.115 - length(k - vec2(0.0, 0.055))));
+  } else if (base == 4) {
+    // An anchor.
+    white = min(white, max(abs(length(m - vec2(0.0, foot + 0.16)) - 0.16) - 0.75 * w, m.y - foot - 0.1));
+  } else if (base == 5) {
+    // The head of Adam.
+    vec2 k = m - vec2(0.0, foot - 0.085);
+    float skull = min(length(k) - 0.045, box(k + vec2(0.0, 0.042), vec2(0.024, 0.02)));
+    linen = min(linen, max(skull, 0.012 - length(vec2(abs(k.x) - 0.018, k.y))));
+  }
+
+  if (around == 1) {
+    linen = min(linen, length(abs(p) - vec2(0.115)) - 0.02);
+  } else if (around == 2) {
+    vec2 q = abs(p) - vec2(0.12);
+    linen = min(linen, min(box(q, vec2(0.007, 0.038)), box(q, vec2(0.038, 0.007))));
+  } else if (around == 3) {
+    if (letters) {
+      s.w = max(max(word(1, p - vec2(-0.13, 0.11), 0.08), word(2, p - vec2(0.13, 0.11), 0.08)),
+                max(word(3, p - vec2(-0.13, -0.11), 0.08), word(4, p - vec2(0.13, -0.11), 0.08)));
+    }
+  } else if (around == 4) {
+    third = min(third, seg(abs(p), vec2(0.055), vec2(0.15), 0.005));
+  } else if (around == 5) {
+    // The spear and the reed.
+    third = min(third, seg(m, vec2(-0.12, foot + 0.04), vec2(-0.27, o.y - 0.06), 0.006));
+    third = min(third, seg(m, vec2(-0.272, o.y - 0.055), vec2(-0.285, o.y - 0.01), 0.012));
+    third = min(third, seg(m, vec2(0.12, foot + 0.04), vec2(0.27, o.y - 0.06), 0.006));
+    third = min(third, box(m - vec2(0.276, o.y - 0.035), vec2(0.018)));
+  } else if (around == 6) {
+    linen = min(linen, abs(abs(p.x) / 0.36 + abs(p.y) / 0.44 - 1.0) * 0.28 - 0.006);
+  }
+  s.xyz = vec3(white, linen, third);
+}
+
+// Six different crosses, as on a sampler.
+void several(vec2 m, vec4 h, inout vec4 s) {
+  const vec2 CELL = vec2(0.42, 0.43);
+  vec2 g = (m + vec2(0.42, 0.645)) / CELL;
+  vec2 i = floor(g);
+  if (i.x < 0.0 || i.x > 1.0 || i.y < 0.0 || i.y > 2.0) return;
+  vec4 k = vec4(hash(i + h.x * 31.0), hash(i * 1.7 + h.y * 17.0), hash(i * 2.3 + h.z * 13.0), 0.0);
+  vec4 one = vec4(1e3, 1e3, 1e3, 0.0);
+  bool had = letters;
+  letters = false;
+  rood((fract(g) - 0.5) * CELL / 0.5, k, true, one);
+  letters = had;
+  s.xyz = one.xyz * 0.5;
+}
+
+// ── other motifs ─────────────────────────────────────────────────────
+// Each is drawn in a piece 0.85 wide and 1.3 tall about the origin, and
+// gives s: the distances to its white thread, its linen thread and its cord,
+// and its letters.
 
 // The cross on Golgotha, with the spear, the reed and Adam's skull.
 void golgotha(vec2 m, float seed, inout vec4 s) {
-  float red = box(m - vec2(0.0, 0.05), vec2(0.022, 0.42));
-  red = min(red, box(m - vec2(0.0, 0.37), vec2(0.07, 0.018)));
-  red = min(red, box(m - vec2(0.0, 0.24), vec2(0.2, 0.022)));
-  red = min(red, seg(m, vec2(-0.085, -0.09), vec2(0.085, -0.15), 0.02));
-  red = min(red, box(m - vec2(0.0, -0.40), vec2(0.10, 0.03)));
-  red = min(red, box(m - vec2(0.0, -0.46), vec2(0.17, 0.03)));
-  if (seed < 0.6) red = min(red, box(m - vec2(0.0, -0.52), vec2(0.24, 0.03)));
+  float white = box(m - vec2(0.0, 0.05), vec2(0.022, 0.42));
+  white = min(white, box(m - vec2(0.0, 0.37), vec2(0.07, 0.018)));
+  white = min(white, box(m - vec2(0.0, 0.24), vec2(0.2, 0.022)));
+  white = min(white, seg(m, vec2(-0.085, -0.09), vec2(0.085, -0.15), 0.02));
+  white = min(white, box(m - vec2(0.0, -0.40), vec2(0.10, 0.03)));
+  white = min(white, box(m - vec2(0.0, -0.46), vec2(0.17, 0.03)));
+  if (seed < 0.6) white = min(white, box(m - vec2(0.0, -0.52), vec2(0.24, 0.03)));
 
   float skull = min(length(m - vec2(0.0, -0.455)) - 0.04, box(m - vec2(0.0, -0.495), vec2(0.022, 0.018)));
   skull = max(skull, -(length(vec2(abs(m.x) - 0.016, m.y + 0.455)) - 0.011));
 
-  float gold = seg(m, vec2(-0.13, -0.36), vec2(-0.27, 0.16), 0.006);
-  gold = min(gold, seg(m, vec2(-0.272, 0.165), vec2(-0.284, 0.21), 0.013));
-  gold = min(gold, seg(m, vec2(0.13, -0.36), vec2(0.27, 0.16), 0.006));
-  gold = min(gold, box(m - vec2(0.276, 0.185), vec2(0.02)));
+  float cord = seg(m, vec2(-0.13, -0.36), vec2(-0.27, 0.16), 0.006);
+  cord = min(cord, seg(m, vec2(-0.272, 0.165), vec2(-0.284, 0.21), 0.013));
+  cord = min(cord, seg(m, vec2(0.13, -0.36), vec2(0.27, 0.16), 0.006));
+  cord = min(cord, box(m - vec2(0.276, 0.185), vec2(0.02)));
   if (seed > 0.45) {
-    gold = min(gold, length(vec2(abs(m.x) - 0.215, m.y - 0.24)) - 0.026);
-    gold = min(gold, length(m - vec2(0.0, 0.485)) - 0.026);
+    cord = min(cord, abs(length(vec2(abs(m.x) - 0.215, m.y - 0.24)) - 0.026) - 0.006);
+    cord = min(cord, abs(length(m - vec2(0.0, 0.485)) - 0.026) - 0.006);
   }
-  s.xyz = vec3(red, skull, gold);
+  s.xyz = vec3(white, skull, cord);
 
   if (!letters) return;
   float ink = max(word(1, m - vec2(-0.3, 0.37), 0.085), word(2, m - vec2(0.3, 0.37), 0.085));
@@ -145,49 +539,49 @@ void golgotha(vec2 m, float seed, inout vec4 s) {
 
 // The flowering cross: vines grow from its foot.
 void krin(vec2 m, float seed, inout vec4 s) {
-  float red = box(m - vec2(0.0, 0.1), vec2(0.024, 0.42));
-  red = min(red, box(m - vec2(0.0, 0.40), vec2(0.07, 0.018)));
-  red = min(red, box(m - vec2(0.0, 0.27), vec2(0.19, 0.022)));
-  red = min(red, seg(m, vec2(-0.085, -0.04), vec2(0.085, -0.10), 0.02));
+  float white = box(m - vec2(0.0, 0.1), vec2(0.024, 0.42));
+  white = min(white, box(m - vec2(0.0, 0.40), vec2(0.07, 0.018)));
+  white = min(white, box(m - vec2(0.0, 0.27), vec2(0.19, 0.022)));
+  white = min(white, seg(m, vec2(-0.085, -0.04), vec2(0.085, -0.10), 0.02));
   vec2 a = vec2(abs(m.x), m.y);
   float vine = max(abs(length(a - vec2(0.17, -0.32)) - 0.17) - 0.011, a.y + 0.32);
   vine = min(vine, max(abs(length(a - vec2(0.255, -0.32)) - 0.085) - 0.011, -(a.y + 0.32)));
-  float gold = ell(rot(0.5) * (a - vec2(0.17, -0.26)), vec2(0.028, 0.06));
-  gold = min(gold, ell(rot(-0.8) * (a - vec2(0.37, -0.42)), vec2(0.022, 0.05)));
-  gold = min(gold, ell(rot(0.9) * (a - vec2(0.09, -0.52)), vec2(0.02, 0.045)));
-  gold = min(gold, length(a - vec2(0.21, 0.27)) - 0.03);
-  gold = min(gold, length(m - vec2(0.0, 0.545)) - 0.03);
+  vine = min(vine, ell(rot(0.5) * (a - vec2(0.17, -0.26)), vec2(0.028, 0.06)));
+  vine = min(vine, ell(rot(-0.8) * (a - vec2(0.37, -0.42)), vec2(0.022, 0.05)));
+  vine = min(vine, ell(rot(0.9) * (a - vec2(0.09, -0.52)), vec2(0.02, 0.045)));
+  float cord = abs(length(a - vec2(0.21, 0.27)) - 0.03) - 0.006;
+  cord = min(cord, abs(length(m - vec2(0.0, 0.545)) - 0.03) - 0.006);
   if (seed > 0.5) vine = min(vine, length(a - vec2(0.3, 0.5)) - 0.02);
-  s.xyz = vec3(red, vine, gold);
+  s.xyz = vec3(white, vine, cord);
 }
 
 // A six-winged seraph.
 void seraph(vec2 m, float seed, inout vec4 s) {
   vec2 p = vec2(abs(m.x), m.y);
   float spread = mix(0.15, 0.42, seed);
-  float red = ell(rot(spread) * (p - vec2(0.06, 0.25)), vec2(0.065, 0.2));
-  red = min(red, ell(rot(-0.2) * (p - vec2(0.21, 0.04)), vec2(0.19, 0.07)));
-  red = min(red, ell(rot(-spread) * (p - vec2(0.06, -0.24)), vec2(0.065, 0.21)));
+  float white = ell(rot(spread) * (p - vec2(0.06, 0.25)), vec2(0.065, 0.2));
+  white = min(white, ell(rot(-0.2) * (p - vec2(0.21, 0.04)), vec2(0.19, 0.07)));
+  white = min(white, ell(rot(-spread) * (p - vec2(0.06, -0.24)), vec2(0.065, 0.21)));
   float face = length(m - vec2(0.0, 0.03));
-  red = max(red, 0.082 - face);
-  float bone = face - 0.065;
-  bone = max(bone, -(length(vec2(p.x - 0.024, m.y - 0.045)) - 0.009));
-  bone = max(bone, -box(m, vec2(0.016, 0.004)));
-  s.xyz = vec3(red, bone, abs(face - 0.1) - 0.007);
+  white = max(white, 0.082 - face);
+  float linen = face - 0.065;
+  linen = max(linen, -(length(vec2(p.x - 0.024, m.y - 0.045)) - 0.009));
+  linen = max(linen, -box(m, vec2(0.016, 0.004)));
+  s.xyz = vec3(white, linen, abs(face - 0.1) - 0.006);
 }
 
-// The cross in a ring, with ІС ХС НИ КА in its quarters.
+// The cross in a ring, with the four abbreviations in its quarters.
 void nika(vec2 m, float seed, inout vec4 s) {
   float ring = abs(length(m) - 0.33) - 0.012;
-  float red = min(box(m, vec2(0.03, 0.24)), box(m, vec2(0.24, 0.03)));
+  float white = min(box(m, vec2(0.03, 0.24)), box(m, vec2(0.24, 0.03)));
   vec2 a = abs(m);
   a = a.x > a.y ? a : a.yx;
-  if (seed < 0.5) red = min(red, box(a - vec2(0.22, 0.0), vec2(0.022, 0.075)));
-  else red = min(red, length(a - vec2(0.245, 0.0)) - 0.05);
+  if (seed < 0.5) white = min(white, box(a - vec2(0.22, 0.0), vec2(0.022, 0.075)));
+  else white = min(white, length(a - vec2(0.245, 0.0)) - 0.05);
   vec2 q = abs(m) - vec2(0.31, 0.5);
   s.y = min(box(q, vec2(0.008, 0.045)), box(q, vec2(0.045, 0.008)));
-  if (seed < 0.5) s.x = min(red, ring);
-  else { s.x = red; s.z = ring; }
+  if (seed < 0.5) s.x = min(white, ring);
+  else { s.x = white; s.z = abs(length(m) - 0.33) - 0.006; }
   if (!letters) return;
   float ink = max(word(1, m - vec2(-0.13, 0.13), 0.085), word(2, m - vec2(0.13, 0.13), 0.085));
   s.w = max(ink, max(word(3, m - vec2(-0.13, -0.13), 0.085), word(4, m - vec2(0.13, -0.13), 0.085)));
@@ -202,8 +596,8 @@ void adam(vec2 m, float seed, inout vec4 s) {
   vec2 a = vec2(abs(m.x), m.y);
   float bones = min(seg(m, vec2(-0.27, -0.42), vec2(0.27, -0.2), 0.022), seg(m, vec2(0.27, -0.42), vec2(-0.27, -0.2), 0.022));
   bones = min(bones, min(length(a - vec2(0.27, -0.42)) - 0.036, length(a - vec2(0.27, -0.2)) - 0.036));
-  s.y = min(skull, bones);
-  s.x = min(box(m - vec2(0.0, 0.47), vec2(0.018, 0.13)), box(m - vec2(0.0, 0.5), vec2(0.075, 0.018)));
+  s.x = skull;
+  s.y = min(bones, min(box(m - vec2(0.0, 0.47), vec2(0.018, 0.13)), box(m - vec2(0.0, 0.5), vec2(0.075, 0.018))));
   if (letters) s.w = max(word(7, m - vec2(-0.28, 0.45), 0.075), word(8, m - vec2(0.28, 0.45), 0.075));
 }
 
@@ -213,38 +607,38 @@ void passion(vec2 m, float seed, inout vec4 s) {
   vec2 q = rot(-0.3) * (m - vec2(0.05, 0.02));
   float ladder = box(vec2(abs(q.x) - 0.07, q.y), vec2(0.009, 0.5));
   ladder = min(ladder, max(box(vec2(q.x, mod(q.y + 0.06, 0.12) - 0.06), vec2(0.07, 0.007)), abs(q.y) - 0.5));
-  float red = seg(m, vec2(-0.33, 0.05), vec2(-0.27, 0.45), 0.012);
-  red = min(red, box(rot(-0.15) * (m - vec2(-0.265, 0.48)), vec2(0.075, 0.03)));
-  red = min(red, seg(m, vec2(0.28, -0.38), vec2(0.22, -0.6), 0.011));
-  red = min(red, seg(m, vec2(0.28, -0.38), vec2(0.34, -0.6), 0.011));
+  float white = seg(m, vec2(-0.33, 0.05), vec2(-0.27, 0.45), 0.012);
+  white = min(white, box(rot(-0.15) * (m - vec2(-0.265, 0.48)), vec2(0.075, 0.03)));
+  white = min(white, seg(m, vec2(0.28, -0.38), vec2(0.22, -0.6), 0.011));
+  white = min(white, seg(m, vec2(0.28, -0.38), vec2(0.34, -0.6), 0.011));
   float jaws = abs(length(m - vec2(0.28, -0.31)) - 0.055) - 0.012;
-  red = min(red, max(jaws, -box(m - vec2(0.28, -0.25), vec2(0.014, 0.03))));
+  white = min(white, max(jaws, -box(m - vec2(0.28, -0.25), vec2(0.014, 0.03))));
   vec2 n = vec2(mod(m.x + 0.305, 0.07) - 0.035, m.y);
   float nails = min(seg(n, vec2(0.0, -0.36), vec2(0.0, -0.58), 0.006), box(n - vec2(0.0, -0.35), vec2(0.022, 0.009)));
   nails = max(nails, abs(m.x + 0.27) - 0.105);
-  s.xyz = vec3(red, ladder, nails);
+  s.xyz = vec3(white, ladder, nails);
 }
 
 // The crown of thorns about the three nails.
 void crown(vec2 m, float seed, inout vec4 s) {
   float angle = atan(m.y, m.x), r = length(m);
   float twist = 0.022 * sin(9.0 * angle);
-  float red = (abs(r - 0.27 - twist) - 0.013) * 0.7;
-  float bone = (abs(r - 0.27 + twist) - 0.013) * 0.7;
+  float white = (abs(r - 0.27 - twist) - 0.013) * 0.7;
+  float linen = (abs(r - 0.27 + twist) - 0.013) * 0.7;
   float a = mod(angle + 3.14159265, 0.4488) - 0.2244;
-  red = min(red, seg(r * vec2(cos(a), sin(a)), vec2(0.29, 0.0), vec2(0.37, 0.025), 0.005));
+  white = min(white, seg(r * vec2(cos(a), sin(a)), vec2(0.29, 0.0), vec2(0.37, 0.025), 0.006));
   vec2 q = vec2(abs(m.x), m.y);
-  float gold = seg(m, vec2(0.0, -0.17), vec2(0.0, 0.15), 0.008);
-  gold = min(gold, seg(q, vec2(0.0, -0.17), vec2(0.11, 0.12), 0.008));
-  gold = min(gold, min(length(m - vec2(0.0, 0.16)) - 0.02, length(q - vec2(0.115, 0.13)) - 0.02));
-  s.xyz = vec3(red, bone, gold);
+  float cord = seg(m, vec2(0.0, -0.17), vec2(0.0, 0.15), 0.007);
+  cord = min(cord, seg(q, vec2(0.0, -0.17), vec2(0.11, 0.12), 0.007));
+  cord = min(cord, min(length(m - vec2(0.0, 0.16)) - 0.02, length(q - vec2(0.115, 0.13)) - 0.02));
+  s.xyz = vec3(white, linen, cord);
 }
 
 // The eight-pointed star.
 void star(vec2 m, float seed, inout vec4 s) {
   float a = box(m, vec2(0.25)), b = box(rot(0.7853982) * m, vec2(0.25));
-  s.x = min(abs(a), abs(b)) - 0.011;
-  s.z = abs(length(m) - 0.13) - 0.008;
+  s.x = min(abs(a), abs(b)) - 0.013;
+  s.z = abs(length(m) - 0.13) - 0.006;
   s.y = min(box(m, vec2(0.016, 0.085)), box(m, vec2(0.085, 0.016)));
   if (seed > 0.5) {
     vec2 p = abs(m);
@@ -254,12 +648,12 @@ void star(vec2 m, float seed, inout vec4 s) {
   }
 }
 
-// A panel of prayer.
+// A piece of prayer.
 void psalm(vec2 m, float seed, inout vec4 s) {
   const float PITCH = 0.16, TALL = 0.115;
   float rule = 0.5 * lines * PITCH + 0.03;
-  s.z = box(vec2(m.x, abs(m.y) - rule), vec2(0.38, 0.004));
-  s.x = length(vec2(abs(m.x) - 0.38, abs(m.y) - rule)) - 0.014;
+  s.z = box(vec2(m.x, abs(m.y) - rule), vec2(0.38, 0.005));
+  s.y = length(vec2(abs(m.x) - 0.38, abs(m.y) - rule)) - 0.016;
   if (!letters || abs(m.x) > 0.385) return;
   float y = m.y / PITCH + 0.5 * lines;
   float i = floor(y);
@@ -268,110 +662,114 @@ void psalm(vec2 m, float seed, inout vec4 s) {
   s.w = line(prayer(seed), q, TALL, (lines - 1.0 - i) * (0.77 / TALL) + floor(seed * 40.0));
 }
 
-// A field of small crosses.
-void field(vec2 m, float seed, inout vec4 s) {
-  if (seed < 0.5) {
-    vec2 q = mod(m + 0.1, 0.2) - 0.1;
-    vec2 i = floor((m + 0.1) / 0.2);
-    if (abs(i.x) > 1.5 || abs(i.y) > 2.5) return;
-    if (mod(i.x + i.y, 2.0) < 0.5) s.x = min(box(q, vec2(0.011, 0.06)), box(q, vec2(0.06, 0.011)));
-    else s.y = abs(q.x) + abs(q.y) - 0.03;
-    return;
-  }
-  // A lattice with a cross in every lozenge.
-  const float CELL = 0.27;
-  vec2 d = vec2(m.x + m.y * 0.667, m.x - m.y * 0.667);
-  vec2 q = mod(d + 0.5 * CELL, CELL) - 0.5 * CELL;
-  vec2 c = mod(d, CELL) - 0.5 * CELL;
-  vec2 o = vec2((c.x + c.y) * 0.5, (c.x - c.y) * 0.75);
-  float within = box(m, vec2(0.395, 0.625));
-  s.y = max((min(abs(q.x), abs(q.y)) - 0.004) * 0.8, within);
-  s.x = max(min(box(o, vec2(0.009, 0.04)), box(o, vec2(0.04, 0.009))), within);
+void motif(int kind, vec2 m, vec4 h, bool squat, inout vec4 s) {
+  if (kind == 0) golgotha(m, h.x, s);
+  else if (kind == 1) krin(m, h.x, s);
+  else if (kind == 2) seraph(m, h.x, s);
+  else if (kind == 3) nika(m, h.x, s);
+  else if (kind == 4) adam(m, h.x, s);
+  else if (kind == 5) passion(m, h.x, s);
+  else if (kind == 6) crown(m, h.x, s);
+  else if (kind == 7) star(m, h.x, s);
+  else if (kind == 8) psalm(m, h.x, s);
+  else if (kind == 9) several(m, h, s);
+  else rood(m, h, squat, s);
 }
 
-void motif(int kind, vec2 m, float seed, inout vec4 s) {
-  if (kind == 0) golgotha(m, seed, s);
-  else if (kind == 1) krin(m, seed, s);
-  else if (kind == 2) seraph(m, seed, s);
-  else if (kind == 3) nika(m, seed, s);
-  else if (kind == 4) adam(m, seed, s);
-  else if (kind == 5) passion(m, seed, s);
-  else if (kind == 6) crown(m, seed, s);
-  else if (kind == 7) star(m, seed, s);
-  else if (kind == 8) psalm(m, seed, s);
-  else field(m, seed, s);
-}
+// ── the design ───────────────────────────────────────────────────────
+// What is to be sewn at c. fur is what every panel has: frames, borders,
+// the bands of prayer. mot is the piece's motif. Each holds the distances
+// to white thread, linen thread and cord, and the letters.
 
-// ── the embroidery ───────────────────────────────────────────────────
-// Everything sewn at c: the distances to the white thread, the linen thread
-// and the third thread, and the letters. lay says which way a panel's silk
-// is laid, metal whether its third thread is metal.
-
-vec4 sew(vec2 c, float reveal, out float lay, out float metal) {
-  vec4 s = vec4(1e3, 1e3, 1e3, 0.0);
+void sew(vec2 c, float reveal, out vec4 fur, out vec4 mot) {
+  fur = vec4(1e3, 1e3, 1e3, 0.0);
+  mot = fur;
   vec2 id = floor(c / PANEL);
   vec2 m = (fract(c / PANEL) - 0.5) * PANEL;
 
-  // A panel is whole, or two halves, or four quarters.
+  // How the panel is worked. Cross-stitch is counted, so its motif is read
+  // at the middle of each stitch.
+  float how = hash(id * 1.37 + 21.7 + float(part) * 2.9);
+  int mode = how < 0.5 ? 0 : (how < 0.64 ? 1 : (how < 0.82 ? 2 : 3));
+  vec2 ms = mode == 3 ? (floor(m * COUNT) + 0.5) / COUNT : m;
+
+  // A panel is one piece, or two halves, or four quarters.
   float cut = hash(id * 0.71 + 11.3 + float(part) * 3.7);
-  vec2 q = m, sid = id * 4.0, reach = vec2(0.425, 0.66);
+  vec2 off = vec2(0.0), reach = vec2(0.425, 0.66), sid = id * 4.0;
   float k = 1.0;
   bool wide = false;
   if (cut < 0.2) {
-    vec2 side = vec2(m.x < 0.0 ? -1.0 : 1.0, m.y < 0.0 ? -1.0 : 1.0);
-    q = (m - side * vec2(0.2125, 0.33)) * 2.0;
+    vec2 side = vec2(ms.x < 0.0 ? -1.0 : 1.0, ms.y < 0.0 ? -1.0 : 1.0);
+    off = side * vec2(0.2125, 0.33);
+    reach *= 0.5;
     k = 2.0;
     sid += side + 0.37;
   } else if (cut < 0.42) {
-    float side = m.y < 0.0 ? -1.0 : 1.0;
-    q = m - vec2(0.0, side * 0.33);
-    wide = true;
+    float side = ms.y < 0.0 ? -1.0 : 1.0;
+    off = vec2(0.0, side * 0.33);
     reach = vec2(0.425, 0.33);
+    wide = true;
     sid += vec2(0.5, side) + 0.11;
   }
+  vec2 q = ms - off;
 
-  // It is sewn, stays a while, is unpicked and sewn with something else.
-  float age = time / 44.0 + hash(sid * 1.7 + 3.1);
+  // A piece is sewn, kept a while, unpicked and sewn with something else.
+  float age = time / 64.0 + hash(sid * 1.7 + 3.1);
   float life = fract(age);
-  float grown = min(smoothstep(0.0, 0.14, life) * (1.0 - smoothstep(0.9, 1.0, life)), reveal);
+  float tau = clamp(min(min(life / 0.42, (1.0 - life) / 0.07), reveal), 0.0, 1.0);
   vec2 key = sid + floor(age) * vec2(3.1, 7.7) + float(part) * vec2(17.0, 5.0);
-  float pick = hash(key), seed = hash(key * 1.31 + 5.5);
-  lay = hash(key * 0.77 + 9.1);
-  // One panel in seven has its small third thread in metal: 1 gold, 2
-  // silver, 3 copper. In the others it is plain linen.
+  float pick = hash(key);
+  vec4 h = vec4(hash(key * 1.31 + 5.5), hash(key * 0.63 + 2.9), hash(key * 1.93 + 7.1), 0.0);
   float rare = hash(key * 2.3 + 1.7);
-  metal = rare < 0.14 ? 1.0 + floor(rare / 0.14 * 3.0) : 0.0;
 
-  // Stitches go in from the hem up, a few out of turn.
-  float turn = 0.6 * (0.5 + 0.5 * q.y / reach.y) + 0.4 * hash(floor(c * 110.0));
-  if (max(abs(q.x) - reach.x, abs(q.y) - reach.y) < -0.02 && grown > turn * 0.998 + 0.001) {
+  g_mode = mode;
+  g_lay = hash(key * 0.77 + 9.1);
+  g_metal = rare < 0.14 ? 1.0 + floor(rare / 0.14 * 3.0) : 0.0;
+  g_tau = tau;
+  hoopIndex = int(mod(id.y, 3.0)) * 4 + int(mod(floor(id.x / 2.0), 4.0));
+  bool worked = address[hoopIndex].w > 0.0 && all(equal(id, address[hoopIndex].xy));
+  if (!worked) hoopIndex = -1;
+  else { k = 1.0; wide = false; }
+  g_q = q;
+  g_reach = reach;
+
+  if (!worked && max(abs(q.x) - reach.x, abs(q.y) - reach.y) < -0.02 / k) {
     int kind;
     float f = 1.0;
     lines = 7.0;
     if (wide) {
       lines = 3.0;
-      if (pick < 0.22) { kind = 3; f = 0.85; }
-      else if (pick < 0.42) { kind = 7; f = 0.8; }
-      else if (pick < 0.6) { kind = 6; f = 0.78; }
-      else if (pick < 0.75) { kind = 2; f = 0.62; }
+      if (pick < 0.5) { kind = 10; f = 0.78; }
+      else if (pick < 0.62) { kind = 3; f = 0.85; }
+      else if (pick < 0.72) { kind = 7; f = 0.8; }
+      else if (pick < 0.82) { kind = 6; f = 0.78; }
+      else if (pick < 0.9) { kind = 2; f = 0.62; }
       else kind = 8;
     } else {
-      kind = pick < 0.16 ? 0 : pick < 0.28 ? 1 : pick < 0.40 ? 2 : pick < 0.50 ? 3 : pick < 0.58 ? 4
-           : pick < 0.68 ? 5 : pick < 0.76 ? 6 : pick < 0.84 ? 7 : pick < 0.92 ? 8 : 9;
-      if (k > 1.0 && kind == 8) kind = 9;
+      kind = pick < 0.44 ? 10 : pick < 0.52 ? 9 : pick < 0.59 ? 0 : pick < 0.64 ? 1 : pick < 0.70 ? 2
+           : pick < 0.75 ? 3 : pick < 0.80 ? 4 : pick < 0.86 ? 5 : pick < 0.91 ? 6 : pick < 0.96 ? 7 : 8;
+      if (k > 1.0 && (kind == 8 || kind == 9)) kind = 10;
     }
+    if (mode == 3 && kind == 8) kind = 10;
     unit = f / k;
     vec4 g = vec4(1e3, 1e3, 1e3, 0.0);
-    motif(kind, q / f, seed, g);
+    motif(kind, q / unit, h, wide, g);
     g.xyz *= unit;
-    // Now and then the red and the white change places.
-    if (kind != 0 && kind != 4 && kind != 8 && hash(key + 2.2) < 0.2) g.xy = g.yx;
-    s = g;
+    // Now and then the white and the linen change places.
+    if (kind != 0 && kind != 4 && kind != 8 && hash(key + 2.2) < 0.15) g.xy = g.yx;
+    if (mode == 3) {
+      // Each counted stitch is two threads crossed.
+      vec2 cell = fract(m * COUNT);
+      float x = (min(abs(cell.x - cell.y), abs(cell.x + cell.y - 1.0)) * 0.7071 - 0.2) / COUNT;
+      g.xyz = mix(vec3(1e3), vec3(x), step(g.xyz, vec3(0.0)));
+      g.w = 0.0;
+    }
+    mot = g;
   }
 
   // Frames: one round every panel, another round each half or quarter.
-  s.x = min(s.x, abs(box(m, vec2(0.425, 0.66))) - 0.005);
-  if (k > 1.0 || wide) s.x = min(s.x, (abs(box(q, reach - 0.03 * k)) - 0.004 * k) / k);
+  fur.x = abs(box(m, vec2(0.425, 0.66))) - 0.009;
+  if (k > 1.0 || wide) fur.y = abs(box(m - off, reach - 0.03)) - 0.004;
 
   // Between the columns runs a border, a different one for each panel.
   if (abs(m.y) < 0.655) {
@@ -379,43 +777,190 @@ vec4 sew(vec2 c, float reveal, out float lay, out float metal) {
     float style = hash(vec2(floor(c.x / PANEL.x + 0.5), id.y) * 1.9 + 4.4);
     if (style < 0.28) {
       float y = mod(c.y, 0.12) - 0.06;
-      s.x = min(s.x, abs(x) + abs(y) - 0.034);
-      s.y = min(s.y, length(vec2(x, abs(y) - 0.06)) - 0.011);
+      fur.x = min(fur.x, abs(x) + abs(y) - 0.034);
+      fur.y = min(fur.y, length(vec2(x, abs(y) - 0.06)) - 0.011);
     } else if (style < 0.48) {
       float wave = 0.03 * sin(c.y * 52.0);
-      s.x = min(s.x, (abs(x - wave) - 0.009) * 0.6);
-      s.y = min(s.y, (abs(x + wave) - 0.009) * 0.6);
+      fur.x = min(fur.x, (abs(x - wave) - 0.011) * 0.6);
+      fur.y = min(fur.y, (abs(x + wave) - 0.005) * 0.6);
     } else if (style < 0.68) {
       float y = mod(c.y, 0.14) - 0.07;
-      s.x = min(s.x, min(box(vec2(x, y), vec2(0.008, 0.04)), box(vec2(x, y), vec2(0.03, 0.008))));
-      s.y = min(s.y, abs(abs(x) - 0.056) - 0.003);
+      fur.x = min(fur.x, min(box(vec2(x, y), vec2(0.009, 0.04)), box(vec2(x, y), vec2(0.03, 0.009))));
+      fur.y = min(fur.y, abs(abs(x) - 0.05) - 0.004);
     } else if (style < 0.85) {
       float zig = (abs(fract(c.y / 0.1) - 0.5) - 0.25) * 0.16;
-      s.x = min(s.x, (abs(x - zig) - 0.008) * 0.6);
-      s.y = min(s.y, length(vec2(abs(x) - 0.045, mod(c.y, 0.1) - 0.05)) - 0.008);
+      fur.x = min(fur.x, (abs(x - zig) - 0.011) * 0.6);
+      fur.y = min(fur.y, length(vec2(abs(x) - 0.045, mod(c.y, 0.1) - 0.05)) - 0.008);
     } else {
-      s.y = min(s.y, abs(x) - 0.004);
-      s.y = min(s.y, length(vec2(x, mod(c.y, 0.08) - 0.04)) - 0.014);
+      fur.y = min(fur.y, abs(x) - 0.004);
+      fur.x = min(fur.x, length(vec2(x, mod(c.y, 0.08) - 0.04)) - 0.016);
     }
   }
 
   // Between the rows runs a prayer, or a wave.
   float y = m.y > 0.0 ? m.y - 0.75 : m.y + 0.75;
-  s.y = min(s.y, abs(abs(y) - 0.066) - 0.003);
+  fur.y = min(fur.y, abs(abs(y) - 0.066) - 0.004);
   if (abs(y) < 0.055) {
     float row = floor(c.y / PANEL.y + 0.5);
     float style = hash(vec2(row, 9.0));
     if (style < 0.72) {
       if (letters) {
         unit = 1.0;
-        s.w = max(s.w, line(prayer(hash(vec2(row, 2.0))), vec2(c.x, y), 0.1, style * 90.0));
+        fur.w = line(prayer(hash(vec2(row, 2.0))), vec2(c.x, y), 0.1, style * 90.0);
       }
     } else {
-      s.x = min(s.x, (abs(y - 0.028 * sin(c.x * 40.0)) - 0.008) * 0.6);
-      s.y = min(s.y, length(vec2(mod(c.x, 0.157) - 0.0785, y)) - 0.01);
+      fur.x = min(fur.x, (abs(y - 0.028 * sin(c.x * 40.0)) - 0.011) * 0.6);
+      fur.y = min(fur.y, length(vec2(mod(c.x, 0.157) - 0.0785, y)) - 0.01);
     }
   }
-  return s;
+}
+
+// ── the machine ──────────────────────────────────────────────────────
+// It works a piece in passes: underlay, fill, satin, then the linen thread
+// and the cord. In a pass it goes back and forth in rows across the piece.
+
+// Whether the pass that climbs the piece along phi between t0 and t1 of the
+// work has come to where sew looked.
+bool reached(float phi, float t0, float t1) {
+  if (g_tau >= t1) return true;
+  if (g_tau <= t0) return false;
+  vec2 e = vec2(cos(phi), sin(phi)), r = vec2(-e.y, e.x);
+  float se = 2.0 * (abs(e.x) * g_reach.x + abs(e.y) * g_reach.y);
+  float sr = 2.0 * (abs(r.x) * g_reach.x + abs(r.y) * g_reach.y);
+  float rows = max(1.0, floor(se * THREADS / 4.0));
+  float at = (g_tau - t0) / (t1 - t0) * rows;
+  float row = floor(at), within = fract(at);
+  bool back = mod(row, 2.0) > 0.5;
+  if (back) within = 1.0 - within;
+  float mine = floor((dot(g_q, e) / se + 0.5) * rows);
+  if (mine != row) return mine < row;
+  float x = dot(g_q, r) / sr + 0.5;
+  return back ? x > within : x < within;
+}
+
+float layAngle() {
+  return 0.39 + 0.785 * floor(g_lay * 4.0);
+}
+
+void passes() {
+  float a = layAngle();
+  if (g_mode == 1 || g_mode == 3) {
+    p_under = false;
+    p_fill = reached(1.5708, 0.0, 0.75);
+    p_edge = p_fill;
+  } else {
+    p_under = reached(a, 0.0, 0.1);
+    p_fill = reached(a + 1.5708, 0.1, 0.5);
+    p_edge = reached(1.5708, 0.5, 0.75);
+  }
+  p_linen = reached(0.0, 0.75, 0.88);
+  p_third = reached(1.5708, 0.88, 1.0);
+}
+
+// The distance to the nearest thread already sewn.
+float sewn(vec4 fur, vec4 mot) {
+  passes();
+  bool white = (g_mode == 0 || g_mode == 2) && -mot.x >= SATIN ? p_fill : p_edge;
+  float d = min(fur.x, fur.y);
+  if (white) d = min(d, mot.x);
+  if (p_linen) d = min(d, mot.y);
+  if (p_third) d = min(d, mot.z);
+  return d;
+}
+
+// The presser foot and the needle, seen from above.
+float machine(vec2 d) {
+  float r = length(d);
+  float foot = abs(r - 0.026) - 0.004;
+  foot = max(foot, min(0.009 - abs(d.x), -0.014 - d.y));
+  return min(foot, r - 0.005);
+}
+
+// ── stitches ─────────────────────────────────────────────────────────
+
+// Lays one thread on the surface. dir is the way it runs and side the way
+// across it; f is where across it this point is, -0.5 to 0.5; run is how
+// far along it, in its own widths; sunk is how far it has dived toward a
+// needle hole; high is how far it stands above the wool.
+void thread(float cover, vec3 tint, vec2 dir, vec2 side, float f, float run, float sunk, float high, float sheen, float metal) {
+  if (cover <= 0.0) return;
+  float crest = 1.0 - 4.0 * f * f;
+  // Two plies, twisted.
+  float ply = 0.5 + 0.5 * sin(6.2832 * (0.8 * run + 1.3 * f));
+  float kept = mix(0.9, (0.5 + 0.5 * crest) * (0.84 + 0.16 * ply) * (1.0 - 0.55 * sunk), fine);
+  float is = step(0.5, metal);
+  vec3 ore = metal < 1.5 ? GOLD : (metal < 2.5 ? SILVER : COPPER);
+  albedo = mix(albedo, mix(tint, ore * 0.55, is) * kept, cover);
+  tilt = mix(tilt, (side * f * 1.6 + dir * (ply - 0.5) * 0.3) * fine, cover);
+  glint = mix(glint, mix(vec3(1.0), ore * 1.6, is), cover);
+  gloss = mix(gloss, mix(sheen, 1.7, is), cover);
+  tight = mix(tight, mix(36.0, 70.0, is), cover);
+  fuzz = mix(fuzz, 0.2 - 0.2 * is, cover);
+  height = mix(height, high * (1.0 - 0.8 * sunk), cover);
+  if (cover > 0.5) along = dir;
+  raised = max(raised, cover);
+}
+
+// Works a shape whose edge is d away (less than nothing inside it) and
+// faces n. The mode says how:
+//   0  a satin column where the shape is narrow, and along the edge of a
+//      wide one, whose inside is filled in tatami: rows of running stitch,
+//      each begun a third of a stitch after the last
+//   1  outline: two rows of running stitch along the edge, nothing inside
+//   2  applique: a satin edge round a piece of linen cloth
+//   3  cord: the shape is one thread, following its edge
+// filled, edged and under say which passes have come by.
+void embroider(float d, vec2 n, vec3 tint, float metal, int mode, bool filled, bool edged, bool under) {
+  float cover = 1.0 - smoothstep(-pix, pix, d);
+  if (cover <= 0.0) return;
+  vec2 t = vec2(-n.y, n.x);
+  float depth = max(-d, 0.0);
+  float hw = 0.5 / THREADS;
+  float a = layAngle();
+  vec2 dir = vec2(cos(a), sin(a)), across = vec2(-dir.y, dir.x);
+
+  if (mode == 3) {
+    if (!edged) return;
+    thread(cover, tint, t, n, 0.5 * max(0.0, 1.0 - depth / hw), dot(cc, t) * THREADS, 0.0, 0.005, 0.45, metal);
+    return;
+  }
+  if (mode == 1) {
+    if (!edged) return;
+    float v = depth / (2.0 * hw);
+    float e = pix * THREADS;
+    float run = dot(cc, t) * THREADS;
+    float g = fract(run / 4.0 + 0.5 * floor(v)) - 0.5;
+    thread(cover * (1.0 - smoothstep(2.0 - e, 2.0 + e, v)), tint, t, -n, fract(v) - 0.5, run,
+           smoothstep(0.36, 0.5, abs(g)), 0.004, 0.45, metal);
+    return;
+  }
+  if (depth < SATIN) {
+    if (edged) {
+      // The stitch dives at the edge, and where the fill begins.
+      float sunk = max(1.0 - smoothstep(0.0, 0.004, depth), smoothstep(SATIN - 0.005, SATIN, depth));
+      thread(cover, tint, n, t, fract(dot(cc, t) * THREADS) - 0.5, depth * THREADS, sunk, 0.006, 0.5, metal);
+      return;
+    }
+  } else if (filled) {
+    if (mode == 2) {
+      vec2 w = cc * THREADS * 1.25, wi = floor(w), wf = fract(w) - 0.5;
+      bool warp = mod(wi.x + wi.y, 2.0) < 1.0;
+      thread(cover, tint * 0.9, warp ? vec2(0.0, 1.0) : vec2(1.0, 0.0), warp ? vec2(1.0, 0.0) : vec2(0.0, 1.0),
+             warp ? wf.x : wf.y, warp ? w.y : w.x, 0.6 * smoothstep(0.25, 0.5, abs(warp ? wf.y : wf.x)), 0.003, 0.06, 0.0);
+    } else {
+      float v = dot(cc, across) * THREADS, row = floor(v);
+      float run = dot(cc, dir) * THREADS;
+      float g = fract(run / 7.0 + mod(row, 3.0) / 3.0) - 0.5;
+      thread(cover, tint, dir, across, fract(v) - 0.5, run, smoothstep(0.38, 0.5, abs(g)), 0.0045, 0.45, metal);
+    }
+    return;
+  }
+  if (under) {
+    // Underlay: a few thin threads across the way the fill will go.
+    float f = (fract(dot(cc, dir) * THREADS / 3.5) - 0.5) * 3.5;
+    thread(cover * (1.0 - smoothstep(0.45, 0.55, abs(f))), tint * 0.85, across, dir, clamp(f, -0.5, 0.5),
+           dot(cc, across) * THREADS, 0.0, 0.002, 0.4, metal);
+  }
 }
 
 // ── the cloth ────────────────────────────────────────────────────────
@@ -436,38 +981,27 @@ float drape(vec2 p) {
 vec2 cloth(vec2 p) {
   vec3 f = folds(p);
   float taken = 0.0098 * sin(2.0 * f.x) + 0.0029 * sin(2.0 * f.y) + 0.0009 * sin(2.0 * f.z);
-  return vec2(p.x + taken, p.y) * ZOOM + vec2(0.5 + 0.2 * sin(time * 0.017), time * 0.02);
+  return vec2(p.x + taken, p.y) * ZOOM + vec2(0.5 + 0.2 * sin(time * 0.017), time * 0.014);
 }
 
-// Thread laid side by side at an angle, so many to the unit, in stitches so
-// many threads long. Gives how each thread tilts the surface and how much
-// light it keeps; along is the way it runs.
-vec3 laid(vec2 c, float angle, float count, float len, out vec2 along) {
-  along = vec2(cos(angle), sin(angle));
-  vec2 across = vec2(-along.y, along.x);
-  float v = dot(c, across) * count;
-  float row = floor(v);
-  float f = fract(v) - 0.5;
-  float g = fract(dot(c, along) * count / len + hash(vec2(row, 3.0)) * 9.0) - 0.5;
-  float seen = clamp(1.7 - count * pix * 3.0, 0.0, 1.0);
-  float kept = (0.6 + 0.4 * smoothstep(0.5, 0.38, abs(g))) * (0.88 + 0.24 * hash(vec2(row, 7.0))) * (1.0 - 1.2 * f * f);
-  return vec3((across * f * 1.5 + along * g * 0.55) * seen, mix(0.85, kept, seen));
-}
-
-float dome(float d, float w) {
-  float r = clamp(-d / w, 0.0, 1.0);
-  return r * (2.0 - r);
+vec2 facing(float d) {
+  return normalize(vec2(dFdx(d), dFdy(d)) + 1e-9);
 }
 
 void main() {
   vec2 p = (gl_FragCoord.xy - 0.5 * size) / size.y;
-  pix = ZOOM / size.y;
+  // Keep the whole hoop in view even on portrait screens.
+  float scale = watching ? max(1.0, size.y / (size.x * ZOOM)) : 1.0;
+  pix = scale * ZOOM / size.y;
+  fine = clamp(1.7 - THREADS * pix * 3.0, 0.0, 1.0);
 
   // How the cloth hangs here.
   float stood = drape(p);
   const float E = 0.003;
   vec2 fall = vec2(drape(p + vec2(E, 0.0)) - stood, drape(p + vec2(0.0, E)) - stood) / E;
-  vec2 c = cloth(p);
+  vec2 c = cloth(p * scale);
+  if (watching) c += vec2(1.0 - 0.2 * sin(time * 0.017), 0.75 - time * 0.014);
+  cc = c;
 
   // The candle.
   float flame = 0.86 + 0.08 * sin(time * 2.3) + 0.04 * sin(time * 7.1 + 1.3) + 0.02 * sin(time * 13.7);
@@ -479,80 +1013,56 @@ void main() {
   vec2 toward = L.xy / max(length(L.xy), 1e-3);
   float rise = L.z / max(length(L.xy), 1e-3);
 
-  // What is sewn here, and what is sewn a little toward the candle, which
-  // shades this.
+  // What is sewn a little toward the candle, which shades this place, and
+  // what is sewn here.
   float reveal = clamp(arrival * 3.2 - length(p) * 1.3, 0.0, 1.0);
-  float lay, metal, unused;
-  letters = true;
-  vec4 s = sew(c, reveal, lay, metal);
+  vec4 fur, mot;
   letters = false;
-  vec4 t = sew(c + toward * 0.008, reveal, unused, unused);
-
-  float aa = pix;
-  float cr = smoothstep(aa, -aa, s.x);
-  float cg = smoothstep(aa, -aa, s.z);
-  float cb = smoothstep(aa, -aa, s.y);
-  float ci = smoothstep(0.3, 0.6, s.w);
-  float raised = max(max(cr, cg), max(cb, ci));
+  sew(c + toward * 0.008, reveal, fur, mot);
+  float caster = sewn(fur, mot);
+  if (hoopIndex >= 0 && textureLod(work, vec3(fract((c + toward * 0.008) / PANEL), float(hoopIndex)), 0.0).a > 0.1) caster = -0.002;
+  letters = true;
+  sew(c, reveal, fur, mot);
+  float here = sewn(fur, mot);
 
   // The ground: black wool in a twill.
   vec2 w = c * 96.0;
   vec2 wi = floor(w), wf = fract(w) - 0.5;
   bool warp = mod(wi.x + wi.y, 4.0) < 2.0;
   float seen = clamp(1.7 - 96.0 * pix * 3.0, 0.0, 1.0);
-  vec2 tilt = (warp ? vec2(wf.x, 0.0) : vec2(0.0, wf.y)) * 1.2 * seen;
-  vec2 along = warp ? vec2(0.0, 1.0) : vec2(1.0, 0.0);
   float under = warp ? abs(wf.y) : abs(wf.x);
   float nap = 0.7 + 0.6 * noise(c * vec2(240.0, 80.0));
-  vec3 albedo = WOOL * nap * (1.0 - 0.5 * seen * smoothstep(0.3, 0.5, under));
-  vec3 glint = vec3(0.6, 0.6, 0.65);
-  float gloss = 0.04, tight = 5.0, fuzz = 1.0, height = 0.0;
+  albedo = WOOL * nap * (1.0 - 0.5 * seen * smoothstep(0.3, 0.5, under));
+  tilt = (warp ? vec2(wf.x, 0.0) : vec2(0.0, wf.y)) * 1.2 * seen;
+  along = warp ? vec2(0.0, 1.0) : vec2(1.0, 0.0);
+  glint = vec3(0.6, 0.6, 0.65);
+  gloss = 0.04;
+  tight = 5.0;
+  fuzz = 1.0;
+  height = 0.0;
+  raised = 0.0;
 
-  // Silk laid over it.
-  vec2 way;
-  vec3 th;
-  float a = lay < 0.5 ? 0.785 : -0.785;
-  th = laid(c, a, 150.0, 7.0, way);
-  albedo = mix(albedo, WHITE * th.z, cr);
-  tilt = mix(tilt, th.xy, cr);
-  glint = mix(glint, vec3(1.0), cr);
-  gloss = mix(gloss, 0.5, cr);
-  tight = mix(tight, 36.0, cr);
-  fuzz = mix(fuzz, 0.2, cr);
-  height = mix(height, 0.003 + 0.004 * dome(s.x, 0.02), cr);
-  if (cr > 0.5) along = way;
+  // The stitches.
+  embroider(fur.x, facing(fur.x), WHITE, 0.0, 0, true, true, true);
+  embroider(fur.y, facing(fur.y), LINEN, 0.0, 3, true, true, true);
+  embroider(mot.x, facing(mot.x), WHITE, 0.0, g_mode, p_fill, p_edge, p_under);
+  embroider(mot.y, facing(mot.y), LINEN, 0.0, g_mode == 2 ? 0 : g_mode, p_linen, p_linen, false);
+  embroider(mot.z, facing(mot.z), LINEN, g_metal, 3, p_third, p_third, false);
+  {
+    // Letters, in short fill stitches.
+    float ink = smoothstep(0.3, 0.6, max(fur.w, p_linen ? mot.w : 0.0));
+    vec2 dir = vec2(cos(0.35), sin(0.35)), across = vec2(-dir.y, dir.x);
+    float v = dot(c, across) * THREADS, run = dot(c, dir) * THREADS;
+    float g = fract(run / 4.0 + mod(floor(v), 3.0) / 3.0) - 0.5;
+    thread(ink, WHITE, dir, across, fract(v) - 0.5, run, smoothstep(0.36, 0.5, abs(g)), 0.004, 0.45, 0.0);
+  }
 
-  th = laid(c, 1.25, 190.0, 2.5, way);
-  float is = step(0.5, metal);
-  vec3 ore = metal < 1.5 ? GOLD : (metal < 2.5 ? SILVER : COPPER);
-  albedo = mix(albedo, mix(LINEN, ore * 0.55, is) * th.z, cg);
-  tilt = mix(tilt, th.xy, cg);
-  glint = mix(glint, mix(vec3(1.0), ore * 1.6, is), cg);
-  gloss = mix(gloss, mix(0.3, 1.7, is), cg);
-  tight = mix(tight, mix(36.0, 70.0, is), cg);
-  fuzz = mix(fuzz, 0.2 - 0.2 * is, cg);
-  height = mix(height, 0.0045 + 0.003 * dome(s.z, 0.0035), cg);
-  if (cg > 0.5) along = way;
-
-  th = laid(c, -a, 150.0, 7.0, way);
-  albedo = mix(albedo, LINEN * th.z, cb);
-  tilt = mix(tilt, th.xy, cb);
-  glint = mix(glint, vec3(1.0), cb);
-  gloss = mix(gloss, 0.4, cb);
-  tight = mix(tight, 36.0, cb);
-  fuzz = mix(fuzz, 0.2, cb);
-  height = mix(height, 0.003 + 0.004 * dome(s.y, 0.02), cb);
-  if (cb > 0.5) along = way;
-
-  th = laid(c, 0.35, 170.0, 4.0, way);
-  albedo = mix(albedo, WHITE * th.z, ci);
-  tilt = mix(tilt, th.xy, ci);
-  glint = mix(glint, vec3(1.0), ci);
-  gloss = mix(gloss, 0.4, ci);
-  tight = mix(tight, 36.0, ci);
-  fuzz = mix(fuzz, 0.2, ci);
-  height = mix(height, 0.0035, ci);
-  if (ci > 0.5) along = way;
+  if (hoopIndex >= 0) {
+    vec4 ply = textureLod(work, vec3(fract(c / PANEL), float(hoopIndex)), 0.0);
+    vec2 axis = normalize(ply.rg * 255.0 - 128.0 + 0.001);
+    float cover = smoothstep(0.0, 0.12, ply.a);
+    thread(cover, WHITE * ply.b, axis, vec2(-axis.y, axis.x), 0.0, 0.0, 0.0, ply.a * 0.011, ply.b * 0.65, 0.0);
+  }
 
   // The surface: folds, the relief of the embroidery, and each thread.
   vec2 relief = vec2(dFdx(height), dFdy(height)) / pix * 1.6;
@@ -567,18 +1077,17 @@ void main() {
     lit = min(lit, 1.0 - smoothstep(0.0, 0.035, drape(p + toward * d) - stood - rise * d));
   }
   lit = 0.1 + 0.9 * lit;
-  float shade = (1.0 - raised) * (1.0 - smoothstep(-0.002, 0.004, min(min(t.x, t.y), t.z)));
-  lit *= 1.0 - 0.6 * shade;
+  lit *= 1.0 - 0.6 * (1.0 - raised) * (1.0 - smoothstep(-0.002, 0.004, caster));
   float open = clamp(0.78 + stood * 3.5, 0.35, 1.1);
-  open *= mix(1.0, 0.6 + 0.4 * smoothstep(0.0, 0.012, min(min(s.x, s.y), s.z)), 1.0 - raised);
+  open *= mix(1.0, 0.6 + 0.4 * smoothstep(0.0, 0.012, here), 1.0 - raised);
 
   // Light.
   vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
-  float facing = dot(N, L);
-  float wrap = clamp((facing + 0.3) / 1.3, 0.0, 1.0);
+  float turned = dot(N, L);
+  float wrap = clamp((turned + 0.3) / 1.3, 0.0, 1.0);
   vec3 warm = vec3(1.0, 0.93, 0.84) * flame * 3.2 / (1.0 + 2.4 * away);
-  float th2 = dot(T, H);
-  float shine = pow(max(1.0 - th2 * th2, 0.0), tight) * smoothstep(-0.1, 0.3, facing);
+  float th = dot(T, H);
+  float shine = pow(max(1.0 - th * th, 0.0), tight) * smoothstep(-0.1, 0.3, turned);
   float rim = pow(1.0 - clamp(N.z, 0.0, 1.0), 2.0);
   vec3 L2 = normalize(vec3(0.8, -0.45, 0.7) - P);
   vec3 cool = vec3(0.22, 0.27, 0.4) * 0.3 * clamp(0.5 + 0.5 * dot(N, L2), 0.0, 1.0);
@@ -587,6 +1096,29 @@ void main() {
   vec3 seenAs = albedo * (warm * wrap * lit + (cool + dusk) * open)
               + glint * gloss * shine * warm * lit
               + (albedo + 0.012) * fuzz * rim * (warm * lit + cool) * 1.5;
+
+  // The machine at work on this piece.
+  if (hoopIndex >= 0 && address[hoopIndex].z >= 0.0) {
+    float lift = address[hoopIndex].z;
+    vec4 path = (head[hoopIndex] + 0.5) / 400.0;
+    vec2 local = fract(c / PANEL) * PANEL;
+    vec2 dn = local - path.zw;
+    // The loose upper thread bows out before the take-up lever pulls it taut.
+    vec2 span = path.zw - path.xy;
+    if (length(span) > 0.001) {
+      vec2 mid = (path.xy + path.zw) * 0.5 + vec2(-span.y, span.x) * lift * 0.42;
+      float loose = min(seg(local, path.xy, mid, 0.003), seg(local, mid, path.zw, 0.003));
+      seenAs = mix(seenAs, WHITE * (0.6 + lift), 1.0 - smoothstep(-pix, pix, loose));
+    }
+    seenAs *= 0.45 + 0.55 * smoothstep(-0.002, 0.004, machine(dn + toward * (0.008 + lift * 0.014)));
+    float r = length(dn);
+    vec3 n3 = normalize(vec3(dn / max(r, 1e-4) * (r < 0.012 ? r / 0.005 : (r - 0.026) / 0.004), 1.0));
+    vec3 steel = vec3(0.30, 0.31, 0.34) * warm * (0.25 + 0.75 * max(dot(n3, L), 0.0))
+               + warm * 0.9 * pow(max(dot(n3, H), 0.0), 30.0) + 0.02;
+    seenAs = mix(seenAs, steel, 1.0 - smoothstep(-pix, pix, machine(dn)));
+    vec2 eye = dn - vec2(0.0, 0.018 * lift);
+    seenAs = mix(seenAs, vec3(1.35), 1.0 - smoothstep(0.003, 0.003 + pix, length(eye)));
+  }
 
   vec2 v = gl_FragCoord.xy / size - 0.5;
   seenAs *= 1.05 - 0.9 * dot(v, v);
@@ -676,6 +1208,22 @@ function startDemo() {
   };
   write();
 
+  const sew = embroidery(gl, uniform);
+  const watch = document.getElementById('stitches');
+  const view = uniform('watching');
+  let started = null;
+  watch.hidden = false;
+  watch.addEventListener('click', () => {
+    started = started === null ? performance.now() / 1000 : null;
+    document.body.classList.toggle('watching', started !== null);
+    watch.setAttribute('aria-pressed', String(started !== null));
+    watch.textContent = started === null ? 'Embroidery' : 'Back to site';
+    if (still) draw(7000);
+  });
+  window.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && started !== null) watch.click();
+  });
+
   // The cloth is drawn at the screen's own resolution, up to a budget of
   // pixels, and at less if the frames come slowly.
   const PIXELS = 2.5e6;
@@ -700,6 +1248,8 @@ function startDemo() {
   const draw = (now) => {
     fit();
     const seconds = now / 1000;
+    sew(started === null ? seconds : Math.max(0, seconds - started), part, started !== null, canvas.width / canvas.height);
+    gl.uniform1i(view, started !== null);
     gl.uniform2f(at.size, canvas.width, canvas.height);
     gl.uniform1f(at.time, seconds);
     gl.uniform1i(at.part, part);
