@@ -1,5 +1,5 @@
 [workspace]
-members = ["grift-repl", "ruthenian-live"]
+members = ["grift-repl"]
 resolver = "3"
 
 [workspace.package]
