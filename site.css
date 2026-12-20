@@ -365,6 +365,7 @@ textarea:focus { outline: none; border-color: var(--bone); }
 
 /* Leave the cloth and a way back, without losing the reader's place. */
 body.watching { overflow: hidden; }
+body.watching #fx { cursor: ew-resize; }
 .watching header, .watching main { visibility: hidden; }
 .watching #stitches {
   visibility: visible;
@@ -373,4 +374,40 @@ body.watching { overflow: hidden; }
   right: 12px;
   color: var(--bone);
   border-color: var(--dust);
+}
+.watching #ison {
+  visibility: visible;
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  color: var(--ash);
+  border-color: var(--iron);
+}
+#marginalium {
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  text-align: center;
+  pointer-events: none;
+  z-index: 2;
+  padding: 6px 14px;
+  background: radial-gradient(ellipse at center, rgba(5, 4, 4, 0.72) 0%, rgba(5, 4, 4, 0) 78%);
+  transition: opacity 1.1s ease;
+  opacity: 0.88;
+  max-width: min(92vw, 680px);
+}
+#marginalium.quiet { opacity: 0.28; }
+#marginalium .m-title {
+  font: 400 17px/1.25 var(--ustav);
+  letter-spacing: 0.04em;
+  color: var(--bone);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+}
+#marginalium .m-hint {
+  margin-top: 3px;
+  font: 400 11px/1.3 var(--mono);
+  letter-spacing: 0.08em;
+  color: var(--dust);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
 }

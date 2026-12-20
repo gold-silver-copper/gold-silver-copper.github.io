@@ -29,9 +29,18 @@ const SEWN_WORDS = [
 // The atlas of words is this many of its row heights wide.
 const ATLAS_SPAN = 32;
 
-// Digitise a cross in hoop coordinates (400 units across, y upwards).
+// Digitise a liturgical motif in hoop coordinates (400x600 units, y upwards).
+// 15 families: 12 cross traditions + Chi-Rho in braided wreath + Golgotha + Six-Winged Seraph.
 // A move without thread is a trim and jump, not a line across the work.
 // style: 0 = white silk, 1 = linen, 2 = metallic ore, 3 = couched high-sheen metal.
+const MOTIF_NAMES = [
+  'Greek Cross', 'Three-Barred Great Schema Cross', 'Patriarchal Cross', 'Orthodox Slanted-Foot Cross',
+  'Anchor Cross', 'Saltire Cross', 'Jerusalem Cross', 'Flowering Cross',
+  'Cross of St. Euphrosyne', 'Bolnisi Cross', 'Armenian Khachkar', 'Coptic Pierced Cross',
+  'Chi-Rho in Braided Wreath', 'Golgotha with Lance & Reed', 'Six-Winged Seraph',
+];
+const ORE_NAMES = ['', 'gold', 'silver', 'copper'];
+
 function punchCross(seed) {
   const tape = [];
   let last = [200, 300];
@@ -73,6 +82,19 @@ function punchCross(seed) {
         for (const p of row) move(p, 3.5, silk, style);
       }
     }
+  }
+  // Curved satin ribbon along an arc (used for Chi-Rho loop & Seraph feathers).
+  function curvedSatin(pts, r0, r1, silk = 0.94, style = 0) {
+    if (pts.length < 2) return;
+    run(pts, 2.6, 0.46, false, 1);
+    const out = [];
+    for (let i = 0; i < pts.length; i++) {
+      const p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(pts.length - 1, i + 1)];
+      const dx = p1[0] - p0[0], dy = p1[1] - p0[1], len = Math.hypot(dx, dy) || 1;
+      const t = i / (pts.length - 1), w = r0 + (r1 - r0) * t, s = i % 2 ? 1 : -1;
+      out.push([pts[i][0] - s * w * dy / len, pts[i][1] + s * w * dx / len]);
+    }
+    run(out, 3.7, silk, false, style);
   }
   // Couched goldwork (v prikrep): parallel metallic bars tacked by staggered diamond ties.
   function couchedBar(a, b, radius, flare = 0, style = 3) {
@@ -140,14 +162,117 @@ function punchCross(seed) {
     run(samples(24, t => at(turns * t, 0)), 2.8, 0.46, false, 1);
     run(samples(135, (t, i) => at(turns * (1 - t), i % 2 ? 5 : -5)), 3.7, 0.84, false, style);
   }
-  // 12 families: Greek, three-barred, patriarchal, slanted foot, anchor,
-  // saltire, Jerusalem, flowering, Euphrosyne, Bolnisi, Khachkar, Coptic.
-  const family = seed % 12;
+  // 15 families: 12 cross traditions + Chi-Rho wreath + Golgotha + Six-Winged Seraph.
+  const family = ((seed % 15) + 15) % 15;
   const end = family === 6 ? 2 : (family >= 8 ? 0 : (seed >> 4 & 7));
   const equal = family === 0 || family === 5 || family === 6 || family === 9 || family === 11;
   const y = equal ? 300 : 366;
   const span = equal ? 116 : 98;
   const richMetal = (seed & 2048) !== 0;
+
+  if (family === 12) {
+    // Chi-Rho monogram inside an interlaced Byzantine braided laurel wreath.
+    braidRing(200, 300, 124, 2);
+    for (let i = 0; i < 16; i++) {
+      const a = (i + 0.5) * Math.PI / 8;
+      const bx = 200 + 132 * Math.cos(a), by = 300 + 132 * Math.sin(a);
+      const tx = 200 + 148 * Math.cos(a + 0.14), ty = 300 + 148 * Math.sin(a + 0.14);
+      column([bx, by], [tx, ty], 4.2, -1.5, 0.86, i % 2 ? 1 : 0);
+    }
+    glory(200, 300, 22, 82, 2);
+    // Diagonal Chi arms with couched metallic core.
+    column([126, 214], [274, 386], 10, 0, 0.96, 0);
+    column([274, 214], [126, 386], 10, 0, 0.96, 0);
+    couchedBar([142, 232], [258, 368], 3.2, 0, 3);
+    couchedBar([258, 232], [142, 368], 3.2, 0, 3);
+    // Upright Rho staff + flared base + turning-rail curved Rho loop.
+    column([200, 194], [200, 412], 10.5, 0, 1, 0);
+    column([178, 194], [222, 194], 5.5, 0, 0.94, 0);
+    const loopPts = samples(68, t => {
+      const a = Math.PI * 0.5 - Math.PI * t;
+      return [200 + 44 * Math.cos(a), 368 + 38 * Math.sin(a)];
+    });
+    curvedSatin(loopPts, 8.5, 8.5, 0.96, 0);
+    knot(200, 416, 6.2, 3);
+    // Cardinal laurel pearls & Alpha/Omega side bosses.
+    for (const [cx, cy] of [[200, 434], [200, 166], [68, 300], [332, 300]]) knot(cx, cy, 7.2, 3);
+    ring(112, 300, 14, true, 2);
+    ring(288, 300, 14, true, 2);
+    tape.name = MOTIF_NAMES[family];
+    tape.technique = 'braided wreath & couched satin';
+    return tape;
+  }
+
+  if (family === 13) {
+    // Golgotha / Calvary: three-stepped base, Adam's skull, 8-pointed cross, Lance & Sponge-reed.
+    // Three steps of Golgotha.
+    column([118, 108], [282, 108], 10, 0, 0.82, 1);
+    column([142, 132], [258, 132], 10, 0, 0.88, 0);
+    column([164, 156], [236, 156], 9.5, 0, 0.94, 0);
+    couchedBar([170, 156], [230, 156], 3.2, 0, 3);
+    // Adam's skull & crossed bones tucked at the base of the steps.
+    ring(200, 126, 15, true, 1);
+    knot(194, 128, 3.2, 0);
+    knot(206, 128, 3.2, 0);
+    run([[174, 96], [226, 114]], 3.4, 0.84, true, 1);
+    run([[226, 96], [174, 114]], 3.4, 0.84, true, 1);
+    // Radiant glory behind the crossing.
+    glory(200, 372, 22, 84, 2);
+    // 8-pointed Great Schema Cross.
+    column([200, 166], [200, 486], 10.5, 0, 1, 0);
+    couchedBar([200, 184], [200, 470], 3.4, 0, 3);
+    column([152, 438], [248, 438], 7.5, 0, 0.96, 0);
+    column([106, 372], [294, 372], 10.5, 0, 1, 0);
+    couchedBar([118, 372], [282, 372], 3.4, 0, 3);
+    column([158, 254], [242, 218], 8.5, 0, 0.96, 0);
+    for (const [kx, ky] of [[200, 492], [100, 372], [300, 372]]) knot(kx, ky, 6.2, 3);
+    // Lance (Kopie) on the left & Sponge-reed (Trost') on the right.
+    run([[150, 166], [96, 396]], 4.0, 0.92, true, 2);
+    column([96, 396], [88, 428], 7.5, -5.5, 0.95, 3);
+    run([[250, 166], [304, 396]], 4.0, 0.92, true, 2);
+    column([295, 404], [316, 404], 9.0, 0, 0.86, 1);
+    knot(306, 420, 4.5, 2);
+    tape.name = MOTIF_NAMES[family];
+    tape.technique = 'satin, couched metal & cord';
+    return tape;
+  }
+
+  if (family === 14) {
+    // Six-Winged Seraph: feathered satin fans radiating from a braided halo.
+    braidRing(200, 310, 40, 3);
+    // Stylized seraphic face (linen oval + calm eyes + crown pearl).
+    column([200, 290], [200, 330], 16, 0, 0.82, 1);
+    knot(192, 314, 3.2, 0);
+    knot(208, 314, 3.2, 0);
+    knot(200, 354, 5.5, 3);
+    // Helper for a feathered satin wing fan of 5 overlapping plumes.
+    function wingFan(ox, oy, baseAngle, spread, len, side) {
+      for (let f = 0; f < 5; f++) {
+        const u = f / 4;
+        const a = baseAngle + side * (u - 0.5) * spread;
+        const fLen = len * (0.76 + 0.28 * Math.sin(Math.PI * (0.18 + 0.72 * u)));
+        const curve = side * (0.28 + 0.16 * u);
+        const pts = samples(Math.max(42, Math.ceil(fLen / 2.6)), t => {
+          const ang = a + curve * t * t;
+          const r = t * fLen;
+          return [ox + r * Math.cos(ang), oy + r * Math.sin(ang)];
+        });
+        curvedSatin(pts, 4.5, 8.2 - u * 1.4, f % 2 ? 0.96 : 0.86, f === 2 ? 2 : (f % 2 ? 0 : 1));
+        const tip = pts[pts.length - 1];
+        if (f === 1 || f === 3) knot(tip[0], tip[1], 4.2, 2);
+      }
+    }
+    // Upper pair overarching overhead, middle pair sweeping wide, lower pair folded downward.
+    for (const s of [-1, 1]) {
+      wingFan(200 + s * 22, 342, Math.PI * 0.5 - s * 0.24, 0.52, 146, s);
+      wingFan(200 + s * 36, 310, (s > 0 ? 0 : Math.PI) + s * 0.08, 0.58, 128, s);
+      wingFan(200 + s * 22, 274, -Math.PI * 0.5 + s * 0.22, 0.50, 162, s);
+    }
+    ring(200, 310, 48, false, 2);
+    tape.name = MOTIF_NAMES[family];
+    tape.technique = 'feathered satin & metallic quills';
+    return tape;
+  }
 
   // Radiant glory or halo ring behind the arms.
   if (family === 9) braidRing(200, y, 128, 3);
@@ -272,6 +397,8 @@ function punchCross(seed) {
       column([x, v - 15], [x, v + 15], 4, 0, 0.72, qStyle);
     }
   }
+  tape.name = MOTIF_NAMES[family];
+  tape.technique = (family === 8 || family === 9 || richMetal) ? 'couched goldwork & satin' : 'satin & laid cord';
   return tape;
 }
 
@@ -319,8 +446,9 @@ function hoop(seed) {
       }
     }
   }
-  return (progress, upload) => {
-    const target = progress * duration;
+  const step = (progress, upload) => {
+    const clamped = Math.max(0, Math.min(1, progress));
+    const target = clamped * duration;
     function dirty(s) {
       const pad = Math.ceil((s.width || 0) / 2) + 2;
       low = Math.max(0, Math.min(low, Math.floor(Math.min(s.from[1], s.to[1]) - pad)));
@@ -357,6 +485,14 @@ function hoop(seed) {
     low = 600;
     high = 0;
     const s = tape[next];
+    step.status = {
+      index: next,
+      total: tape.length,
+      progress: clamped,
+      name: tape.name || 'Great Schema Cross',
+      technique: tape.technique || 'satin stitch',
+      finished: !s,
+    };
     if (!s) return null;
     const phase = (target - elapsed) / s.beats;
     // Feed only with the needle clear; dwell at the new hole for penetration and take-up.
@@ -368,8 +504,14 @@ function hoop(seed) {
       anchor: s.width ? s.from : tip,
       lift: s.width ? Math.max(0, Math.sin(Math.PI * phase / 0.8)) : 1,
       style: s.style || 0,
+      index: next,
+      total: tape.length,
+      phase,
+      isJump: !s.width,
     };
   };
+  step.status = { index: 0, total: tape.length, progress: 0, name: tape.name, technique: tape.technique, finished: false };
+  return step;
 }
 
 // Twelve reusable hoops cover the odd columns around the camera. Slices 0..11
@@ -383,10 +525,11 @@ function embroidery(gl) {
   gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 400, 600, 24);
   gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  return (seconds, part, watching, aspect) => {
+  return (seconds, part, watching, aspect, studio) => {
     gl.activeTexture(gl.TEXTURE1);
     addresses.fill(0);
     styles.fill(0);
+    let watchInfo = null;
     const row = watching ? 0 : Math.floor(seconds * 0.014 / 1.5);
     for (let y = row - 1; y <= row + 1; y++) for (const x of [-3, -1, 1, 3]) {
       if (watching ? x !== 1 || y !== 0 : Math.abs(x) > 0.775 * aspect + 0.74) continue;
@@ -394,21 +537,32 @@ function embroidery(gl) {
       const k = index * 4;
       const clock = watching ? seconds / 56 : seconds / 64 + (x + 3) * 0.19 + (y + 3) * 0.47;
       const cycle = Math.floor(clock), age = clock - cycle;
-      const seed = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(part, 83492791) ^ Math.imul(cycle, 2654435761)) >>> 0;
+      const autoSeed = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(part, 83492791) ^ Math.imul(cycle, 2654435761)) >>> 0;
+      const seed = (watching && studio && studio.seedOverride !== null) ? studio.seedOverride : autoSeed;
       if (slots[index]?.seed !== seed) slots[index] = { seed, sew: hoop(seed) };
-      const progress = still ? 1 : Math.min(1, age / (watching ? 0.8 : 0.56), (1 - age) / 0.08);
+      let progress = still ? 1 : Math.min(1, age / (watching ? 0.8 : 0.56), (1 - age) / 0.08);
+      if (watching && studio && studio.manualProgress !== null) progress = studio.manualProgress;
       const needle = slots[index].sew(progress, (start, count, data, matData) => {
         gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, start, index, 400, count, 1, gl.RGBA, gl.UNSIGNED_BYTE, data);
         gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, start, 12 + index, 400, count, 1, gl.RGBA, gl.UNSIGNED_BYTE, matData);
       });
-      const ore = 1 + ((seed >>> 10) % 3);
-      addresses.set([x, y, needle && age < 0.92 ? needle.lift : -1, ore], k);
+      const ore = (watching && studio && studio.oreOverride) ? studio.oreOverride : (1 + ((seed >>> 10) % 3));
+      const showNeedle = needle && (watching && studio && studio.manualProgress !== null ? true : age < 0.92);
+      addresses.set([x, y, showNeedle ? needle.lift : -1, ore], k);
       if (needle) {
         heads.set([...needle.anchor, ...needle.tip], k);
         styles[index] = needle.style;
       }
+      if (watching) {
+        watchInfo = {
+          seed,
+          ore,
+          needle,
+          ...slots[index].sew.status,
+        };
+      }
     }
-    return { addresses, heads, styles };
+    return { addresses, heads, styles, watchInfo };
   };
 }
 
@@ -425,6 +579,7 @@ uniform vec2 size;         // of the cloth's picture, in its own pixels
 uniform float time;        // seconds
 uniform bool watching;     // only the hoop is in view
 uniform float probe;       // 1 when the page asks for the known answer
+uniform vec3 loupe;        // watching macro loupe: focus xy + zoom (>= 1)
 uniform vec4 address[12];  // which panel each hoop is on, and its needle's lift
 
 const vec4 KNOWN = vec4(0.25, 0.5, 0.75, 1.0);
@@ -483,12 +638,14 @@ vec2 cloth(vec2 p) {
 // Where this pixel is on the screen, and (c) on the cloth.
 vec2 look(out vec2 c) {
   vec2 p = (gl_FragCoord.xy - 0.5 * size) / size.y;
-  // Keep the whole hoop in view even on portrait screens.
+  // Keep the whole hoop in view even on portrait screens, with optional macro loupe zoom.
   float scale = watching ? max(1.0, 1.12 * size.y / (size.x * ZOOM)) : 1.0;
-  pix = scale * ZOOM / size.y;
-  c = cloth(p * scale);
+  float z = watching ? max(loupe.z, 1.0) : 1.0;
+  pix = scale * ZOOM / (size.y * z);
+  vec2 pz = watching ? (p / z + loupe.xy) : p;
+  c = cloth(pz * scale);
   if (watching) c += vec2(1.0 - 0.2 * sin(time * 0.017), 0.75 - time * 0.014);
-  return p;
+  return pz;
 }
 // Which hoop the machine has on the panel at c, or -1.
 int hoopAt(vec2 c) {
@@ -2220,7 +2377,7 @@ function samplerPanel(seed) {
   const ctx = canvas.getContext('2d');
   const cloth = ctx.createImageData(400, 600);
   const ORES = [[230, 190, 92], [218, 222, 232], [212, 130, 82]];
-  let cycle = -1, sew, ore = ORES[0];
+  let lastKey = '', sew, ore = ORES[0];
   function upload(row, count, data, matData) {
     for (let i = 0; i < data.length; i += 4) {
       const x = (i / 4) % 400, y = row + Math.floor(i / 1600);
@@ -2241,22 +2398,28 @@ function samplerPanel(seed) {
       cloth.data[k + 3] = 255;
     }
   }
-  return clock => {
-    if (cycle !== Math.floor(clock)) {
-      cycle = Math.floor(clock);
-      const curSeed = (seed ^ Math.imul(cycle, 2654435761)) >>> 0;
-      ore = ORES[(curSeed >>> 10) % 3];
+  return (clock, override) => {
+    const cyc = Math.floor(clock);
+    const curSeed = override && override.seedOverride !== null ? override.seedOverride : ((seed ^ Math.imul(cyc, 2654435761)) >>> 0);
+    const oreId = override && override.oreOverride ? override.oreOverride : (1 + ((curSeed >>> 10) % 3));
+    const key = `${curSeed}:${oreId}`;
+    if (lastKey !== key) {
+      lastKey = key;
+      ore = ORES[oreId - 1];
       sew = hoop(curSeed);
     }
-    const age = clock - cycle;
-    const needle = sew(still ? 1 : Math.min(1, age / 0.8, (1 - age) / 0.08), upload);
+    const age = clock - cyc;
+    const progress = override && override.manualProgress !== null
+      ? override.manualProgress
+      : (still ? 1 : Math.min(1, age / 0.8, (1 - age) / 0.08));
+    const needle = sew(progress, upload);
     ctx.putImageData(cloth, 0, 0);
-    if (needle && age < 0.8) {
-      const {tip: [x, y], anchor: [u, v], lift} = needle;
+    if (needle && (override && override.manualProgress !== null ? true : age < 0.8)) {
+      const { tip: [x, y], anchor: [u, v], lift, style } = needle;
       ctx.beginPath();
       ctx.moveTo(u, 599 - v);
       ctx.quadraticCurveTo((x + u) / 2 - lift * (y - v), 599 - (y + v) / 2 - lift * (x - u), x, 599 - y);
-      ctx.strokeStyle = '#eee';
+      ctx.strokeStyle = style >= 2 ? `rgb(${ore[0]},${ore[1]},${ore[2]})` : (style === 1 ? '#b8b2a6' : '#eee');
       ctx.lineWidth = 2;
       ctx.stroke();
       ctx.beginPath();
@@ -2267,18 +2430,24 @@ function samplerPanel(seed) {
       ctx.fillStyle = '#fff';
       ctx.fillRect(x - 2, 597 - y, 4, 4);
     }
+    if (override && override.onStatus) {
+      override.onStatus({ seed: curSeed, ore: oreId, needle, ...sew.status });
+    }
     return canvas;
   };
 }
 
 // The cloth by Canvas 2D, for where WebGL is missing or cannot be trusted:
 // three hoops of the same stitch tape, tiled behind the page.
-function canvasCloth(canvas) {
+function canvasCloth(canvas, studio) {
   const ctx = canvas.getContext('2d', { alpha: false });
   const panels = [73856093, 19349663, 83492791].map(samplerPanel);
   const start = performance.now();
-  let opened = start, part = 0, watching = false;
+  let opened = start, part = 0, watching = false, clockSec = 0, lastNow = start;
   function draw(now) {
+    const dt = Math.min(0.25, Math.max(0, (now - lastNow) / 1000));
+    lastNow = now;
+    if (!(watching && studio && studio.paused)) clockSec += dt;
     const scale = Math.min(2, Math.sqrt(2.5e6 / (innerWidth * innerHeight)));
     const w = Math.round(innerWidth * scale), h = Math.round(innerHeight * scale);
     if (canvas.width !== w || canvas.height !== h) {
@@ -2288,8 +2457,14 @@ function canvasCloth(canvas) {
     ctx.fillStyle = '#050404';
     ctx.fillRect(0, 0, w, h);
     if (watching) {
-      const width = Math.min(w, h / 1.5);
-      ctx.drawImage(panels[0](Math.max(0, now - opened) / 56000), (w - width) / 2, (h - width * 1.5) / 2, width, width * 1.5);
+      const zoom = studio && studio.loupe ? 2.2 : 1;
+      const width = Math.min(w, h / 1.5) * zoom;
+      const tile = panels[0](clockSec / 56, studio);
+      ctx.drawImage(tile, (w - width) / 2, (h - width * 1.5) / 2, width, width * 1.5);
+      if (studio && studio.saveRequested) {
+        studio.saveRequested = false;
+        studio.capture?.(canvas);
+      }
       return;
     }
     const clock = (now - start) / 56000 + part * 5;
@@ -2328,16 +2503,19 @@ function canvasCloth(canvas) {
     setWatching(active) {
       watching = active;
       opened = performance.now();
+      clockSec = 0;
+      lastNow = opened;
       draw(opened);
     },
+    redraw() { draw(performance.now()); },
   };
 }
 
-// The cloth by WebGL: six small programs, each drawing a full screen from
+// The cloth by WebGL: nine small programs, each drawing a full screen from
 // what the one before left. Nothing is returned if the browser has no
 // WebGL 2, cannot draw to half floats, or gives a wrong answer when asked
 // a known one; `lost` is called if the context is taken away later.
-function glCloth(canvas, lost, insist) {
+function glCloth(canvas, lost, insist, studio) {
   // Some graphics drivers compile a big shader into one that halts the
   // GPU. So each program is first asked for a known colour on a few
   // pixels, and a wrong answer is remembered for as long as the shaders
@@ -2541,6 +2719,9 @@ function glCloth(canvas, lost, insist) {
   let part = 0;
   let arrived = -10;
   let started = null;   // when the hoop was brought into view, or null
+  let watchClock = 0;
+  let lastDraw = performance.now();
+  let loupeX = 0, loupeY = 0, loupeZ = 1;
   let checkedFirst = false;
   let ptrX = 0, ptrY = 0, tgtX = 0, tgtY = 0;
   const born = performance.now();
@@ -2575,14 +2756,35 @@ function glCloth(canvas, lost, insist) {
     if (over) return;
     fit();
     const { width, height } = canvas;
+    const dt = Math.min(0.25, Math.max(0, (now - lastDraw) / 1000));
+    lastDraw = now;
     const seconds = now / 1000;
     const watching = started !== null;
-    const hoops = sew(watching ? Math.max(0, seconds - started) : seconds, part, watching, width / height);
+    if (watching && !(studio && studio.paused)) watchClock += dt;
+    const hoops = sew(watching ? watchClock : seconds, part, watching, width / height, studio);
+    if (watching && hoops.watchInfo && studio && studio.onStatus) studio.onStatus(hoops.watchInfo);
+
+    // Smooth macro loupe zoom tracking the active needle eye in ?view=embroidery.
+    const wantLoupe = watching && studio && studio.loupe;
+    const tgtZ = wantLoupe ? 2.75 : 1.0;
+    let tgtLx = 0, tgtLy = 0;
+    if (wantLoupe && hoops.watchInfo?.needle?.tip) {
+      const [tx, ty] = hoops.watchInfo.needle.tip;
+      const scale = Math.max(1.0, 1.12 * height / (width * 1.55));
+      tgtLx = Math.max(-0.28, Math.min(0.28, (tx / 400 - 0.5) / (1.55 * scale)));
+      tgtLy = Math.max(-0.38, Math.min(0.38, (ty / 400 - 0.75) / (1.55 * scale)));
+    }
+    const kL = still ? 1 : 0.1;
+    loupeZ += (tgtZ - loupeZ) * kL;
+    loupeX += (tgtLx - loupeX) * kL;
+    loupeY += (tgtLy - loupeY) * kL;
+
     for (const name of ['borders', 'pattern', 'ground', 'stitch', 'light', 'machine']) {
       const pass = programs[name];
       gl.useProgram(pass.program);
       gl.uniform1f(pass.at('time'), seconds);
       gl.uniform1i(pass.at('watching'), watching);
+      gl.uniform3f(pass.at('loupe'), loupeX, loupeY, loupeZ);
       gl.uniform4fv(pass.at('address'), hoops.addresses);
     }
     gl.useProgram(programs.borders.program);
@@ -2618,6 +2820,11 @@ function glCloth(canvas, lost, insist) {
     gl.useProgram(programs.final.program);
     gl.uniform1f(programs.final.at('time'), seconds);
     run('final', null, width, height, framed);
+    if (studio && studio.saveRequested) {
+      studio.saveRequested = false;
+      gl.finish();
+      studio.capture?.(canvas);
+    }
     if (!checkedFirst) {
       checkedFirst = true;
       const err = gl.getError();
@@ -2687,18 +2894,31 @@ function glCloth(canvas, lost, insist) {
     },
     setWatching(active) {
       started = active ? performance.now() / 1000 : null;
+      watchClock = 0;
+      lastDraw = performance.now();
+      if (!active) { loupeX = 0; loupeY = 0; loupeZ = 1; }
       if (still) once();
     },
+    resetClock() { watchClock = 0; lastDraw = performance.now(); if (still) once(); },
+    redraw() { if (still) once(); },
   };
 }
 
 // The cloth and the button that brings the hoop into view. WebGL sews it
 // if it can be trusted to, Canvas 2D if not; ?view=canvas, ?view=webgl and
 // ?view=plain choose by hand, and ?view=embroidery opens on the hoop.
-function startDemo() {
+function startDemo(foley) {
   let canvas = document.getElementById('fx');
   const watch = document.getElementById('stitches');
-  const mode = new URLSearchParams(location.search).get('view');
+  const marg = document.getElementById('marginalium');
+  const margTitle = marg?.querySelector('.m-title');
+  const params = new URLSearchParams(location.search);
+  const mode = params.get('view');
+  const parseSeed = (raw) => {
+    if (!raw) return null;
+    const n = /^\d+$/.test(raw) ? Number(raw) : parseInt(raw, 36);
+    return Number.isFinite(n) && n >= 0 ? (n >>> 0) : null;
+  };
   watch.hidden = false;
   if (mode === 'plain') {
     canvas.hidden = true;
@@ -2707,30 +2927,166 @@ function startDemo() {
   }
 
   let part = 0, watching = mode === 'embroidery', cloth = null;
+  let lastInfo = null, quietTimer = null;
+
+  const wakeMarginalium = () => {
+    if (!marg) return;
+    marg.classList.remove('quiet');
+    clearTimeout(quietTimer);
+    quietTimer = setTimeout(() => marg.classList.add('quiet'), 5000);
+  };
+
+  const syncUrl = () => {
+    if (!watching) return;
+    const url = new URL(location.href);
+    url.searchParams.set('view', 'embroidery');
+    if (studio.seedOverride !== null) url.searchParams.set('seed', studio.seedOverride.toString(36));
+    else url.searchParams.delete('seed');
+    try { history.replaceState(null, '', url); } catch { /* ignore */ }
+  };
+
+  const studio = {
+    seedOverride: parseSeed(params.get('seed')),
+    oreOverride: 0,
+    paused: false,
+    manualProgress: null,
+    loupe: false,
+    saveRequested: false,
+    capture(target) {
+      const seedTag = lastInfo ? lastInfo.seed.toString(36) : 'robe';
+      target.toBlob((blob) => {
+        if (!blob) return;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `great-schema-${seedTag}.png`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      }, 'image/png');
+    },
+    onStatus(info) {
+      lastInfo = info;
+      if (margTitle && watching) {
+        const ore = ORE_NAMES[info.ore] || 'gold';
+        const tags = [];
+        if (studio.paused || studio.manualProgress !== null) tags.push('paused');
+        if (studio.loupe) tags.push('loupe 2.7×');
+        const extra = tags.length ? ` · ${tags.join(' · ')}` : '';
+        margTitle.textContent = `${info.name} · ${info.technique} (${ore}) · ${info.index.toLocaleString()} / ${info.total.toLocaleString()}${extra}`;
+      }
+      foley?.onStitch(info, watching);
+    },
+  };
+
   // A canvas that has given a WebGL context gives no other, so Canvas 2D
   // sews on a fresh one.
   const fallBack = () => {
     const fresh = canvas.cloneNode(false);
     canvas.replaceWith(fresh);
     canvas = fresh;
-    cloth = canvasCloth(canvas);
+    cloth = canvasCloth(canvas, studio);
     cloth.setPart(part);
     cloth.setWatching(watching);
   };
-  if (mode !== 'canvas') cloth = glCloth(canvas, fallBack, mode === 'webgl');
+  if (mode !== 'canvas') cloth = glCloth(canvas, fallBack, mode === 'webgl', studio);
   if (!cloth) fallBack();
+
+  const scrubBy = (delta) => {
+    const cur = studio.manualProgress !== null ? studio.manualProgress : (lastInfo ? lastInfo.progress : 0);
+    studio.manualProgress = Math.max(0, Math.min(1, cur + delta));
+    studio.paused = true;
+    wakeMarginalium();
+    cloth.redraw?.();
+  };
+
+  // Pointer drag and mouse wheel scrub the stitch tape (forward = sew, backward = unpick).
+  let dragging = false, dragX = 0;
+  window.addEventListener('pointerdown', (e) => {
+    if (!watching || e.target !== canvas || e.button !== 0) return;
+    dragging = true;
+    dragX = e.clientX;
+    if (studio.manualProgress === null) studio.manualProgress = lastInfo ? lastInfo.progress : 0;
+    studio.paused = true;
+    wakeMarginalium();
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!dragging || !watching) return;
+    const dx = e.clientX - dragX;
+    dragX = e.clientX;
+    scrubBy(dx / Math.max(360, window.innerWidth * 0.65));
+  });
+  window.addEventListener('pointerup', () => { dragging = false; });
+  window.addEventListener('pointercancel', () => { dragging = false; });
+  window.addEventListener('wheel', (e) => {
+    if (!watching) return;
+    e.preventDefault();
+    scrubBy(-e.deltaY * 0.00035);
+  }, { passive: false });
 
   const setView = (active) => {
     watching = active;
     document.body.classList.toggle('watching', active);
     watch.setAttribute('aria-pressed', String(active));
     watch.textContent = active ? 'Back to site' : 'Embroidery';
+    if (marg) marg.hidden = !active;
+    if (!active) {
+      studio.paused = false;
+      studio.manualProgress = null;
+      studio.loupe = false;
+      clearTimeout(quietTimer);
+    } else {
+      wakeMarginalium();
+    }
     cloth.setWatching(active);
   };
   watch.addEventListener('click', () => setView(!watching));
+
   window.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && watching) setView(false);
+    if (!watching) return;
+    const k = event.key;
+    if (k === 'Escape') {
+      setView(false);
+    } else if (k === ' ') {
+      event.preventDefault();
+      if (studio.paused || studio.manualProgress !== null) {
+        studio.paused = false;
+        studio.manualProgress = null;
+      } else {
+        studio.paused = true;
+        studio.manualProgress = lastInfo ? lastInfo.progress : 0;
+      }
+      wakeMarginalium();
+      cloth.redraw?.();
+    } else if (k === 'ArrowRight') {
+      event.preventDefault();
+      scrubBy(event.shiftKey ? 0.05 : 0.012);
+    } else if (k === 'ArrowLeft') {
+      event.preventDefault();
+      scrubBy(event.shiftKey ? -0.05 : -0.012);
+    } else if (k === 'n' || k === 'N') {
+      const base = studio.seedOverride !== null ? studio.seedOverride : (lastInfo ? lastInfo.seed : 0);
+      // Step by 1 + a large multiple of 15 so every press visits the next motif family with fresh ornament bits.
+      studio.seedOverride = ((base + 1 + 15 * 137) >>> 0);
+      studio.manualProgress = null;
+      studio.paused = false;
+      cloth.resetClock?.();
+      syncUrl();
+      wakeMarginalium();
+    } else if (k === 'm' || k === 'M') {
+      const curOre = studio.oreOverride || (lastInfo ? lastInfo.ore : 1);
+      studio.oreOverride = (curOre % 3) + 1;
+      wakeMarginalium();
+      cloth.redraw?.();
+    } else if (k === 'z' || k === 'Z') {
+      studio.loupe = !studio.loupe;
+      wakeMarginalium();
+      cloth.redraw?.();
+    } else if (k === 's' || k === 'S') {
+      studio.saveRequested = true;
+      wakeMarginalium();
+      cloth.redraw?.();
+    }
   });
+
   setView(watching);
   return (index) => {
     part = index;
@@ -3041,11 +3397,64 @@ function startIson() {
         tone.stop(now + lasts);
       }
     };
-    return { context, out, strike };
+    // Precomputed short white-noise buffer for subtle mechanical sewing Foley.
+    const noiseBuf = context.createBuffer(1, Math.floor(context.sampleRate * 0.12), context.sampleRate);
+    const ch = noiseBuf.getChannelData(0);
+    for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+
+    const thump = (gainMul) => {
+      const now = context.currentTime;
+      const osc = context.createOscillator();
+      const g = context.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(118, now);
+      osc.frequency.exponentialRampToValueAtTime(52, now + 0.032);
+      g.gain.setValueAtTime(0.055 * gainMul, now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.038);
+      osc.connect(g).connect(out);
+      osc.start(now);
+      osc.stop(now + 0.04);
+    };
+
+    const drawSilk = (metallic, gainMul) => {
+      const now = context.currentTime;
+      const src = context.createBufferSource();
+      src.buffer = noiseBuf;
+      const flt = context.createBiquadFilter();
+      flt.type = 'bandpass';
+      flt.frequency.setValueAtTime(metallic ? 4100 : 2300, now);
+      flt.Q.value = metallic ? 4.2 : 2.2;
+      const g = context.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime((metallic ? 0.026 : 0.022) * gainMul, now + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
+      src.connect(flt).connect(g).connect(out);
+      src.start(now);
+      src.stop(now + 0.06);
+    };
+
+    const snip = (gainMul) => {
+      const now = context.currentTime;
+      const src = context.createBufferSource();
+      src.buffer = noiseBuf;
+      const flt = context.createBiquadFilter();
+      flt.type = 'highpass';
+      flt.frequency.value = 6400;
+      const g = context.createGain();
+      g.gain.setValueAtTime(0.042 * gainMul, now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.018);
+      src.connect(flt).connect(g).connect(out);
+      src.start(now);
+      src.stop(now + 0.022);
+    };
+
+    return { context, out, strike, thump, drawSilk, snip };
   };
 
+  let active = false;
   button.addEventListener('click', () => {
     const on = button.getAttribute('aria-pressed') !== 'true';
+    active = on;
     button.setAttribute('aria-pressed', String(on));
     if (on) {
       audio ??= build();
@@ -3058,6 +3467,51 @@ function startIson() {
       audio.out.gain.setTargetAtTime(0, audio.context.currentTime, 0.3);
     }
   });
+
+  // Procedural mechanical sewing Foley coupled to the active hoop's stitch phase.
+  let prevIdx = -1, prevPhase = 0, prevFinished = false, prevSeed = -1, lastFoley = 0;
+  return {
+    onStitch(info, isWatching) {
+      if (!active || !audio || audio.context.state !== 'running') return;
+      const now = performance.now();
+      const gainMul = isWatching ? 1.0 : 0.25;
+      if (info.seed !== prevSeed) {
+        prevSeed = info.seed;
+        prevIdx = info.index;
+        prevPhase = info.needle ? info.needle.phase : 0;
+        prevFinished = info.finished;
+        return;
+      }
+      if (info.finished && !prevFinished) {
+        prevFinished = true;
+        audio.strike();
+        return;
+      }
+      prevFinished = info.finished;
+      const n = info.needle;
+      if (!n) return;
+      if (now - lastFoley < 55) {
+        prevIdx = n.index;
+        prevPhase = n.phase;
+        return;
+      }
+      if (n.index !== prevIdx) {
+        if (n.isJump) audio.snip(gainMul);
+        else audio.thump(gainMul);
+        lastFoley = now;
+      } else if (!n.isJump) {
+        if (prevPhase < 0.14 && n.phase >= 0.14) {
+          audio.thump(gainMul);
+          lastFoley = now;
+        } else if (prevPhase < 0.58 && n.phase >= 0.58) {
+          audio.drawSilk(n.style >= 2, gainMul);
+          lastFoley = now;
+        }
+      }
+      prevIdx = n.index;
+      prevPhase = n.phase;
+    },
+  };
 }
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -3069,9 +3523,9 @@ onFirstOpen.ratatui = () => {
   terminal.src = terminal.dataset.src;
 };
 
-const setPart = startDemo();
+const foley = startIson();
+const setPart = startDemo(foley);
 startTabs(setPart);
-startIson();
 
 // The old site kept itself in a service worker's cache. This one does not
 // need one, so the old worker and its caches go.
