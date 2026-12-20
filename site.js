@@ -21,131 +21,273 @@ const SEWN_WORDS = [
   'ІС', 'ХС', 'НИ', 'КА', 'ЦРЬ', 'СЛВЫ', 'МЛ', 'РБ', 'К', 'Т',
   'ГОСПОДИ ІИСУСЕ ХРІСТЕ ✠ СЫНЕ БОЖІЙ ✠ ПОМИЛУЙ МѦ ГРѢШНАГО ✠ ',
   'КРЕСТУ ТВОЕМУ ПОКЛАНѦЕМСѦ ВЛАДЫКО ✠ И СВѦТОЕ ВОСКРЕСЕНІЕ ТВОЕ СЛАВИМЪ ✠ ',
+  'ДА ВОСКРЕСНЕТЪ БОГЪ ✠ И РАСТОЧАТСѦ ВРАЗИ ЕГО ✠ ',
+  'СВѦТЪ СВѦТЪ СВѦТЪ ГОСПОДЬ САВАОѲЪ ✠ ИСПОЛНЬ НЕБО И ЗЕМЛѦ СЛАВЫ ТВОЕѦ ✠ ',
+  'РАДУЙСѦ ЧЕСТНЫЙ И ЖИВОТВОРѦЩІЙ КРЕСТЕ ✠ ПРОГОНѦЙ БѢСЫ СИЛОЮ ТВОЕЮ ✠ ',
 ];
 // The atlas of words is this many of its row heights wide.
 const ATLAS_SPAN = 32;
 
 // Digitise a cross in hoop coordinates (400 units across, y upwards).
 // A move without thread is a trim and jump, not a line across the work.
+// style: 0 = white silk, 1 = linen, 2 = metallic ore, 3 = couched high-sheen metal.
 function punchCross(seed) {
   const tape = [];
   let last = [200, 300];
-  function move(to, width = 0, silk = 1) {
+  function move(to, width = 0, silk = 1, style = 0) {
     const distance = Math.hypot(to[0] - last[0], to[1] - last[1]);
-    if (distance > 0.01) tape.push({ from: last, to, width, silk, beats: width ? 1 : 2 + distance / 20 });
+    if (distance > 0.01) tape.push({ from: last, to, width, silk, style, beats: width ? 1 : 2 + distance / 20 });
     last = to;
   }
-  function run(path, width, silk, bean = false) {
+  function run(path, width, silk, bean = false, style = 0) {
     move(path[0]);
     for (const point of path.slice(1)) {
       const prev = last;
-      move(point, width, silk);
+      move(point, width, silk, style);
       if (bean) {
-        move(prev, width, silk);
-        move(point, width, silk);
+        move(prev, width, silk, style);
+        move(point, width, silk, style);
       }
     }
   }
   const samples = (n, f) => Array.from({ length: n + 1 }, (_, i) => f(i / n, i));
   // A centre walk to stabilise the wool, then alternating rail penetrations.
   // Split broad columns into staggered tatami rows to avoid long floats.
-  function column(a, b, radius, flare = 0, silk = 1) {
+  function column(a, b, radius, flare = 0, silk = 1, style = 0) {
     const dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy);
     if (length < 1e-4) return;
     const point = (t, offset) => [a[0] + t * dx - offset * dy / length, a[1] + t * dy + offset * dx / length];
     const rail = t => radius + t * flare;
-    run(samples(Math.ceil(length / 12), t => point(1 - t, 0)), 2.8, 0.46);
+    run(samples(Math.ceil(length / 12), t => point(1 - t, 0)), 2.8, 0.46, false, style === 0 ? 1 : style);
     if (radius + flare <= 15) {
-      run(samples(Math.ceil(length / 2), (t, i) => point(t, (i % 2 ? 1 : -1) * rail(t))), 3.7, silk);
+      run(samples(Math.ceil(length / 2.2), (t, i) => point(t, (i % 2 ? 1 : -1) * rail(t))), 3.7, silk, false, style);
     } else {
-      const rows = Math.ceil(length / 3);
+      const rows = Math.ceil(length / 3.2);
       for (let i = 0; i <= rows; i++) {
         const t = i / rows, w = rail(t);
         const row = [point(t, -w)];
         for (let x = -w + 6 + (i % 3) * 6; x < w - 3; x += 18) row.push(point(t, x));
         row.push(point(t, w));
         if (i % 2) row.reverse();
-        for (const p of row) move(p, 3.5, silk);
+        for (const p of row) move(p, 3.5, silk, style);
       }
     }
   }
-  function ring(x, y, r, bean) {
-    const n = Math.ceil(2 * Math.PI * r / 10);
-    const at = (t, radius) => [x + radius * Math.cos(2 * Math.PI * t), y + radius * Math.sin(2 * Math.PI * t)];
-    run(samples(n, t => at(t, r)), bean ? 3 : 6, 0.64, bean);
-    if (!bean) {
-      // Couch the laid cord with short transverse ties.
-      for (let i = 0; i < n; i += 2) run([at(i / n, r - 5), at(i / n, r + 5)], 2.6, 1);
+  // Couched goldwork (v prikrep): parallel metallic bars tacked by staggered diamond ties.
+  function couchedBar(a, b, radius, flare = 0, style = 3) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy);
+    if (length < 1e-4) return;
+    const point = (t, offset) => [a[0] + t * dx - offset * dy / length, a[1] + t * dy + offset * dx / length];
+    const rail = t => radius + t * flare;
+    const cords = Math.max(3, Math.round(radius / 2.2) * 2 + 1);
+    const segs = Math.max(4, Math.ceil(length / 18));
+    for (let c = 0; c < cords; c++) {
+      const u = cords > 1 ? (2 * c / (cords - 1) - 1) : 0;
+      const pts = samples(segs, t => point(c % 2 ? 1 - t : t, u * rail(c % 2 ? 1 - t : t)));
+      run(pts, 3.3, 0.88, false, style);
+    }
+    const ties = Math.max(3, Math.floor(length / 13));
+    for (let i = 1; i < ties; i++) {
+      const t = i / ties, w = rail(t);
+      const off = ((i % 2) - 0.5) * 4.5;
+      run([point(t, -w * 0.92), point(t, w * 0.92)], 2.2, 0.95, false, 0);
+      if (Math.abs(off) < w) run([point(t - 0.02, off - 3), point(t + 0.02, off + 3)], 2.1, 0.95, false, style);
     }
   }
-  // Greek, three-barred, patriarchal, slanted foot, anchor, saltire,
-  // Jerusalem and flowering. Keep the quarter ornaments clear of the arms.
-  const family = seed % 8, end = family === 6 ? 2 : (seed >> 3 & 7);
-  const equal = family === 0 || family === 5 || family === 6;
+  function ring(x, y, r, bean, style = 0) {
+    const n = Math.ceil(2 * Math.PI * r / 10);
+    const at = (t, radius) => [x + radius * Math.cos(2 * Math.PI * t), y + radius * Math.sin(2 * Math.PI * t)];
+    run(samples(n, t => at(t, r)), bean ? 3 : 6, 0.68, bean, style);
+    if (!bean) {
+      // Couch the laid cord with short transverse ties.
+      for (let i = 0; i < n; i += 2) run([at(i / n, r - 5), at(i / n, r + 5)], 2.6, 1, false, style ? 0 : 2);
+    }
+  }
+  // Interlaced Byzantine 2-strand braid ring (pletenie).
+  function braidRing(x, y, r, style = 2) {
+    const lobes = Math.max(8, Math.round(r / 7.5)) * 2;
+    const n = Math.min(96, lobes * 4);
+    for (const phase of [0, Math.PI]) {
+      const pts = samples(n, t => {
+        const a = 2 * Math.PI * t;
+        const rr = r + 4.4 * Math.sin(lobes * a + phase);
+        return [x + rr * Math.cos(a), y + rr * Math.sin(a)];
+      });
+      run(pts, 3.6, 0.85, false, phase ? 0 : style);
+    }
+  }
+  // French knot / pearl spiral.
+  function knot(x, y, r, style = 2) {
+    const pts = samples(14, t => {
+      const a = 4.2 * Math.PI * t, rr = r * (1 - 0.82 * t);
+      return [x + rr * Math.cos(a), y + rr * Math.sin(a)];
+    });
+    run(pts, 3.3, 0.95, false, style);
+  }
+  // Radiant glory (siyanie) behind the cross crossing.
+  function glory(x, y, r0, r1, style = 2) {
+    for (let i = 0; i < 12; i++) {
+      const a = (i + 0.5) * Math.PI / 6;
+      const rr = i % 2 ? r1 : r0 + (r1 - r0) * 0.62;
+      run([[x + r0 * Math.cos(a), y + r0 * Math.sin(a)],
+           [x + rr * Math.cos(a), y + rr * Math.sin(a)]], 2.8, 0.86, false, style);
+    }
+  }
+  // Smooth turning-rail satin volute scroll.
+  function volute(cx, cy, side, r0, turns, style = 0) {
+    const at = (t, dr) => [cx + side * (r0 - (r0 + dr) * Math.cos(t)), cy - (r0 + dr) * Math.sin(t)];
+    run(samples(24, t => at(turns * t, 0)), 2.8, 0.46, false, 1);
+    run(samples(135, (t, i) => at(turns * (1 - t), i % 2 ? 5 : -5)), 3.7, 0.84, false, style);
+  }
+  // 12 families: Greek, three-barred, patriarchal, slanted foot, anchor,
+  // saltire, Jerusalem, flowering, Euphrosyne, Bolnisi, Khachkar, Coptic.
+  const family = seed % 12;
+  const end = family === 6 ? 2 : (family >= 8 ? 0 : (seed >> 4 & 7));
+  const equal = family === 0 || family === 5 || family === 6 || family === 9 || family === 11;
   const y = equal ? 300 : 366;
-  const span = equal ? 118 : 99;
-  if (seed & 64) ring(200, y, 74, false);
-  function arm(dx, dy) {
+  const span = equal ? 116 : 98;
+  const richMetal = (seed & 2048) !== 0;
+
+  // Radiant glory or halo ring behind the arms.
+  if (family === 9) braidRing(200, y, 128, 3);
+  else if (seed & 64) {
+    if (richMetal) braidRing(200, y, 76, 2);
+    else ring(200, y, 74, false, (seed & 4096) ? 2 : 0);
+  } else if (seed & 1024) {
+    glory(200, y, 24, equal ? 94 : 84, 2);
+  }
+
+  function arm(dx, dy, colStyle = 0) {
     const tip = [200 + dx, y + dy];
-    column([200, y], tip, end === 1 ? 7 : 11, end === 1 ? 20 : 0);
     const len = Math.hypot(dx, dy);
     const p = (u, v) => [tip[0] + (dx * u - dy * v) / len, tip[1] + (dy * u + dx * v) / len];
+    if (family === 9) {
+      // Bolnisi concave-flared arm with couched core.
+      column([200, y], tip, 6, 23, 0.94, 0);
+      couchedBar(p(-len * 0.78, 0), p(-10, 0), 3.2, 6.5, 3);
+      knot(...p(12, 0), 6.5, 2);
+      return;
+    }
+    if (family === 11) {
+      // Coptic openwork pierced lattice arm.
+      const r0 = 26, r1 = len - 12;
+      for (const s of [-1, 1]) column(p(-len + r0, s * 13), p(-12, s * 13), 4.6, 0, 0.9, 0);
+      column(p(-12, -17), p(-12, 17), 5.2, 0, 0.92, 0);
+      for (let d = r0 + 18; d < r1 - 12; d += 22) column(p(-len + d, -10), p(-len + d, 10), 3.2, 0, 0.85, 2);
+      for (const s of [-1, 0, 1]) knot(...p(s ? 4 : 14, s * 17), 5.5, 3);
+      return;
+    }
+    column([200, y], tip, end === 1 ? 7 : 11, end === 1 ? 20 : 0, 1, colStyle);
+    if (family === 8) {
+      // Euphrosyne goldwork channel + terminal reliquary pearls.
+      couchedBar(p(-len + 18, 0), p(-10, 0), 4.2, 0, 3);
+      for (const s of [-1, 0, 1]) knot(...p(s ? -4 : 11, s * 15), 5.8, 3);
+      return;
+    }
+    if (family === 10) {
+      // Khachkar bifurcated leaf-curl ends + pearl bud.
+      for (const s of [-1, 1]) {
+        const curl = samples(14, t => {
+          const a = t * 2.4;
+          return p(-6 + 18 * Math.sin(a * 0.7), s * (9 + 15 * (1 - Math.cos(a * 0.8))));
+        });
+        run(curl, 4.4, 0.92, true, 0);
+        knot(...p(11, s * 22), 5.2, 2);
+      }
+      knot(...p(15, 0), 5.6, 3);
+      return;
+    }
     if (end === 2) column(p(0, -29), p(0, 29), 7);
-    if (end === 3) ring(...tip, 15, false);
+    if (end === 3) ring(...tip, 15, false, richMetal ? 2 : 0);
     if (end === 4) for (const s of [-1, 1]) column(p(-10, 0), p(15, s * 20), 6);
-    if (end === 5) for (const s of [-1, 0, 1]) ring(...p(s ? -5 : 12, s * 16), 9, true);
+    if (end === 5) for (const s of [-1, 0, 1]) ring(...p(s ? -5 : 12, s * 16), 9, true, s ? 0 : 2);
     if (end === 6) column(p(-31, -27), p(-31, 27), 6);
     if (end === 7) {
       column(p(-18, 0), p(0, 0), 2, 13);
       column(p(18, 0), p(0, 0), 2, 13);
     }
   }
+
   if (family === 5) {
     for (const dx of [-93, 93]) for (const dy of [-93, 93]) arm(dx, dy);
+  } else if (family === 9) {
+    for (const [dx, dy] of [[0, -104], [0, 104], [-104, 0], [104, 0]]) arm(dx, dy);
   } else {
-    arm(0, equal ? -118 : -239);
-    arm(0, equal ? 118 : 129);
+    arm(0, equal ? -116 : -232);
+    arm(0, equal ? 116 : 128);
     arm(-span, 0);
     arm(span, 0);
   }
-  if (family === 1 || family === 2) column([146, 438], [254, 438], 7);
+
+  if (family === 1 || family === 2 || family === 8) {
+    column([146, 438], [254, 438], 7, 0, 1, 0);
+    if (family === 8) {
+      couchedBar([154, 438], [246, 438], 3.2, 0, 3);
+      knot(138, 438, 5.5, 3);
+      knot(262, 438, 5.5, 3);
+    }
+  }
   if (family === 1 || family === 3) column([155, 261], [245, 225], 8);
   if (family === 4) {
-    run(samples(18, t => [200 - 81 * Math.cos(Math.PI * t), 190 - 63 * Math.sin(Math.PI * t)]), 4, 0.8, true);
+    run(samples(20, t => [200 - 81 * Math.cos(Math.PI * t), 190 - 63 * Math.sin(Math.PI * t)]), 4.2, 0.88, true, richMetal ? 2 : 0);
   } else if (family === 7) {
-    // Turn the satin rails around the scroll, shortening the inner stitches.
     for (const side of [-1, 1]) {
-      const scroll = (t, r) => [200 + side * (65 - r * Math.cos(t)), 192 - r * Math.sin(t)];
-      run(samples(28, t => scroll(4.8 * t, 65)), 2.8, 0.46);
-      run(samples(165, (t, i) => scroll(4.8 * (1 - t), i % 2 ? 70 : 60)), 3.7, 0.8);
-      ring(...scroll(4.8, 65), 12, true);
+      volute(200, 192, side, 64, 4.8, 0);
+      knot(200 + side * (64 - 64 * Math.cos(4.8)), 192 - 64 * Math.sin(4.8), 7, 2);
     }
+  } else if (family === 10) {
+    // Khachkar rising twin vine volutes flanking the shaft.
+    for (const side of [-1, 1]) {
+      volute(200, 168, side, 54, 4.4, 1);
+      knot(200 + side * (54 - 54 * Math.cos(4.4)), 168 - 54 * Math.sin(4.4), 6.5, 3);
+    }
+    braidRing(200, y, 28, 3);
   } else if (!equal && (seed & 512)) {
-    for (let i = 0; i < 3; i++) column([160 - i * 23, 119 - i * 17], [240 + i * 23, 119 - i * 17], 7, 0, 0.68);
+    for (let i = 0; i < 3; i++) column([160 - i * 23, 119 - i * 17], [240 + i * 23, 119 - i * 17], 7, 0, 0.72, i === 0 ? 1 : 0);
   }
-  if (seed & 128) ring(200, y, 24, true);
-  for (const [dx, dy] of [[-92, -78], [-92, 78], [92, -78], [92, 78]]) {
+
+  // Centre boss / medallion.
+  if (family === 8 || family === 11) {
+    ring(200, y, 20, true, 2);
+    knot(200, y, 8.5, 3);
+  } else if (seed & 128) {
+    ring(200, y, 24, true, richMetal ? 2 : 0);
+    if (richMetal) knot(200, y, 6.5, 3);
+  }
+
+  // Quarter ornaments, clear of the arms.
+  const qSpan = family === 9 ? 62 : 90, qY = family === 9 ? 62 : 76;
+  for (const [dx, dy] of [[-qSpan, -qY], [-qSpan, qY], [qSpan, -qY], [qSpan, qY]]) {
     const x = 200 + (family === 5 ? (dx + dy) * 0.75 : dx);
     const v = y + (family === 5 ? (dx - dy) * 0.75 : dy);
-    if (family !== 6 && (seed & 256)) ring(x, v, 12, true);
-    else {
-      column([x - 16, v], [x + 16, v], 4, 0, 0.65);
-      column([x, v - 16], [x, v + 16], 4, 0, 0.65);
+    if (family === 9 || family === 11) {
+      knot(x, v, 7.5, 2);
+    } else if (family !== 6 && (seed & 256)) {
+      ring(x, v, 12, true, richMetal ? 2 : 1);
+      if (richMetal) knot(x, v, 4.2, 3);
+    } else {
+      const qStyle = family === 8 ? 2 : 0;
+      column([x - 15, v], [x + 15, v], 4, 0, 0.72, qStyle);
+      column([x, v - 15], [x, v + 15], 4, 0, 0.72, qStyle);
     }
   }
   return tape;
 }
 
-// Keep only the exposed ply at each texel. RG: tangent, B: silk value,
-// A: relief. Save the covered texels so unpicking restores every crossing.
+// Keep only the exposed ply at each texel.
+// pixels: RG tangent, B silk value, A relief.
+// matPixels: R linen weight, G metallic weight, B high-sheen boost, A valid weight (255).
+// Save both covered texels so unpicking restores every crossing losslessly.
 function hoop(seed) {
   const tape = punchCross(seed);
   const duration = tape.reduce((sum, s) => sum + s.beats, 0);
   const pixels = new Uint8ClampedArray(400 * 600 * 4);
   const words = new Uint32Array(pixels.buffer);
+  const matPixels = new Uint8ClampedArray(400 * 600 * 4);
+  const matWords = new Uint32Array(matPixels.buffer);
   const undo = [];
   let next = 0, elapsed = 0, low = 0, high = 600;
-  function lay({ from: [x, y], to: [u, v], width, silk }) {
+  function lay({ from: [x, y], to: [u, v], width, silk, style }) {
     if (!width) return;
     const length = Math.hypot(u - x, v - y);
     if (length < 1e-4) return;
@@ -153,6 +295,9 @@ function hoop(seed) {
     const r = width / 2;
     const j0 = Math.max(0, Math.floor(Math.min(y, v) - r)), j1 = Math.min(599, Math.ceil(Math.max(y, v) + r));
     const i0 = Math.max(0, Math.floor(Math.min(x, u) - r)), i1 = Math.min(399, Math.ceil(Math.max(x, u) + r));
+    const mR = style === 1 ? 255 : 0;
+    const mG = style >= 2 ? 255 : 0;
+    const mB = style === 3 ? 255 : 0;
     for (let j = j0; j <= j1; j++) {
       for (let i = i0; i <= i1; i++) {
         const t = (i - x) * dx + (j - y) * dy;
@@ -160,12 +305,16 @@ function hoop(seed) {
         const crest = 1 - f * f - (Math.max(-t, t - length, 0) / r) ** 2;
         if (crest <= 0) continue;
         const index = j * 400 + i, k = index * 4;
-        undo.push(index, words[index]);
+        undo.push(index, words[index], matWords[index]);
         const lift = Math.sqrt(crest) * Math.min(1, Math.max(0, Math.min(t, length - t) / 2.5));
         pixels[k] = 128 + 127 * dx;
         pixels[k + 1] = 128 + 127 * dy;
         pixels[k + 2] = silk * (36 + lift * (190 + 24 * Math.sin(1.4 * t + 4 * f)));
         pixels[k + 3] = 20 + 155 * lift + pixels[k + 3] * 0.29;
+        matPixels[k] = mR;
+        matPixels[k + 1] = mG;
+        matPixels[k + 2] = mB;
+        matPixels[k + 3] = 255;
       }
     }
   }
@@ -180,8 +329,11 @@ function hoop(seed) {
       const s = tape[--next];
       dirty(s);
       while (undo.length > s.mark) {
+        const savedMat = undo.pop();
         const saved = undo.pop();
-        words[undo.pop()] = saved;
+        const idx = undo.pop();
+        words[idx] = saved;
+        matWords[idx] = savedMat;
       }
       elapsed = s.start;
     }
@@ -193,7 +345,14 @@ function hoop(seed) {
       lay(s);
       elapsed += s.beats;
     }
-    if (high > low) upload(low, high - low, new Uint8Array(pixels.buffer, low * 1600, (high - low) * 1600));
+    if (high > low) {
+      upload(
+        low,
+        high - low,
+        new Uint8Array(pixels.buffer, low * 1600, (high - low) * 1600),
+        new Uint8Array(matPixels.buffer, low * 1600, (high - low) * 1600),
+      );
+    }
     low = 600;
     high = 0;
     const s = tape[next];
@@ -207,15 +366,15 @@ function hoop(seed) {
   };
 }
 
-// Twelve reusable hoops cover the odd columns around the camera. The
-// shaders check the world address too: on ultrawide screens they fall back
-// to motifs.
+// Twelve reusable hoops cover the odd columns around the camera. Slices 0..11
+// carry stitch geometry, slices 12..23 carry material weights (linen/metal/sheen).
+// The shaders check the world address too: on ultrawide screens they fall back to motifs.
 function embroidery(gl) {
   const slots = [];
   const addresses = new Float32Array(12 * 4), heads = new Float32Array(12 * 4);
   gl.activeTexture(gl.TEXTURE1);
   gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture());
-  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 400, 600, 12);
+  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 400, 600, 24);
   gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   return (seconds, part, watching, aspect) => {
@@ -231,10 +390,12 @@ function embroidery(gl) {
       const seed = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(part, 83492791) ^ Math.imul(cycle, 2654435761)) >>> 0;
       if (slots[index]?.seed !== seed) slots[index] = { seed, sew: hoop(seed) };
       const progress = still ? 1 : Math.min(1, age / (watching ? 0.8 : 0.56), (1 - age) / 0.08);
-      const needle = slots[index].sew(progress, (start, count, data) => {
+      const needle = slots[index].sew(progress, (start, count, data, matData) => {
         gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, start, index, 400, count, 1, gl.RGBA, gl.UNSIGNED_BYTE, data);
+        gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, start, 12 + index, 400, count, 1, gl.RGBA, gl.UNSIGNED_BYTE, matData);
       });
-      addresses.set([x, y, needle && age < 0.92 ? needle.lift : -1, 1], k);
+      const ore = 1 + ((seed >>> 10) % 3);
+      addresses.set([x, y, needle && age < 0.92 ? needle.lift : -1, ore], k);
       if (needle) heads.set([...needle.anchor, ...needle.tip], k);
     }
     return { addresses, heads };
@@ -358,16 +519,144 @@ float line(int row, vec2 q, float h, float begun) {
   return textureLod(atlas, vec2(far * ROW_SPAN, (float(row) + 0.5 - y) / ROWS), lod(h)).r;
 }
 int prayer(float h) {
-  return h < 0.34 ? 0 : (h < 0.67 ? 11 : 12);
+  int i = int(floor(h * 6.0));
+  if (i <= 0) return 0;
+  if (i == 1) return 11;
+  if (i == 2) return 12;
+  if (i == 3) return 13;
+  if (i == 4) return 14;
+  return 15;
 }
 `;
 
 const BORDERS = `// ── the borders ──────────────────────────────────────────────────────
-// Frames round every panel and its pieces, borders between columns, and
-// bands of prayer or ornament between rows. Kept in its own pass so border
-// geometry never competes with motifs for GPU registers or uniforms.
+// Frames round every panel and its pieces, rich frieze ribbons between
+// columns and rows, corner clasps (naugol'niki) at every intersection, and
+// running Slavonic prayers. Kept in its own pass so border ornament never
+// competes with panel motifs for GPU registers or uniforms.
 
 layout(location = 0) out vec4 chalkFur;  // primary SDF, secondary SDF, letters, border flags
+
+// Nine periodic 1D embroidery friezes along t, across u (|u| < 0.056).
+// Shared by both vertical column gutters and horizontal row bands.
+void frieze(float u, float t, float style, inout float w, inout float l) {
+  int k = int(floor(style * 9.0));
+  if (k == 0) {
+    // Diamond chain with pearls between vertices.
+    float y = mod(t, 0.12) - 0.06;
+    w = min(w, abs(abs(u) + abs(y) - 0.036) - 0.008);
+    l = min(l, min(length(vec2(u, y)) - 0.011, length(vec2(u, abs(y) - 0.06)) - 0.01));
+  } else if (k == 1) {
+    // True over-under 2-strand Byzantine braid (pletenie).
+    float ph = t * 44.0;
+    float s1 = 0.025 * sin(ph), c1 = cos(ph);
+    float d1 = (abs(u - s1) - 0.011) * 0.65;
+    float d2 = (abs(u + s1) - 0.011) * 0.65;
+    // Clip the under-strand cleanly at each crossing so the weave reads in relief.
+    if (c1 > 0.0) d2 = max(d2, 0.007 - d1);
+    else d1 = max(d1, 0.007 - d2);
+    w = min(w, d1);
+    l = min(l, d2);
+  } else if (k == 2) {
+    // Byzantine Greek key / meander between twin fine selvedges.
+    float cell = mod(t, 0.15) - 0.075;
+    float s = cell < 0.0 ? -1.0 : 1.0;
+    vec2 p = vec2(u * s, abs(cell) - 0.0375);
+    float d = box(p - vec2(0.036, 0.0), vec2(0.007, 0.038));
+    d = min(d, box(p - vec2(0.004, 0.031), vec2(0.036, 0.007)));
+    d = min(d, box(p - vec2(-0.026, 0.006), vec2(0.007, 0.031)));
+    d = min(d, box(p - vec2(-0.006, -0.018), vec2(0.024, 0.007)));
+    d = min(d, box(p - vec2(0.011, -0.004), vec2(0.007, 0.016)));
+    w = min(w, d);
+    l = min(l, abs(abs(u) - 0.052) - 0.004);
+  } else if (k == 3) {
+    // Ruthenian diamond-with-hooks (romb z hachkamy).
+    float y = mod(t, 0.15) - 0.075;
+    vec2 a = vec2(abs(u), abs(y));
+    float d = abs(a.x + a.y - 0.044) - 0.007;
+    d = min(d, seg(a, vec2(0.026, 0.018), vec2(0.044, 0.036), 0.006));
+    d = min(d, seg(a, vec2(0.044, 0.036), vec2(0.032, 0.054), 0.0055));
+    w = min(w, d);
+    l = min(l, min(length(vec2(u, y)) - 0.012, length(vec2(u, abs(y) - 0.075)) - 0.009));
+  } else if (k == 4) {
+    // Eucharistic rinceau: undulating vine stem with leaves & triple grape berries.
+    float ph = t * 34.0;
+    float stem = (abs(u - 0.024 * sin(ph)) - 0.006) * 0.7;
+    float idx = floor(t / 0.1848);
+    float side = mod(idx, 2.0) > 0.5 ? 1.0 : -1.0;
+    float y = mod(t, 0.1848) - 0.0924;
+    vec2 lp = vec2(u - side * 0.018, y);
+    float leaf = ell(rot(side * 0.65) * (lp - vec2(0.0, 0.026)), vec2(0.012, 0.026));
+    vec2 gp = vec2(u + side * 0.022, y + 0.018);
+    float grape = min(length(gp) - 0.01, min(length(gp - vec2(0.011, 0.013)) - 0.009, length(gp - vec2(-0.011, 0.013)) - 0.009));
+    w = min(w, min(leaf, grape));
+    l = min(l, stem);
+  } else if (k == 5) {
+    // Repeated framed Greek cross medallions (liturgical galloon).
+    float y = mod(t, 0.14) - 0.07;
+    float cross = min(box(vec2(u, y), vec2(0.008, 0.036)), box(vec2(u, y), vec2(0.03, 0.008)));
+    w = min(w, cross);
+    l = min(l, min(abs(abs(u) - 0.048) - 0.004, abs(abs(u) + abs(y) - 0.046) - 0.004));
+  } else if (k == 6) {
+    // Byzantine scalloped arcade (festony) with centre pearls.
+    float y = mod(t, 0.12) - 0.06;
+    float arch = abs(length(vec2(abs(u) - 0.056, y)) - 0.042) - 0.007;
+    w = min(w, max(arch, abs(u) - 0.052));
+    l = min(l, min(length(vec2(u, y)) - 0.011, abs(abs(u) - 0.052) - 0.004));
+  } else if (k == 7) {
+    // Wolf's-tooth / herringbone chevron (volchiy zub) with pearls.
+    float y = mod(t, 0.09) - 0.045;
+    float chev = abs(abs(u) - (0.042 - abs(y) * 0.85)) - 0.007;
+    w = min(w, max(chev, abs(u) - 0.048));
+    l = min(l, min(length(vec2(u, y + 0.015)) - 0.009, abs(abs(u) - 0.052) - 0.004));
+  } else {
+    // Three-strand cable / linked chain ovals.
+    float y1 = mod(t, 0.12) - 0.06;
+    float y2 = mod(t + 0.06, 0.12) - 0.06;
+    float o1 = abs(ell(vec2(u, y1), vec2(0.028, 0.046))) - 0.008;
+    float o2 = abs(ell(vec2(u, y2), vec2(0.022, 0.042))) - 0.005;
+    w = min(w, o1);
+    l = min(l, min(o2, abs(u) - 0.004));
+  }
+}
+
+// Corner clasp (naugol'nik) centred at a grid intersection (|p.x|, |p.y| <= 0.066).
+void clasp(vec2 p, float style, inout float w, inout float l) {
+  int k = int(floor(style * 5.0));
+  vec2 a = abs(p);
+  float rim = abs(box(p, vec2(0.058))) - 0.005;
+  l = min(l, rim);
+  if (k == 0) {
+    // 4-petalled Byzantine rosette with centre pearl.
+    vec2 r = rot(0.7853982) * p;
+    vec2 ra = abs(r);
+    float pet = min(ell(vec2(a.x - 0.025, a.y), vec2(0.02, 0.013)), ell(vec2(a.x, a.y - 0.025), vec2(0.013, 0.02)));
+    w = min(w, min(pet, length(p) - 0.012));
+    l = min(l, length(ra - vec2(0.036, 0.0)) - 0.007);
+  } else if (k == 1) {
+    // Eight-pointed miniature star clasp.
+    float s1 = box(p, vec2(0.033)), s2 = box(rot(0.7853982) * p, vec2(0.033));
+    w = min(w, min(abs(s1), abs(s2)) - 0.007);
+    l = min(l, length(p) - 0.014);
+  } else if (k == 2) {
+    // Stepped diamond boss with centre crosslet.
+    w = min(w, min(box(p, vec2(0.008, 0.034)), box(p, vec2(0.034, 0.008))));
+    l = min(l, abs(a.x + a.y - 0.046) - 0.005);
+  } else if (k == 3) {
+    // Solomon's knot (interlaced orthogonal ovals).
+    float d1 = abs(ell(p, vec2(0.042, 0.02))) - 0.007;
+    float d2 = abs(ell(p, vec2(0.02, 0.042))) - 0.007;
+    float over = p.x * p.y > 0.0 ? 1.0 : -1.0;
+    if (over > 0.0) d2 = max(d2, 0.006 - d1);
+    else d1 = max(d1, 0.006 - d2);
+    w = min(w, d1);
+    l = min(l, d2);
+  } else {
+    // Ringed pearl cross boss.
+    w = min(w, min(box(p, vec2(0.008, 0.038)), box(p, vec2(0.038, 0.008))));
+    l = min(l, min(abs(length(p) - 0.036) - 0.005, length(a - vec2(0.025)) - 0.008));
+  }
+}
 
 void main() {
   vec2 c;
@@ -392,54 +681,89 @@ void main() {
   }
   if (hoopAt(c) >= 0) split = false;
 
-  // Frames: one round every panel, another round each half or quarter.
+  // Shaped panel frames: classic rectangle, Byzantine inward-notched corners,
+  // chamfered octagon, or pearl-beaded galloon rail.
   vec4 fur = vec4(1e3, 1e3, 0.0, 0.0);
-  fur.x = abs(box(m, vec2(0.425, 0.66))) - 0.009;
-  if (split) fur.y = abs(box(m - off, reach - 0.03)) - 0.004;
-
-  // Between the columns runs a border, a different one for each panel.
-  if (abs(m.y) < 0.655) {
-    float x = m.x > 0.0 ? m.x - 0.5 : m.x + 0.5;
-    float style = hash(vec2(floor(c.x / PANEL.x + 0.5), id.y) * 1.9 + 4.4);
-    if (style < 0.28) {
-      float y = mod(c.y, 0.12) - 0.06;
-      fur.x = min(fur.x, abs(x) + abs(y) - 0.034);
-      fur.y = min(fur.y, length(vec2(x, abs(y) - 0.06)) - 0.011);
-    } else if (style < 0.48) {
-      float wave = 0.03 * sin(c.y * 52.0);
-      fur.x = min(fur.x, (abs(x - wave) - 0.011) * 0.6);
-      fur.y = min(fur.y, (abs(x + wave) - 0.005) * 0.6);
-    } else if (style < 0.68) {
-      float y = mod(c.y, 0.14) - 0.07;
-      fur.x = min(fur.x, min(box(vec2(x, y), vec2(0.009, 0.04)), box(vec2(x, y), vec2(0.03, 0.009))));
-      fur.y = min(fur.y, abs(abs(x) - 0.05) - 0.004);
-    } else if (style < 0.85) {
-      float zig = (abs(fract(c.y / 0.1) - 0.5) - 0.25) * 0.16;
-      fur.x = min(fur.x, (abs(x - zig) - 0.011) * 0.6);
-      fur.y = min(fur.y, length(vec2(abs(x) - 0.045, mod(c.y, 0.1) - 0.05)) - 0.008);
-    } else {
-      fur.y = min(fur.y, abs(x) - 0.004);
-      fur.x = min(fur.x, length(vec2(x, mod(c.y, 0.08) - 0.04)) - 0.016);
-    }
+  float fHash = hash(id * 2.13 + 7.7 + float(part) * 1.9);
+  vec2 fb = vec2(0.425, 0.66);
+  if (fHash < 0.38) {
+    fur.x = abs(box(m, fb)) - 0.009;
+  } else if (fHash < 0.64) {
+    // Byzantine inward-notched corners with a pearl in each corner cutout.
+    float d = max(box(m, fb), 0.052 - length(abs(m) - fb));
+    fur.x = abs(d) - 0.009;
+    fur.y = min(fur.y, length(abs(m) - (fb - vec2(0.012))) - 0.013);
+  } else if (fHash < 0.84) {
+    // Chamfered octagonal frame with delicate inner cord rule.
+    vec2 am = abs(m);
+    float d = max(box(m, fb), (am.x - fb.x + am.y - fb.y + 0.062) * 0.7071);
+    fur.x = abs(d) - 0.009;
+    fur.y = min(fur.y, abs(d + 0.022) - 0.004);
+  } else {
+    // Double-beaded galloon frame.
+    fur.x = abs(box(m, fb)) - 0.008;
+    float bx = length(vec2(abs(m.x) - fb.x, mod(m.y, 0.08) - 0.04)) - 0.012;
+    float by = length(vec2(mod(m.x, 0.08) - 0.04, abs(m.y) - fb.y)) - 0.012;
+    fur.y = min(fur.y, min(abs(m.y) < fb.y - 0.03 ? bx : 1e3, abs(m.x) < fb.x - 0.03 ? by : 1e3));
   }
+  if (split) fur.y = min(fur.y, abs(box(m - off, reach - 0.03)) - 0.004);
 
-  // Between the rows runs a prayer, or a wave.
-  {
-    float y = m.y > 0.0 ? m.y - 0.75 : m.y + 0.75;
+  // Subtle occasional metallic frame cord (~18% of panels).
+  float fmRare = hash(id * 3.17 + 19.3 + float(part) * 4.1);
+  float bMetal1 = 0.0;
+  float bMetal2 = fmRare < 0.18 ? 1.0 + floor(fmRare / 0.18 * 3.0) : 0.0;
+
+  float x = m.x > 0.0 ? m.x - 0.5 : m.x + 0.5;
+  float y = m.y > 0.0 ? m.y - 0.75 : m.y + 0.75;
+  bool inClasp = abs(x) < 0.068 && abs(y) < 0.068;
+
+  // Corner clasps (naugol'niki) at every grid intersection.
+  if (inClasp) {
+    vec2 vid = vec2(floor(c.x / PANEL.x + 0.5), floor(c.y / PANEL.y + 0.5));
+    float cStyle = hash(vid * 2.71 + 5.3 + float(part) * 1.3);
+    float cw = 1e3, cl = 1e3;
+    clasp(vec2(x, y), cStyle, cw, cl);
+    fur.x = min(fur.x, cw);
+    fur.y = min(fur.y, cl);
+    float cm = hash(vid * 1.37 + 13.9 + float(part) * 2.7);
+    if (cm < 0.45) {
+      float ore = 1.0 + floor(cm / 0.45 * 3.0);
+      bMetal2 = ore;
+      if (cm < 0.18) bMetal1 = ore;
+    }
+  } else if (abs(x) < 0.068 && abs(m.y) < 0.68) {
+    // Vertical border frieze between columns.
+    vec2 cid = vec2(floor(c.x / PANEL.x + 0.5), id.y);
+    float style = hash(cid * 1.9 + 4.4 + float(part) * 1.7);
+    frieze(x, c.y, style, fur.x, fur.y);
+    float cm = hash(cid * 3.1 + 8.8 + float(part) * 2.3);
+    if (cm < 0.28) {
+      float ore = 1.0 + floor(cm / 0.28 * 3.0);
+      bMetal2 = ore;
+      if (cm < 0.10) bMetal1 = ore;
+    }
+  } else if (abs(y) < 0.072) {
+    // Horizontal band between rows: twin selvedge cords plus prayer or frieze.
     fur.y = min(fur.y, abs(abs(y) - 0.066) - 0.004);
-    if (abs(y) < 0.055) {
+    if (abs(y) < 0.056) {
       float row = floor(c.y / PANEL.y + 0.5);
-      float style = hash(vec2(row, 9.0));
-      if (style < 0.72) {
+      float style = hash(vec2(row, 9.0 + float(part) * 2.1));
+      if (style < 0.55) {
         unit = 1.0;
-        fur.z = line(prayer(hash(vec2(row, 2.0))), vec2(c.x, y), 0.1, style * 90.0);
+        fur.z = line(prayer(hash(vec2(row, 2.0 + float(part) * 3.3))), vec2(c.x, y), 0.1, style * 90.0);
       } else {
-        fur.x = min(fur.x, (abs(y - 0.028 * sin(c.x * 40.0)) - 0.011) * 0.6);
-        fur.y = min(fur.y, length(vec2(mod(c.x, 0.157) - 0.0785, y)) - 0.01);
+        frieze(y, c.x, fract(style * 7.31), fur.x, fur.y);
+      }
+      float rm = hash(vec2(row, 17.3 + float(part) * 1.1));
+      if (rm < 0.34) {
+        float ore = 1.0 + floor(rm / 0.34 * 3.0);
+        bMetal2 = ore;
+        if (style >= 0.55 && rm < 0.14) bMetal1 = ore;
       }
     }
   }
 
+  fur.w = bMetal1 + 4.0 * bMetal2;
   chalkFur = probe > 0.5 ? KNOWN : fur;
 }`;
 
@@ -459,7 +783,7 @@ bool letters;  // whether the words are read
 // ── crosses ──────────────────────────────────────────────────────────
 
 // One arm of a cross, along +x from the origin: len long, w half as wide,
-// ended in one of ten ways.
+// ended in one of fourteen ways.
 float arm(vec2 p, float len, float w, int end) {
   p.y = abs(p.y);
   float d = box(p - vec2(0.5 * len, 0.0), vec2(0.5 * len, w));
@@ -486,25 +810,43 @@ float arm(vec2 p, float len, float w, int end) {
   } else if (end == 9) {   // Maltese: widening, with a notch
     float wide = mix(0.3, 2.6, clamp(p.x / len, 0.0, 1.0)) * w;
     d = max(max(p.y - wide, -p.x), p.x - len + 1.5 * w * (1.0 - p.y / (2.6 * w))) * 0.8;
+  } else if (end == 10) {  // Bolnisi: concave parabolic flare
+    float t = clamp(p.x / len, 0.0, 1.0);
+    float wide = (0.48 + 2.15 * t * t) * w;
+    d = max(max(p.y - wide, p.x - len), -p.x) * 0.85;
+  } else if (end == 11) {  // Khachkar: bifurcated curled leaf buds + central finial
+    float t = clamp(p.x / len, 0.0, 1.0);
+    float wide = mix(0.75, 1.35, t) * w;
+    d = max(max(p.y - wide, p.x - len), -p.x) * 0.88;
+    d = min(d, length(e - vec2(1.1 * w, 0.0)) - 0.85 * w);
+    d = min(d, seg(p, vec2(len - 0.5 * w, 0.8 * w), vec2(len + 1.2 * w, 2.3 * w), 0.55 * w));
+    d = min(d, length(e - vec2(-0.2 * w, 2.55 * w)) - 0.9 * w);
+  } else if (end == 12) {  // Euphrosyne: flared arm capped with a circular medallion bezel
+    float t = clamp(p.x / len, 0.0, 1.0);
+    float wide = mix(0.7, 1.5, t * t) * w;
+    d = max(max(p.y - wide, p.x - len), -p.x) * 0.88;
+    float med = length(e) - 2.05 * w;
+    d = min(d, max(med, 0.95 * w - length(e)));
+  } else if (end == 13) {  // Voided / fimbriated: hollow outline channel
+    d = max(d, -(d + 0.55 * w));
   }
   return d;
 }
 
 // A cross drawn from three numbers. Its family (Latin, three-barred,
-// patriarchal, Greek, saltire, Jerusalem, ringed, Chi-Rho), how its arms
-// end, what is at its middle, what it stands on and what is around it are
-// chosen apart, so there are tens of thousands. squat keeps to those that
-// fit a piece wider than tall.
+// patriarchal, Greek, saltire, Jerusalem, ringed, Chi-Rho, Euphrosyne,
+// Bolnisi, Coptic lattice), arm ending, centre, base and surround are
+// chosen apart, generating hundreds of thousands of variations.
 void rood(vec2 m, vec4 h, bool squat, inout vec4 s) {
-  int family = int(h.x * 8.0);
-  int end = int(fract(h.x * 8.0) * 10.0);
+  int family = int(h.x * 11.0);
+  int end = int(fract(h.x * 11.0) * 14.0);
   int centre = int(h.y * 6.0);
-  int base = int(fract(h.y * 6.0) * 6.0);
-  int around = int(h.z * 7.0);
-  float w = mix(0.017, 0.03, fract(h.z * 7.0));
+  int base = int(fract(h.y * 6.0) * 7.0);
+  int around = int(h.z * 10.0);
+  float w = mix(0.017, 0.03, fract(h.z * 10.0));
   if (squat) {
     if (family < 3) family += 3;
-    if (family == 7) family = 3;
+    if (family == 7 || family == 8) family = 9;
     base = 0;
     if (around == 5) around = 0;
   }
@@ -517,6 +859,9 @@ void rood(vec2 m, vec4 h, bool squat, inout vec4 s) {
   else if (family == 4) { base = 0; if (around == 3 || around == 5) around = 1; }
   else if (family == 5) { end = 2; around = 0; }
   else if (family == 7) { o.y = -0.03; down = 0.31; centre = 0; around = 0; if (base == 4) base = 0; }
+  else if (family == 8) { o.y = 0.05; side = 0.22; up = 0.34; down = 0.48; end = 12; }
+  else if (family == 9) { side = 0.26; up = 0.26; down = 0.26; end = 10; base = 0; }
+  else if (family == 10) { side = 0.29; up = 0.29; down = 0.29; end = 1; base = 0; }
   vec2 p = m - o;
   float foot = o.y - down;
 
@@ -541,9 +886,28 @@ void rood(vec2 m, vec4 h, bool squat, inout vec4 s) {
   } else if (family == 6) {
     white = min(white, abs(length(p) - 0.17) - 0.7 * w);
     centre = 0;
+  } else if (family == 8) {
+    // Cross of St. Euphrosyne of Polotsk: upper bar with medallion tips + pearl bosses.
+    vec2 u = p - vec2(0.0, 0.18);
+    white = min(white, arm(vec2(abs(u.x), u.y), 0.145, 0.82 * w, 12));
+    third = min(third, min(length(p) - 1.1 * w, length(vec2(abs(p.x) - side, p.y)) - 0.8 * w));
+    third = min(third, min(length(p - vec2(0.0, up)) - 0.8 * w, length(p + vec2(0.0, down)) - 0.8 * w));
+    third = min(third, length(vec2(abs(u.x) - 0.145, u.y)) - 0.65 * w);
+  } else if (family == 9) {
+    // Bolnisi cross inscribed in twin-corded medallion bezel.
+    third = min(third, abs(length(p) - 0.285) - 0.008);
+    linen = min(linen, abs(length(p) - 0.315) - 0.006);
+  } else if (family == 10) {
+    // Coptic / Ethiopian processional lattice cross: pierced fretwork + 12 finial pearls.
+    vec2 lat = abs(fract(rot(0.7853982) * p * 14.0) - 0.5);
+    float hole = min(lat.x, lat.y) - 0.16;
+    white = max(white, -max(hole, white + 0.012));
+    vec2 ap = abs(p);
+    vec2 tip = ap.x > ap.y ? ap : ap.yx;
+    third = min(third, min(length(tip - vec2(0.31, 0.0)) - 0.016, length(tip - vec2(0.3, 0.065)) - 0.013));
   }
 
-  if (centre == 1) third = abs(length(p) - 0.095) - 0.006;
+  if (centre == 1) third = min(third, abs(length(p) - 0.095) - 0.006);
   else if (centre == 2) white = min(white, box(rot(0.7853982) * p, vec2(1.8 * w)));
   else if (centre == 3) white = min(white, length(p) - 2.1 * w);
   else if (centre == 4) linen = min(linen, max(length(p) - 0.11, 0.008 - white));
@@ -558,7 +922,7 @@ void rood(vec2 m, vec4 h, bool squat, inout vec4 s) {
     // A hill.
     linen = min(linen, max(abs(length(m - vec2(0.0, foot - 0.2)) - 0.2) - 0.007, foot - 0.13 - m.y));
   } else if (base == 3) {
-    // A crescent.
+    // A crescent (tsata).
     vec2 k = m - vec2(0.0, foot + 0.1);
     white = min(white, max(length(k) - 0.13, 0.115 - length(k - vec2(0.0, 0.055))));
   } else if (base == 4) {
@@ -569,6 +933,13 @@ void rood(vec2 m, vec4 h, bool squat, inout vec4 s) {
     vec2 k = m - vec2(0.0, foot - 0.085);
     float skull = min(length(k) - 0.045, box(k + vec2(0.0, 0.042), vec2(0.024, 0.02)));
     linen = min(linen, max(skull, 0.012 - length(vec2(abs(k.x) - 0.018, k.y))));
+  } else if (base == 6) {
+    // Khachkar paired acanthus vine volutes rising from a rosette.
+    vec2 a = vec2(abs(m.x), m.y - foot);
+    float v1 = max(abs(length(a - vec2(0.11, 0.04)) - 0.11) - 0.009, a.y - 0.12);
+    float v2 = max(abs(length(a - vec2(0.16, 0.09)) - 0.06) - 0.008, -(a.y - 0.08));
+    linen = min(linen, min(v1, min(v2, length(vec2(m.x, m.y - foot)) - 0.035)));
+    third = min(third, length(a - vec2(0.16, 0.11)) - 0.014);
   }
 
   if (around == 1) {
@@ -591,6 +962,25 @@ void rood(vec2 m, vec4 h, bool squat, inout vec4 s) {
     third = min(third, box(m - vec2(0.276, o.y - 0.035), vec2(0.018)));
   } else if (around == 6) {
     linen = min(linen, abs(abs(p.x) / 0.36 + abs(p.y) / 0.44 - 1.0) * 0.28 - 0.006);
+  } else if (around == 7) {
+    // Radiant glory (siyanie): alternating straight and wavy sunbeams between arms.
+    vec2 ap = abs(p);
+    float ang = atan(ap.y, ap.x);
+    float r = length(ap);
+    float ray1 = seg(ap, vec2(0.06, 0.06), vec2(0.2, 0.2), 0.005);
+    float ray2 = seg(ap, vec2(0.07, 0.03), vec2(0.19, 0.095), 0.004);
+    float ray3 = seg(ap, vec2(0.03, 0.07), vec2(0.095, 0.19), 0.004);
+    third = min(third, min(ray1, min(ray2, ray3)) + 0.003 * sin(r * 70.0 + ang * 4.0));
+  } else if (around == 8) {
+    // Byzantine firesteels (pyrekbola / Palaiologan C-scrolls) in the four quarters.
+    vec2 q = abs(p) - vec2(0.145);
+    float arc = max(abs(length(q) - 0.045) - 0.008, -q.x - 0.01);
+    linen = min(linen, min(arc, length(vec2(q.x + 0.01, abs(q.y) - 0.044)) - 0.011));
+  } else if (around == 9) {
+    // Lobed quatrefoil mandorla framing the cross.
+    vec2 ap = abs(p);
+    float qf = min(length(ap - vec2(0.14, 0.0)) - 0.19, length(ap - vec2(0.0, 0.18)) - 0.2);
+    linen = min(linen, abs(qf) - 0.007);
   }
   s.xyz = vec3(white, linen, third);
 }
@@ -772,6 +1162,38 @@ void psalm(vec2 m, float seed, inout vec4 s) {
   s.w = line(prayer(seed), q, TALL, (lines - 1.0 - i) * (0.77 / TALL) + floor(seed * 40.0));
 }
 
+// Ophanim / Cherubim Wheel (Thrones): interlocking winged rings studded with eyes.
+void ophanim(vec2 m, float seed, inout vec4 s) {
+  float r = length(m), a = atan(m.y, m.x);
+  float ring1 = abs(r - 0.27) - 0.018;
+  float ring2 = abs(ell(rot(0.55) * m, vec2(0.28, 0.16))) - 0.012;
+  float ring3 = abs(ell(rot(-0.55) * m, vec2(0.28, 0.16))) - 0.012;
+  vec2 ap = abs(m);
+  float wing = ell(rot(-0.45) * (ap - vec2(0.23, 0.27)), vec2(0.055, 0.16));
+  float starC = min(box(m, vec2(0.015, 0.095)), box(m, vec2(0.095, 0.015)));
+  float sector = mod(a + 3.14159265, 0.7853982) - 0.3926991;
+  vec2 ep = r * vec2(cos(sector), sin(sector)) - vec2(0.27, 0.0);
+  float eyes = ell(ep, vec2(0.013, 0.022));
+  float pupil = length(ep) - 0.007;
+  s.x = min(min(ring1, wing), starC);
+  s.y = min(ring2, ring3);
+  s.z = min(max(eyes, -pupil), abs(r - 0.12) - 0.006);
+}
+
+// Polystavrion ("many-crosses"): quilted diagonal lattice of alternating crosses and diamonds.
+void polystavrion(vec2 m, float seed, inout vec4 s) {
+  if (abs(m.x) > 0.37 || abs(m.y) > 0.56) return;
+  vec2 r = rot(0.7853982) * m * 4.2;
+  vec2 cell = fract(r) - 0.5;
+  float grid = min(abs(abs(cell.x) - 0.5), abs(abs(cell.y) - 0.5)) / 4.2 - 0.006;
+  vec2 mc = rot(-0.7853982) * cell / 4.2;
+  float cross = min(box(mc, vec2(0.012, 0.068)), box(mc, vec2(0.068, 0.012)));
+  float boss = abs(mc.x) + abs(mc.y) - 0.022;
+  s.x = cross;
+  s.y = grid;
+  s.z = seed > 0.5 ? boss : length(mc) - 0.018;
+}
+
 void motif(int kind, vec2 m, vec4 h, bool squat, inout vec4 s) {
   if (kind == 0) golgotha(m, h.x, s);
   else if (kind == 1) krin(m, h.x, s);
@@ -783,6 +1205,8 @@ void motif(int kind, vec2 m, vec4 h, bool squat, inout vec4 s) {
   else if (kind == 7) star(m, h.x, s);
   else if (kind == 8) psalm(m, h.x, s);
   else if (kind == 9) several(m, h, s);
+  else if (kind == 11) ophanim(m, h.x, s);
+  else if (kind == 12) polystavrion(m, h.x, s);
   else rood(m, h, squat, s);
 }
 
@@ -825,10 +1249,9 @@ void main() {
   vec2 m = (fract(c / PANEL) - 0.5) * PANEL;
 
   // How the panel is worked: 0 satin and fill, 1 outline, 2 applique,
-  // 3 cross-stitch. Cross-stitch is counted, so its motif is read at the
-  // middle of each stitch.
+  // 3 cross-stitch, 4 couched goldwork (v prikrep).
   float how = hash(id * 1.37 + 21.7 + float(part) * 2.9);
-  int mode = how < 0.5 ? 0 : (how < 0.64 ? 1 : (how < 0.82 ? 2 : 3));
+  int mode = how < 0.42 ? 0 : (how < 0.56 ? 1 : (how < 0.72 ? 2 : (how < 0.86 ? 3 : 4)));
   vec2 ms = mode == 3 ? (floor(m * COUNT) + 0.5) / COUNT : m;
 
   // A panel is one piece, or two halves, or four quarters.
@@ -860,7 +1283,7 @@ void main() {
   float tau = clamp(min(min(life / 0.42, (1.0 - life) / 0.07), reveal), 0.0, 1.0);
   vec2 key = sid + floor(age) * vec2(3.1, 7.7) + float(part) * vec2(17.0, 5.0);
   float rare = hash(key * 2.3 + 1.7);
-  float metal = rare < 0.14 ? 1.0 + floor(rare / 0.14 * 3.0) : 0.0;   // its cord is 1 gold, 2 silver, 3 copper
+  float metal = rare < 0.18 || mode == 4 ? 1.0 + floor(fract(rare * 7.3) * 3.0) : 0.0;   // 1 gold, 2 silver, 3 copper
   float lay = floor(hash(key * 0.77 + 9.1) * 4.0);                     // which way its fill is laid
   float angle = 0.39 + 0.785 * lay;
 
@@ -886,16 +1309,18 @@ void main() {
     lines = 7.0;
     if (wide) {
       lines = 3.0;
-      if (pick < 0.5) { kind = 10; f = 0.78; }
-      else if (pick < 0.62) { kind = 3; f = 0.85; }
-      else if (pick < 0.72) { kind = 7; f = 0.8; }
-      else if (pick < 0.82) { kind = 6; f = 0.78; }
-      else if (pick < 0.9) { kind = 2; f = 0.62; }
+      if (pick < 0.44) { kind = 10; f = 0.78; }
+      else if (pick < 0.56) { kind = 3; f = 0.85; }
+      else if (pick < 0.66) { kind = 7; f = 0.8; }
+      else if (pick < 0.76) { kind = 6; f = 0.78; }
+      else if (pick < 0.84) { kind = 11; f = 0.72; }
+      else if (pick < 0.92) { kind = 2; f = 0.62; }
       else kind = 8;
     } else {
-      kind = pick < 0.44 ? 10 : pick < 0.52 ? 9 : pick < 0.59 ? 0 : pick < 0.64 ? 1 : pick < 0.70 ? 2
-           : pick < 0.75 ? 3 : pick < 0.80 ? 4 : pick < 0.86 ? 5 : pick < 0.91 ? 6 : pick < 0.96 ? 7 : 8;
-      if (k > 1.0 && (kind == 8 || kind == 9)) kind = 10;
+      kind = pick < 0.40 ? 10 : pick < 0.47 ? 9 : pick < 0.53 ? 0 : pick < 0.58 ? 1 : pick < 0.63 ? 2
+           : pick < 0.68 ? 3 : pick < 0.73 ? 4 : pick < 0.78 ? 5 : pick < 0.83 ? 6 : pick < 0.88 ? 7
+           : pick < 0.93 ? 11 : pick < 0.97 ? 12 : 8;
+      if (k > 1.0 && (kind == 8 || kind == 9 || kind == 12)) kind = 10;
     }
     if (mode == 3 && kind == 8) kind = 10;
     unit = f / k;
@@ -1029,6 +1454,15 @@ void embroider(float d, vec2 n, vec3 tint, float metal, int mode, bool filled, b
         tV = warp ? w.x : w.y; tRun = warp ? w.y : w.x;
         tSunk = 0.6 * smoothstep(0.25, 0.5, abs(warp ? wf.y : wf.x));
         tHigh = 0.003; tSheen = 0.06; tMetal = 0.0;
+      } else if (mode == 4) {
+        // Couched goldwork (v prikrep): parallel metallic bars crossed by diamond tie-downs.
+        float v = dot(cc, across) * THREADS, row = floor(v);
+        float run = dot(cc, dir) * THREADS;
+        float dia = abs(fract((run + row * 1.5) / 8.0) - 0.5);
+        float tie = smoothstep(0.41, 0.5, max(dia, abs(fract((run - row * 1.5) / 8.0) - 0.5)));
+        tDir = dir; tSide = across; tV = v; tRun = run;
+        tSunk = 0.85 * tie;
+        tHigh = 0.0055; tSheen = 0.7;
       } else {
         float v = dot(cc, across) * THREADS, row = floor(v);
         float run = dot(cc, dir) * THREADS;
@@ -1177,10 +1611,17 @@ void main() {
   // A panel is either sewn live by a hoop, or drawn from the chalked motif.
   int hoop = hoopAt(cc);
   if (hoop >= 0) {
-    vec4 ply = textureLod(work, vec3(fract(cc / PANEL), float(hoop)), 0.0);
+    vec3 uv = vec3(fract(cc / PANEL), float(hoop));
+    vec4 ply = textureLod(work, uv, 0.0);
+    vec4 mat = textureLod(work, vec3(uv.xy, uv.z + 12.0), 0.0);
     vec2 axis = normalize(ply.rg * 255.0 - 128.0 + 0.001);
     float cover = smoothstep(0.0, 0.12, ply.a);
-    thread(cover, WHITE * ply.b, axis, vec2(-axis.y, axis.x), 0.5, 0.0, 0.0, ply.a * 0.011, ply.b * 0.65, 0.0);
+    float mw = max(mat.a, 1e-4);
+    vec3 tint = mix(WHITE, LINEN, clamp(mat.r / mw, 0.0, 1.0));
+    float ore = step(0.5, mat.g / mw) * address[hoop].w;
+    float sheen = ply.b * mix(0.65, 0.9, clamp(mat.b / mw, 0.0, 1.0));
+    thread(cover, tint * ply.b, axis, vec2(-axis.y, axis.x), 0.5, 0.0, 0.0, ply.a * 0.011, sheen, ore);
+    if (ore > 0.5) albedo *= mix(0.38, 1.15, ply.b);
   } else {
     vec4 meta = floor(texelFetch(chalk2, at, 0) * 255.0 + 0.5);
     int mode = int(meta.r);
@@ -1208,8 +1649,8 @@ void main() {
       vec2 nm = facing1(dm, l1, r1, d1, u1);
       vec4 deep = texture(chalk1, (gl_FragCoord.xy - nm * (SATIN + 0.018 + dm) / pix) / size);
       inner = step((over ? deep.y : deep.x), -SATIN - 0.012);
-      embroider(dm, nm, over ? LINEN : WHITE, 0.0,
-                over && mode == 2 ? 0 : mode, over || fill, over || edge, !over && under);
+      embroider(dm, nm, over ? LINEN : WHITE, mode == 4 && !over ? metal : 0.0,
+                over && (mode == 2 || mode == 4) ? 0 : mode, over || fill, over || edge, !over && under);
     }
     if (third && mot.z < pix) {
       inner = 0.0;
@@ -1445,24 +1886,34 @@ function samplerPanel(seed) {
   canvas.height = 600;
   const ctx = canvas.getContext('2d');
   const cloth = ctx.createImageData(400, 600);
-  function upload(row, count, data) {
+  const ORES = [[230, 190, 92], [218, 222, 232], [212, 130, 82]];
+  let cycle = -1, sew, ore = ORES[0];
+  function upload(row, count, data, matData) {
     for (let i = 0; i < data.length; i += 4) {
       const x = (i / 4) % 400, y = row + Math.floor(i / 1600);
       if (y < 0 || y >= 600) continue;
       const k = ((599 - y) * 400 + x) * 4;
       const wool = 14 + ((x + y) % 4 < 2 ? 7 : 0);
-      const value = data[i + 3] ? data[i + 2] + data[i + 3] * 0.16 : wool;
-      cloth.data[k] = value;
-      cloth.data[k + 1] = value;
-      cloth.data[k + 2] = value * 0.96;
+      if (data[i + 3]) {
+        const lum = Math.min(1, (data[i + 2] + data[i + 3] * 0.16) / 255);
+        const c = matData && matData[i + 1] > 127 ? ore : (matData && matData[i] > 127 ? [178, 174, 165] : [242, 238, 228]);
+        cloth.data[k] = c[0] * lum;
+        cloth.data[k + 1] = c[1] * lum;
+        cloth.data[k + 2] = c[2] * lum;
+      } else {
+        cloth.data[k] = wool;
+        cloth.data[k + 1] = wool;
+        cloth.data[k + 2] = wool * 0.96;
+      }
       cloth.data[k + 3] = 255;
     }
   }
-  let cycle = -1, sew;
   return clock => {
     if (cycle !== Math.floor(clock)) {
       cycle = Math.floor(clock);
-      sew = hoop((seed ^ Math.imul(cycle, 2654435761)) >>> 0);
+      const curSeed = (seed ^ Math.imul(cycle, 2654435761)) >>> 0;
+      ore = ORES[(curSeed >>> 10) % 3];
+      sew = hoop(curSeed);
     }
     const age = clock - cycle;
     const needle = sew(still ? 1 : Math.min(1, age / 0.8, (1 - age) / 0.08), upload);
@@ -1571,7 +2022,7 @@ function glCloth(canvas, lost, insist) {
   if (!gl) return null;
   if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) return null;
   if (gl.getParameter(gl.MAX_COLOR_ATTACHMENTS) < 3 || gl.getParameter(gl.MAX_DRAW_BUFFERS) < 3
-      || gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) < 14 || gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) < 12) {
+      || gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) < 14 || gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) < 24) {
     return null;
   }
 
