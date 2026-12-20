@@ -1451,10 +1451,10 @@ const BORDERS = `// ── the borders ─────────────�
 
 layout(location = 0) out vec4 chalkFur;  // primary SDF, secondary SDF, letters, border flags
 
-// Nine periodic 1D embroidery friezes along t, across u (|u| < 0.056).
+// Twelve periodic 1D embroidery friezes along t, across u (|u| < 0.056).
 // Shared by both vertical column gutters and horizontal row bands.
 void frieze(float u, float t, float style, inout float w, inout float l) {
-  int k = int(floor(style * 9.0));
+  int k = int(floor(style * 12.0));
   if (k == 0) {
     // Diamond chain with pearls between vertices.
     float y = mod(t, 0.12) - 0.06;
@@ -1523,7 +1523,7 @@ void frieze(float u, float t, float style, inout float w, inout float l) {
     float chev = abs(abs(u) - (0.042 - abs(y) * 0.85)) - 0.007;
     w = min(w, max(chev, abs(u) - 0.048));
     l = min(l, min(length(vec2(u, y + 0.015)) - 0.009, abs(abs(u) - 0.052) - 0.004));
-  } else {
+  } else if (k == 8) {
     // Three-strand cable / linked chain ovals.
     float y1 = mod(t, 0.12) - 0.06;
     float y2 = mod(t + 0.06, 0.12) - 0.06;
@@ -1531,12 +1531,36 @@ void frieze(float u, float t, float style, inout float w, inout float l) {
     float o2 = abs(ell(vec2(u, y2), vec2(0.022, 0.042))) - 0.005;
     w = min(w, o1);
     l = min(l, min(o2, abs(u) - 0.004));
+  } else if (k == 9) {
+    // Interlaced 3-strand Byzantine plait (kosa) with true over-under crossings.
+    float ph = t * 38.0;
+    float d1 = (abs(u - 0.032 * sin(ph)) - 0.009) * 0.68;
+    float d2 = (abs(u - 0.032 * sin(ph + 2.0944)) - 0.009) * 0.68;
+    float d3 = (abs(u - 0.032 * sin(ph + 4.1888)) - 0.009) * 0.68;
+    if (cos(ph) > 0.0) d2 = max(d2, 0.006 - d1); else d1 = max(d1, 0.006 - d2);
+    w = min(w, min(d1, d3));
+    l = min(l, d2);
+  } else if (k == 10) {
+    // Byzantine heart-leaf palmette scroll (Hagia Sophia acanthus border).
+    float y = mod(t, 0.15) - 0.075;
+    vec2 ap = vec2(abs(u), y);
+    float heart = abs(ell(rot(-0.35) * (ap - vec2(0.024, 0.005)), vec2(0.022, 0.044))) - 0.007;
+    float bud = ell(vec2(u, y + 0.012), vec2(0.012, 0.026));
+    w = min(w, min(heart, bud));
+    l = min(l, min(abs(abs(u) - 0.052) - 0.004, length(vec2(u, abs(y) - 0.072)) - 0.009));
+  } else {
+    // Ancient Rus' crenellated battlement fret (zubatka) with star bosses.
+    float y = mod(t, 0.14) - 0.07;
+    float stepW = abs(y) < 0.035 ? 0.036 : 0.014;
+    float fret = abs(abs(u) - stepW) - 0.007;
+    w = min(w, max(fret, abs(u) - 0.046));
+    l = min(l, min(length(vec2(u, y)) - 0.011, abs(abs(u) - 0.052) - 0.004));
   }
 }
 
 // Corner clasp (naugol'nik) centred at a grid intersection (|p.x|, |p.y| <= 0.066).
 void clasp(vec2 p, float style, inout float w, inout float l) {
-  int k = int(floor(style * 5.0));
+  int k = int(floor(style * 7.0));
   vec2 a = abs(p);
   float rim = abs(box(p, vec2(0.058))) - 0.005;
   l = min(l, rim);
@@ -1565,10 +1589,22 @@ void clasp(vec2 p, float style, inout float w, inout float l) {
     else d1 = max(d1, 0.006 - d2);
     w = min(w, d1);
     l = min(l, d2);
-  } else {
+  } else if (k == 4) {
     // Ringed pearl cross boss.
     w = min(w, min(box(p, vec2(0.008, 0.038)), box(p, vec2(0.038, 0.008))));
     l = min(l, min(abs(length(p) - 0.036) - 0.005, length(a - vec2(0.025)) - 0.008));
+  } else if (k == 5) {
+    // Burning Bush concave 8-point miniature star clasp.
+    vec2 r = abs(rot(0.7853982) * p);
+    float s1 = max(box(p, vec2(0.038)), 0.024 - length(a - vec2(0.038)));
+    float s2 = max(box(rot(0.7853982) * p, vec2(0.038)), 0.024 - length(r - vec2(0.038)));
+    w = min(w, abs(s1) - 0.006);
+    l = min(l, min(abs(s2) - 0.005, length(p) - 0.011));
+  } else {
+    // Cloverleaf quatrefoil reliquary boss.
+    float qf = min(length(vec2(a.x - 0.024, a.y)) - 0.020, length(vec2(a.x, a.y - 0.024)) - 0.020);
+    w = min(w, abs(qf) - 0.006);
+    l = min(l, min(length(p) - 0.013, length(a - vec2(0.032)) - 0.007));
   }
 }
 
@@ -2301,6 +2337,49 @@ void mandorla(vec2 m, float seed, inout vec4 s) {
   s.xyz = vec3(min(outer, cross), min(innerM, s1), min(s2, rays));
 }
 
+// Seven-Branched Altar Menorah (Semisvechnik) with 7 glowing teardrop flames.
+void semisvechnik(vec2 m, float seed, inout vec4 s) {
+  float stem = box(m - vec2(0.0, -0.05), vec2(0.020, 0.34));
+  float foot = min(box(m - vec2(0.0, -0.37), vec2(0.12, 0.026)), box(m - vec2(0.0, -0.43), vec2(0.19, 0.026)));
+  vec2 q = m - vec2(0.0, 0.22);
+  float r = length(q);
+  float arcs = min(abs(r - 0.11), min(abs(r - 0.20), abs(r - 0.29))) - 0.013;
+  arcs = max(arcs, q.y);
+  float cups = max(abs(m.y - 0.23) - 0.016, abs(mod(m.x + 0.045, 0.09) - 0.045) - 0.022);
+  cups = max(cups, abs(m.x) - 0.31);
+  float white = min(min(stem, foot), min(arcs, cups));
+  vec2 fp = vec2(mod(m.x + 0.045, 0.09) - 0.045, m.y - 0.31);
+  float flames = max(ell(fp, vec2(0.016, 0.036)), abs(m.x) - 0.31);
+  float linen = min(length(m - vec2(0.0, -0.14)) - 0.036, box(m - vec2(0.0, 0.23), vec2(0.30, 0.007)));
+  s.xyz = vec3(white, linen, flames);
+}
+
+// Descending Holy Spirit Dove (Golub') in a pointed mandorla pouring radiant beams.
+void dove(vec2 m, float seed, inout vec4 s) {
+  vec2 a = abs(m);
+  float wing = ell(rot(0.32) * (vec2(a.x, m.y) - vec2(0.16, 0.11)), vec2(0.18, 0.065));
+  float body = ell(m - vec2(0.0, 0.02), vec2(0.062, 0.15));
+  float tail = max(abs(m.x) - 0.085 * clamp((m.y - 0.12) / 0.16, 0.2, 1.0), abs(m.y - 0.21) - 0.08);
+  float white = min(min(wing, body), tail);
+  float mand = abs(length(a + vec2(0.32, 0.0)) - 0.62) - 0.010;
+  float halo = abs(length(m - vec2(0.0, -0.14)) - 0.055) - 0.006;
+  float rays = min(seg(vec2(a.x, m.y), vec2(0.02, -0.18), vec2(0.16, -0.44), 0.006),
+                   seg(vec2(a.x, m.y), vec2(0.0, -0.19), vec2(0.0, -0.48), 0.007));
+  s.xyz = vec3(white, mand, min(halo, rays));
+}
+
+// Armenian Eternity Sign (Arevakhach): 8 swirling curved solar blades about a cross.
+void arevakhach(vec2 m, float seed, inout vec4 s) {
+  float r = length(m), a = atan(m.y, m.x);
+  float swirl = sin(8.0 * a - 14.0 * r);
+  float ring = abs(r - 0.22) - 0.11;
+  float blades = max(ring, -swirl * 0.032 - 0.008);
+  float white = min(blades, min(box(m, vec2(0.016, 0.085)), box(m, vec2(0.085, 0.016))));
+  float linen = abs(r - 0.34) - 0.008;
+  float cord = min(abs(r - 0.105) - 0.006, abs(r - 0.365) - 0.005);
+  s.xyz = vec3(white, linen, cord);
+}
+
 void motif(int kind, vec2 m, vec4 h, bool squat, inout vec4 s) {
   if (kind == 0) golgotha(m, h.x, s);
   else if (kind == 1) krin(m, h.x, s);
@@ -2318,6 +2397,9 @@ void motif(int kind, vec2 m, vec4 h, bool squat, inout vec4 s) {
   else if (kind == 14) chalice(m, h.x, s);
   else if (kind == 15) solomon(m, h.x, s);
   else if (kind == 16) mandorla(m, h.x, s);
+  else if (kind == 17) semisvechnik(m, h.x, s);
+  else if (kind == 18) dove(m, h.x, s);
+  else if (kind == 19) arevakhach(m, h.x, s);
   else rood(m, h, squat, s);
 }
 
@@ -2427,21 +2509,22 @@ void main() {
     lines = 7.0;
     if (wide) {
       lines = 3.0;
-      if (pick < 0.36) { kind = 10; f = 0.78; }
-      else if (pick < 0.46) { kind = 3; f = 0.85; }
-      else if (pick < 0.55) { kind = 7; f = 0.8; }
-      else if (pick < 0.64) { kind = 6; f = 0.78; }
-      else if (pick < 0.72) { kind = 11; f = 0.72; }
-      else if (pick < 0.80) { kind = 13; f = 0.76; }
-      else if (pick < 0.88) { kind = 15; f = 0.78; }
+      if (pick < 0.34) { kind = 10; f = 0.78; }
+      else if (pick < 0.43) { kind = 3; f = 0.85; }
+      else if (pick < 0.51) { kind = 7; f = 0.8; }
+      else if (pick < 0.59) { kind = 6; f = 0.78; }
+      else if (pick < 0.67) { kind = 11; f = 0.72; }
+      else if (pick < 0.75) { kind = 13; f = 0.76; }
+      else if (pick < 0.82) { kind = 15; f = 0.78; }
+      else if (pick < 0.89) { kind = 19; f = 0.76; }
       else if (pick < 0.94) { kind = 2; f = 0.62; }
       else kind = 8;
     } else {
-      kind = pick < 0.36 ? 10 : pick < 0.42 ? 9 : pick < 0.47 ? 0 : pick < 0.51 ? 1 : pick < 0.55 ? 2
-           : pick < 0.59 ? 3 : pick < 0.63 ? 4 : pick < 0.67 ? 5 : pick < 0.71 ? 6 : pick < 0.75 ? 7
-           : pick < 0.79 ? 11 : pick < 0.83 ? 12 : pick < 0.87 ? 13 : pick < 0.91 ? 14 : pick < 0.95 ? 15
-           : pick < 0.98 ? 16 : 8;
-      if (k > 1.0 && (kind == 8 || kind == 9 || kind == 12 || kind == 14 || kind == 16)) kind = 10;
+      kind = pick < 0.33 ? 10 : pick < 0.39 ? 9 : pick < 0.43 ? 0 : pick < 0.47 ? 1 : pick < 0.51 ? 2
+           : pick < 0.55 ? 3 : pick < 0.59 ? 4 : pick < 0.63 ? 5 : pick < 0.67 ? 6 : pick < 0.71 ? 7
+           : pick < 0.75 ? 11 : pick < 0.78 ? 12 : pick < 0.81 ? 13 : pick < 0.84 ? 14 : pick < 0.87 ? 15
+           : pick < 0.90 ? 16 : pick < 0.93 ? 17 : pick < 0.96 ? 18 : pick < 0.985 ? 19 : 8;
+      if (k > 1.0 && (kind == 8 || kind == 9 || kind == 12 || kind == 14 || kind == 16 || kind == 17)) kind = 10;
     }
     if (mode == 3 && kind == 8) kind = 10;
     unit = f / k;
@@ -2884,6 +2967,9 @@ const LIGHT = `// ── the light ───────────────
 
 uniform sampler2D tone, lie, sheen;
 uniform vec2 pointer;   // subtle lamp parallax in [-1, 1]
+uniform vec2 candleXY;  // main flickering candle position (interactive when L is active)
+uniform vec3 silkTint;  // liturgical palette silk tint
+uniform vec3 oreTint;   // liturgical palette metallic tint
 out vec4 colour;
 
 const vec3 GOLD = vec3(0.624, 0.462, 0.043);
@@ -2902,9 +2988,9 @@ void main() {
   float stood = dd.r;
   vec2 fall = dd.gb * scale;
 
-  // The candle.
+  // The candle (defaults to upper-left; carries interactively across the robe when L is toggled).
   float flame = 0.86 + 0.08 * sin(time * 2.3) + 0.04 * sin(time * 7.1 + 1.3) + 0.02 * sin(time * 13.7);
-  vec3 candle = vec3(-0.55 + 0.02 * sin(time * 1.3), 0.42 + 0.02 * sin(time * 1.7), 0.5);
+  vec3 candle = vec3(candleXY.x + 0.02 * sin(time * 1.3), candleXY.y + 0.02 * sin(time * 1.7), 0.5);
   vec3 P = vec3(p, stood);
   vec3 reachL = candle - P;
   float away = dot(reachL, reachL);
@@ -2914,7 +3000,7 @@ void main() {
 
   // What was sewn here.
   vec4 t = texelFetch(tone, at, 0), l = texelFetch(lie, at, 0), s = texelFetch(sheen, at, 0);
-  vec3 albedo = t.rgb * t.rgb;
+  vec3 albedo = (t.rgb * t.rgb) * mix(vec3(1.0), mix(silkTint, oreTint, s.a), t.a);
   float raised = t.a, height = l.w;
   vec2 along = vec2(cos(l.z), sin(l.z));
   float gloss = s.r * 2.0;
@@ -2922,7 +3008,7 @@ void main() {
   float here = s.b * 0.016;
   float tight = 6.0 + 30.0 * raised + 34.0 * s.a;
   float fuzz = 1.0 - 0.8 * raised - 0.2 * s.a;
-  vec3 ore = metal < 1.5 ? GOLD : (metal < 2.5 ? SILVER : COPPER);
+  vec3 ore = (metal < 1.5 ? GOLD : (metal < 2.5 ? SILVER : COPPER)) * oreTint;
   vec3 glint = mix(mix(vec3(0.6, 0.6, 0.65), vec3(1.0), raised), ore * 1.6, s.a);
 
   // The surface: folds, the relief of the embroidery, and each thread.
@@ -3007,6 +3093,7 @@ const MACHINE = `// ── the machine & hoop ───────────�
 // hoop with brass tension screw in ?view=embroidery.
 
 uniform sampler2D scene;
+uniform vec2 candleXY;       // matches LIGHT candle so shadows pivot in lockstep
 uniform vec4 head[12];       // each hoop's last hole (xy) and needle (zw)
 uniform float headStyle[12]; // active stitch style: 0 silk, 1 linen, 2/3 metal
 out vec4 colour;
@@ -3031,7 +3118,7 @@ void main() {
 
   // Match the cloth candle so shadows and metallic glints agree exactly.
   float flame = 0.86 + 0.08 * sin(time * 2.3) + 0.04 * sin(time * 7.1 + 1.3) + 0.02 * sin(time * 13.7);
-  vec3 reachL = vec3(-0.55 + 0.02 * sin(time * 1.3), 0.42 + 0.02 * sin(time * 1.7), 0.5) - vec3(p, drape(p));
+  vec3 reachL = vec3(candleXY.x + 0.02 * sin(time * 1.3), candleXY.y + 0.02 * sin(time * 1.7), 0.5) - vec3(p, drape(p));
   float away = dot(reachL, reachL);
   vec3 L = reachL * inversesqrt(away);
   vec2 toward = L.xy * inversesqrt(max(dot(L.xy, L.xy), 1e-6));
@@ -3204,6 +3291,7 @@ const FINAL = `// The picture: the glow added, whisper-subtle candle dust motes,
 // darkened, and the light fitted to the screen.
 uniform sampler2D glow;
 uniform float time;
+uniform vec2 candleUv;
 
 float moteLayer(vec2 uv, float scale, float seed, float speed) {
   vec2 p = uv * scale + vec2(-0.014, -speed) * time;
@@ -3220,9 +3308,9 @@ float moteLayer(vec2 uv, float scale, float seed, float speed) {
 void main() {
   vec2 uv = gl_FragCoord.xy / size;
   vec3 seenAs = texture(scene, uv).rgb + 0.35 * texture(glow, uv).rgb;
-  // Whisper-subtle rising candle dust motes in the warm upper-left light cone.
+  // Whisper-subtle rising candle dust motes in the warm candle light cone.
   vec2 aspectUv = vec2(uv.x * (size.x / max(size.y, 1.0)), uv.y);
-  float cone = exp(-length(uv - vec2(0.16, 0.84)) * 2.15);
+  float cone = exp(-length(uv - candleUv) * 2.15);
   float motes = moteLayer(aspectUv, 6.5, 1.7, 0.032) + 0.65 * moteLayer(aspectUv, 11.5, 9.3, 0.022);
   seenAs += vec3(1.0, 0.87, 0.66) * motes * cone * 0.16;
   vec2 v = uv - 0.5;
@@ -3813,6 +3901,15 @@ function glCloth(canvas, lost, insist, studio) {
     for (const f of glows) cut(f, Math.ceil(width / 4), Math.ceil(height / 4));
   };
 
+  // Liturgical vestment palettes cycled with P: Great Schema, Imperial Goldwork, Athonite Silver, Lenten Crimson.
+  const PALETTES = [
+    { name: 'Great Schema', silk: [1.0, 1.0, 1.0], ore: [1.0, 1.0, 1.0] },
+    { name: 'Imperial Gold', silk: [1.02, 0.97, 0.88], ore: [1.28, 1.15, 0.85] },
+    { name: 'Athonite Silver', silk: [0.94, 0.98, 1.06], ore: [0.96, 1.02, 1.16] },
+    { name: 'Lenten Crimson', silk: [1.0, 0.96, 0.93], ore: [1.25, 0.34, 0.36] },
+  ];
+  let candleX = -0.55, candleY = 0.42;
+
   const draw = (now) => {
     if (over) return;
     fit();
@@ -3821,7 +3918,8 @@ function glCloth(canvas, lost, insist, studio) {
     lastDraw = now;
     const seconds = now / 1000;
     const watching = started !== null;
-    if (watching && !(studio && studio.paused)) watchClock += dt;
+    const speed = watching && studio ? (studio.speed || 1) : 1;
+    if (watching && !(studio && studio.paused)) watchClock += dt * speed;
     const hoops = sew(watching ? watchClock : seconds, part, watching, width / height, studio);
     if (watching && hoops.watchInfo && studio && studio.onStatus) studio.onStatus(hoops.watchInfo);
 
@@ -3863,10 +3961,21 @@ function glCloth(canvas, lost, insist, studio) {
     gl.uniform1f(programs.pattern.at('arrival'), Math.min(1, (seconds - arrived) / 2.4));
     ptrX += (tgtX - ptrX) * 0.07;
     ptrY += (tgtY - ptrY) * 0.07;
+    const asp = width / Math.max(height, 1);
+    const handCandle = studio && studio.handCandle && !still;
+    const tgtCx = handCandle ? ptrX * 0.52 * asp : -0.55;
+    const tgtCy = handCandle ? ptrY * 0.48 : 0.42;
+    candleX += (tgtCx - candleX) * 0.12;
+    candleY += (tgtCy - candleY) * 0.12;
+    const pal = PALETTES[(studio ? studio.palette : 0) % PALETTES.length];
     stepCloth(seconds, watching, hoops.watchInfo?.needle || null, still ? 0 : ptrX, still ? 0 : ptrY, still ? 8 : 2);
     gl.useProgram(programs.light.program);
     gl.uniform2f(programs.light.at('pointer'), ptrX, ptrY);
+    gl.uniform2f(programs.light.at('candleXY'), candleX, candleY);
+    gl.uniform3fv(programs.light.at('silkTint'), pal.silk);
+    gl.uniform3fv(programs.light.at('oreTint'), pal.ore);
     gl.useProgram(programs.machine.program);
+    gl.uniform2f(programs.machine.at('candleXY'), candleX, candleY);
     gl.uniform4fv(programs.machine.at('head'), hoops.heads);
     gl.uniform1fv(programs.machine.at('headStyle'), hoops.styles);
 
@@ -3889,6 +3998,7 @@ function glCloth(canvas, lost, insist, studio) {
     gl.bindTexture(gl.TEXTURE_2D, a.sheets[0].texture);
     gl.useProgram(programs.final.program);
     gl.uniform1f(programs.final.at('time'), seconds);
+    gl.uniform2f(programs.final.at('candleUv'), 0.5 + candleX / Math.max(asp, 0.5), 0.5 + candleY);
     run('final', null, width, height, framed);
     if (studio && studio.saveRequested) {
       studio.saveRequested = false;
@@ -4074,9 +4184,15 @@ function startDemo(foley) {
   }
 
   const LOUPE_LABELS = ['', 'loupe 1.8×', 'loupe 3.0×'];
+  const SPEEDS = [0.25, 0.5, 1, 2, 4, 8];
+  const PALETTE_NAMES = ['', 'Imperial Gold', 'Athonite Silver', 'Lenten Crimson'];
+  let speedIdx = 2;
   const studio = {
     seedOverride: parseSeed(params.get('seed')),
     oreOverride: 0,
+    palette: 0,
+    handCandle: false,
+    speed: 1,
     paused: false,
     manualProgress: null,
     loupeStep: 0,
@@ -4104,6 +4220,9 @@ function startDemo(foley) {
           const ore = ORE_NAMES[info.ore] || 'gold';
           const tags = [];
           if (studio.paused || studio.manualProgress !== null) tags.push('paused');
+          else if (studio.speed !== 1) tags.push(`${studio.speed}×`);
+          if (studio.palette) tags.push(PALETTE_NAMES[studio.palette]);
+          if (studio.handCandle) tags.push('handheld candle');
           if (studio.loupeStep) tags.push(LOUPE_LABELS[studio.loupeStep]);
           const extra = tags.length ? ` · ${tags.join(' · ')}` : '';
           margTitle.textContent = `${info.name} · ${info.technique} (${ore}) · ${info.index.toLocaleString()} / ${info.total.toLocaleString()}${extra}`;
@@ -4278,6 +4397,22 @@ function startDemo(foley) {
       studio.oreOverride = (curOre % 3) + 1;
       wakeMarginalium();
       cloth.redraw?.();
+    } else if (k === 'p' || k === 'P') {
+      studio.palette = (studio.palette + 1) % 4;
+      wakeMarginalium();
+      cloth.redraw?.();
+    } else if (k === 'l' || k === 'L') {
+      studio.handCandle = !studio.handCandle;
+      wakeMarginalium();
+      cloth.redraw?.();
+    } else if (k === '[') {
+      speedIdx = Math.max(0, speedIdx - 1);
+      studio.speed = SPEEDS[speedIdx];
+      wakeMarginalium();
+    } else if (k === ']') {
+      speedIdx = Math.min(SPEEDS.length - 1, speedIdx + 1);
+      studio.speed = SPEEDS[speedIdx];
+      wakeMarginalium();
     } else if (k === 'z' || k === 'Z') {
       studio.loupeStep = (studio.loupeStep + 1) % 3;
       if (studio.loupeStep === 0) studio.manualPan = false;
