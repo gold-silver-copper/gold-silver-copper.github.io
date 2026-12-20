@@ -1,9 +1,6 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-mod content;
-
-use grift::Lisp;
 use ratzilla::backend::canvas::CanvasBackendOptions;
 use ratzilla::backend::dom::DomBackendOptions;
 use ratzilla::backend::webgl2::{FontAtlasConfig, WebGl2BackendOptions};
@@ -19,10 +16,6 @@ use ratzilla::{CanvasBackend, DomBackend, WebGl2Backend};
 use unicode_width::UnicodeWidthChar;
 use web_sys::window;
 
-use std::collections::HashSet;
-use tvk::layout::lisp_keyboard_layout;
-use tvk::virtual_key::VirtualKey;
-
 use md_tui::nodes::root::Component;
 use md_tui::nodes::textcomponent::TextNode;
 use md_tui::nodes::word::WordType;
@@ -34,38 +27,15 @@ use tachyonfx::{CellFilter, Duration, Effect, EffectRenderer, EffectTimer, Inter
 const TRAIL_INITIAL_INTENSITY: u8 = 200;
 const MAX_TRAIL_LENGTH: usize = 30;
 const TRAIL_FADE_RATE: u8 = 8;
-const CURSOR_BLINK_RATE: u64 = 60;
 
 // Unified layout: always use compact mobile-style sizing
 const MARGIN_DIVISOR: u16 = 16;
-
-const DESCRIPTION: &str = "\
-A Kernel-style Lisp built in Rust where everything is first-class. Operatives (fexprs) subsume both functions and macros — receiving arguments unevaluated with access to the caller's environment. no_std, no_alloc, #![forbid(unsafe_code)], compiles to WASM. Grift is designed for minimalism and correctness: the entire evaluator fits in a single file with zero dependencies on heap allocation or unsafe code.";
-
-const VAU_INFO: &str = "\
-Grift implements vau calculus: first-class operatives that receive their operands unevaluated alongside the dynamic environment. This single primitive replaces the function/macro split entirely. User-defined operatives have the same power as built-in forms — define!, if, and quote are all expressible in user space. Vau calculus was introduced by John Shutt in his 2010 PhD thesis as a cleaner foundation for Lisp semantics.";
-
-const FIRST_CLASS_INFO: &str = "\
-Environments, continuations, operatives, and combiners are all first-class values. Operatives close over their static environment and capture the caller's dynamic environment at each call site. This enables reflective towers, hygienic binding constructs, and arbitrary evaluation strategies — without special-casing. First-class environments mean you can pass, return, and inspect environments just like any other value in the language.";
-
-const IMPL_INFO: &str = "\
-Written in pure Rust: arena-allocated with const-generic capacity, tail-call optimized, mark-and-sweep GC, zero unsafe code. Runs on bare-metal embedded targets and compiles to WebAssembly. This entire site is a Rust TUI rendered in the browser via WASM. The arena allocator uses a fixed-size array with const generics so the capacity is determined at compile time with no runtime overhead.";
 
 const LINKS: &[(&str, &str, &str)] = &[
     (
         "GitHub (gold-silver-copper)",
         "https://github.com/gold-silver-copper",
-        "Main GitHub profile — hosts open-source Rust and Lisp projects including grift and this website.",
-    ),
-    (
-        "GitHub (grift)",
-        "https://github.com/skyfskyf/grift",
-        "The Grift language repository — a no_std, no_alloc Kernel-style Lisp that powers this site's REPL.",
-    ),
-    (
-        "GitHub (grift-site)",
-        "https://github.com/skyfskyf/grift-site",
-        "Source code for this very website — a terminal UI compiled to WASM and rendered in the browser.",
+        "My GitHub profile, where the projects on the Ratatui tab live.",
     ),
     (
         "Ratzilla – Terminal web apps with Rust + WASM",
@@ -75,37 +45,82 @@ const LINKS: &[(&str, &str, &str)] = &[
     (
         "Ratatui – Terminal UI framework",
         "https://github.com/ratatui/ratatui",
-        "The Rust TUI framework providing all the widgets, layout, and text rendering used throughout this site.",
+        "The Rust TUI framework providing all the widgets, layout, and text rendering used in this terminal.",
     ),
     (
         "TachyonFX – Shader-like effects for TUIs",
         "https://github.com/ratatui/tachyonfx",
-        "Provides the animated transitions, hover effects, and background animations you see across every page.",
+        "Provides the animated transitions and hover effects, and everything on the Effects tab.",
     ),
     (
         "WebAssembly",
         "https://webassembly.org",
-        "The compilation target that makes this Rust application run natively in your browser at near-native speed.",
+        "The compilation target that makes this Rust application run in your browser.",
     ),
     (
         "Rust Programming Language",
         "https://www.rust-lang.org",
-        "The language this entire site is written in — zero JavaScript frameworks, just safe Rust compiled to WASM.",
+        "The language this terminal is written in.",
+    ),
+];
+
+/// What the Ratatui page says before the list.
+const RATATUI_INTRO: &str = "\
+This tab is itself a ratatui application, compiled to WebAssembly and drawn in your browser by ratzilla. The rest of the site is not: it is plain HTML. Below are my terminal and ratatui projects; tap a name to open it on GitHub.";
+
+/// Groups of (name, description). Each lives at
+/// `https://github.com/gold-silver-copper/<name>`.
+const PROJECTS: &[(&str, &[(&str, &str)])] = &[
+    (
+        "Ratatui backends and widgets",
+        &[
+            (
+                "egui_ratatui",
+                "A ratatui backend that is also an egui widget. Deploy on the web with WASM or ship natively with bevy, macroquad or eframe.",
+            ),
+            ("soft_ratatui", "A software renderer for ratatui."),
+            (
+                "bevy_terminal",
+                "A ratatui backend rendered entirely with Bevy UI and Bevy text.",
+            ),
+            ("parley_ratatui", "A ratatui backend using parley for text."),
+            (
+                "ratatui-widgettable",
+                "A ratatui table widget whose cells can contain any widget.",
+            ),
+            (
+                "ratatui-showcase",
+                "A fullscreen ratatui showcase for big monitors and projectors.",
+            ),
+            (
+                "badger-ratatui",
+                "Ratatui firmware for the GitHub Badger 2350 badge.",
+            ),
+            (
+                "rotating_terminal",
+                "A 3D vintage terminal in Bevy whose screen is a ratatui UI.",
+            ),
+        ],
     ),
     (
-        "crates.io – Rust Package Registry",
-        "https://crates.io",
-        "Where Grift, TachyonFX, and other Rust dependencies used by this project are published.",
-    ),
-    (
-        "Kernel Language (vau calculus)",
-        "https://web.cs.wpi.edu/~jshutt/kernel.html",
-        "The theoretical foundation for Grift — John Shutt's Kernel language where operatives replace macros.",
-    ),
-    (
-        "John Shutt – Vau Calculus Thesis",
-        "https://web.cs.wpi.edu/~jshutt/dissertation/etd-090110-124904.pdf",
-        "The 2010 PhD thesis that introduced vau calculus as a cleaner semantic foundation for Lisp.",
+        "Terminal programs",
+        &[
+            ("koh", "A peer-to-peer remote shell, inspired by mosh."),
+            (
+                "CuTTY",
+                "A wgpu powered terminal emulator, pronounced \"cutie\".",
+            ),
+            (
+                "fux",
+                "An agent native multiplexer with a mosh-grade peer-to-peer attach path.",
+            ),
+            ("ghtui", "A keyboard-driven terminal client for GitHub."),
+            ("ck", "A read-only terminal imageboard browser."),
+            (
+                "tcdemo",
+                "TERMINAL COLLECTIVE: a demo of classic terminals in a lab at night, raymarched in Rust and WGSL.",
+            ),
+        ],
     ),
 ];
 
@@ -143,7 +158,7 @@ const LINK_TEXT_COLOR: Color = Color::Rgb(212, 178, 96);
 const GOLD: Color = Color::Rgb(207, 181, 59);
 const COPPER: Color = Color::Rgb(184, 115, 51);
 const SILVER: Color = Color::Rgb(214, 208, 196);
-/// The red thread of the analav.
+/// The red thread of the cross-stitch.
 const CINNABAR: Color = Color::Rgb(196, 48, 40);
 const BONE: Color = Color::Rgb(232, 226, 210);
 const OXBLOOD: Color = Color::Rgb(88, 28, 24);
@@ -166,25 +181,6 @@ fn push_section(lines: &mut Vec<Line<'static>>, title: &str, body: &str, style: 
     push_blank_line(lines);
     push_styled_multiline(lines, body, Style::default().fg(style.body));
     push_blank_line(lines);
-}
-
-/// One row of the analav: letters in bone, the spear and the reed in copper,
-/// the cross and Golgotha in red.
-fn analav_line(row: &str) -> Line<'static> {
-    let spans: Vec<Span<'static>> = row
-        .chars()
-        .map(|ch| {
-            let style = if ch.is_alphabetic() {
-                Style::default().fg(BONE).bold()
-            } else if ch == '╲' || ch == '╱' {
-                Style::default().fg(COPPER)
-            } else {
-                Style::default().fg(CINNABAR)
-            };
-            Span::styled(ch.to_string(), style)
-        })
-        .collect();
-    Line::from(spans).centered()
 }
 
 /// A divider in the shape of a prayer rope.
@@ -3140,21 +3136,6 @@ fn compile_dsl_effect(dsl_src: &str) -> Option<Effect> {
 
 const BLOG_ENTRIES: &[(&str, &str, &str)] = &[
     (
-        "Welcome to gold.silver.copper",
-        "2025-01-15",
-        include_str!("../blog/01-welcome.md"),
-    ),
-    (
-        "Building Grift: A Minimalistic Lisp",
-        "2025-02-01",
-        include_str!("../blog/02-building-grift.md"),
-    ),
-    (
-        "Vau Calculus Explained",
-        "2025-03-10",
-        include_str!("../blog/03-vau-calculus.md"),
-    ),
-    (
         "Terminal UIs in the Browser",
         "2025-04-20",
         include_str!("../blog/04-terminal-uis-browser.md"),
@@ -3174,28 +3155,6 @@ const BLOG_ENTRIES: &[(&str, &str, &str)] = &[
         "2025-07-10",
         include_str!("../blog/07-tachyonfx.md"),
     ),
-    (
-        "Arena Allocation in Grift",
-        "2025-08-05",
-        include_str!("../blog/08-arena-allocation.md"),
-    ),
-];
-
-const DOC_ENTRIES: &[(&str, &str)] = &[
-    ("Grift Basics", include_str!("../docs/01-basics.md")),
-    (
-        "Special Forms & Definitions",
-        include_str!("../docs/02-forms.md"),
-    ),
-    ("Advanced Features", include_str!("../docs/03-advanced.md")),
-    (
-        "Environments & Evaluation",
-        include_str!("../docs/04-environments.md"),
-    ),
-    (
-        "Error Handling & Debugging",
-        include_str!("../docs/05-errors.md"),
-    ),
 ];
 
 #[derive(Clone, Copy, PartialEq)]
@@ -3206,38 +3165,21 @@ enum FocusMode {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Page {
-    Home,
-    Works,
-    Ruthenian,
-    Repl,
-    Docs,
+    Ratatui,
+    Effects,
     Blog,
     About,
-    Effects,
 }
 
 impl Page {
-    const ALL: [Page; 8] = [
-        Page::Home,
-        Page::Works,
-        Page::Ruthenian,
-        Page::Repl,
-        Page::Docs,
-        Page::Blog,
-        Page::About,
-        Page::Effects,
-    ];
+    const ALL: [Page; 4] = [Page::Ratatui, Page::Effects, Page::Blog, Page::About];
 
     fn title(self) -> &'static str {
         match self {
-            Page::Home => "Home",
-            Page::Works => "Works",
-            Page::Ruthenian => "Ruthenian",
-            Page::Repl => "Grift REPL",
-            Page::Docs => "Grift Docs",
+            Page::Ratatui => "Ratatui",
+            Page::Effects => "Effects",
             Page::Blog => "Blog",
             Page::About => "About",
-            Page::Effects => "Effects",
         }
     }
 
@@ -3248,9 +3190,7 @@ impl Page {
 
 #[derive(Clone, Copy)]
 enum ScrollTarget {
-    Home,
-    Works,
-    Ruthenian,
+    Ratatui,
     About,
 }
 
@@ -3260,7 +3200,7 @@ struct PageLink {
     line: usize,
     /// The line's text, to draw it again when hovered.
     text: String,
-    url: &'static str,
+    url: String,
 }
 
 /// Convert a markdown string into styled ratatui Lines using md-tui parser.
@@ -3402,29 +3342,11 @@ struct App {
     renderer: RendererKind,
     page: Page,
     focus_mode: FocusMode,
-    // REPL state
-    repl_input: String,
-    repl_cursor: usize,
-    repl_history: Vec<(String, String)>,
-    repl_scroll: usize,
-    lisp: Box<Lisp<2000>>,
-    // Docs state
-    doc_index: usize,
-    doc_viewing_section: bool,
-    doc_scroll: usize,
-    doc_item_areas: Vec<Rect>,
-    doc_back_area: Rect,
-    doc_list_area: Rect,
-    doc_content_area: Rect,
-    doc_nav_effect: Option<Effect>,
-    prev_doc_index: usize,
     // Blog state
     blog_index: usize,
     blog_viewing_post: bool,
     // Scroll state for scrollable pages
-    home_scroll: usize,
-    works_scroll: usize,
-    ruthenian_scroll: usize,
+    ratatui_scroll: usize,
     about_scroll: usize,
     // Scroll arrow button areas
     scroll_up_area: Rect,
@@ -3443,8 +3365,6 @@ struct App {
     trail: Vec<(u16, u16, u8)>, // (col, row, intensity)
     mouse_moving: bool,
     mouse_idle_ticks: u16,
-    // Cursor blink
-    cursor_blink_tick: u64,
     // Clickable area tracking
     tab_area: Rect,
     tab_rects: Vec<Rect>,
@@ -3453,7 +3373,7 @@ struct App {
     carousel_effect: Option<Effect>,
     link_areas: Vec<Rect>,
     /// The text and URL behind each of `link_areas`.
-    link_targets: Vec<(String, &'static str)>,
+    link_targets: Vec<(String, String)>,
     blog_item_areas: Vec<Rect>,
     blog_back_area: Rect,
     footer_area: Rect,
@@ -3479,47 +3399,22 @@ struct App {
     frame_elapsed: Duration,
     // Navbar breathing effect tick (separate from bg_tick for independent rate)
     navbar_breath_tick: f64,
-    // Virtual keyboard state (TVK)
-    keyboard_shifted: bool,
-    keyboard_pressed_ticks: Vec<(VirtualKey, u8)>,
-    keyboard_button_areas: Vec<(Rect, String)>,
-    keyboard_layout: tvk::layout::Layout,
-    keyboard_env: tvk::env::Env,
     // Blog navigation effect
     blog_nav_effect: Option<Effect>,
-    // Keyboard glow effect
-    keyboard_glow_effect: Option<Effect>,
     // Track previous blog index for targeted nav effects
     prev_blog_index: usize,
 }
 
 impl App {
     fn new(renderer: RendererKind) -> Self {
-        let lisp: Box<Lisp<2000>> = Box::new(Lisp::new());
         Self {
             renderer,
-            page: Page::Home,
+            page: Page::Ratatui,
             focus_mode: FocusMode::Outer,
-            repl_input: String::new(),
-            repl_cursor: 0,
-            repl_history: Vec::new(),
-            repl_scroll: 0,
-            lisp,
-            doc_index: 0,
-            doc_viewing_section: false,
-            doc_scroll: 0,
-            doc_item_areas: Vec::new(),
-            doc_back_area: Rect::default(),
-            doc_list_area: Rect::default(),
-            doc_content_area: Rect::default(),
-            doc_nav_effect: None,
-            prev_doc_index: 0,
             blog_index: 0,
             blog_viewing_post: false,
             blog_scroll: 0,
-            home_scroll: 0,
-            works_scroll: 0,
-            ruthenian_scroll: 0,
+            ratatui_scroll: 0,
             about_scroll: 0,
             scroll_up_area: Rect::default(),
             scroll_down_area: Rect::default(),
@@ -3533,7 +3428,6 @@ impl App {
             trail: Vec::new(),
             mouse_moving: false,
             mouse_idle_ticks: 0,
-            cursor_blink_tick: 0,
             tab_area: Rect::default(),
             tab_rects: Vec::new(),
             tab_page_indices: Vec::new(),
@@ -3558,18 +3452,7 @@ impl App {
             dsl_effects_cache: Vec::new(),
             frame_elapsed: Duration::from_millis(0),
             navbar_breath_tick: 0.0,
-            keyboard_shifted: false,
-            keyboard_pressed_ticks: Vec::new(),
-            keyboard_button_areas: Vec::new(),
-            keyboard_layout: lisp_keyboard_layout(),
-            keyboard_env: {
-                let mut env = tvk::env::Env::new();
-                env.insert("border_color", tvk::env::Value::RGB(112, 60, 50));
-                env.insert("highlight", tvk::env::Value::RGB(226, 218, 200));
-                env
-            },
             blog_nav_effect: None,
-            keyboard_glow_effect: None,
             prev_blog_index: 0,
         }
     }
@@ -3577,35 +3460,11 @@ impl App {
     fn trigger_transition(&mut self) {
         let dark = Color::Rgb(5, 4, 4);
         let effect = match self.page {
-            Page::Home => fx::fade_from(
+            Page::Ratatui => fx::fade_from(
                 dark,
                 dark,
                 EffectTimer::from_ms(400, Interpolation::CubicOut),
             ),
-            Page::Works => fx::sweep_in(
-                Motion::UpToDown,
-                8,
-                2,
-                dark,
-                EffectTimer::from_ms(500, Interpolation::QuadOut),
-            ),
-            Page::Ruthenian => fx::coalesce(EffectTimer::from_ms(450, Interpolation::SineOut)),
-            Page::Repl => fx::sweep_in(
-                Motion::LeftToRight,
-                10,
-                3,
-                dark,
-                EffectTimer::from_ms(500, Interpolation::QuadOut),
-            ),
-            Page::Docs => {
-                let dsl = EffectDsl::new();
-                match dsl.compiler().compile(
-                    "fx::dissolve((300, QuadOut)).with_pattern(CheckerboardPattern::default())",
-                ) {
-                    Ok(effect) => effect,
-                    Err(_) => fx::dissolve(EffectTimer::from_ms(300, Interpolation::QuadOut)),
-                }
-            }
             Page::Blog => fx::coalesce(EffectTimer::from_ms(400, Interpolation::SineOut)),
             Page::About => fx::sweep_in(
                 Motion::UpToDown,
@@ -3760,14 +3619,6 @@ impl App {
                 }
             }
             FocusMode::Focused => {
-                // Flash pressed key on virtual keyboard
-                if self.page == Page::Repl {
-                    if let Some(vk) = keycode_to_virtual_key(&key.code) {
-                        // Remove any existing entry for this key and add fresh
-                        self.keyboard_pressed_ticks.retain(|(k, _)| *k != vk);
-                        self.keyboard_pressed_ticks.push((vk, 8));
-                    }
-                }
                 // Check for Escape first — always returns to outer mode
                 if key.code == KeyCode::Esc {
                     // For Blog post view, first exit to title list (stay focused)
@@ -3775,26 +3626,13 @@ impl App {
                         self.blog_exit_post();
                         return;
                     }
-                    // For Docs section view, first exit to section list (stay focused)
-                    if self.page == Page::Docs && self.doc_viewing_section {
-                        self.doc_exit_section();
-                        return;
-                    }
                     self.focus_mode = FocusMode::Outer;
-                    self.keyboard_shifted = false;
-                    self.keyboard_pressed_ticks.clear();
                     return;
                 }
                 // Delegate to page-specific focused handler
                 match self.page {
-                    Page::Repl => self.handle_repl_event(key),
+                    Page::Ratatui => self.handle_scroll_event_focused(key, ScrollTarget::Ratatui),
                     Page::Blog => self.handle_blog_event(key),
-                    Page::Docs => self.handle_docs_event(key),
-                    Page::Home => self.handle_scroll_event_focused(key, ScrollTarget::Home),
-                    Page::Works => self.handle_scroll_event_focused(key, ScrollTarget::Works),
-                    Page::Ruthenian => {
-                        self.handle_scroll_event_focused(key, ScrollTarget::Ruthenian)
-                    }
                     Page::About => self.handle_scroll_event_focused(key, ScrollTarget::About),
                     Page::Effects => self.handle_effects_event_focused(key),
                 }
@@ -3806,39 +3644,19 @@ impl App {
     fn handle_passive_scroll(&mut self, key: KeyEvent) {
         let step = 2;
         match self.page {
-            Page::Repl => match key.code {
-                KeyCode::Up => self.repl_scroll = self.repl_scroll.saturating_sub(1),
-                KeyCode::Down => self.repl_scroll += 1,
-                _ => {}
-            },
-            Page::Docs => match key.code {
-                KeyCode::Up => self.doc_scroll = self.doc_scroll.saturating_sub(step),
-                KeyCode::Down => self.doc_scroll += step,
-                _ => {}
-            },
             Page::Blog => match key.code {
                 KeyCode::Up => self.blog_scroll = self.blog_scroll.saturating_sub(1),
                 KeyCode::Down => self.blog_scroll += 1,
                 _ => {}
             },
-            Page::Home => match key.code {
-                KeyCode::Up => self.home_scroll = self.home_scroll.saturating_sub(step),
-                KeyCode::Down => self.home_scroll += step,
+            Page::Ratatui => match key.code {
+                KeyCode::Up => self.ratatui_scroll = self.ratatui_scroll.saturating_sub(step),
+                KeyCode::Down => self.ratatui_scroll += step,
                 _ => {}
             },
             Page::About => match key.code {
                 KeyCode::Up => self.about_scroll = self.about_scroll.saturating_sub(step),
                 KeyCode::Down => self.about_scroll += step,
-                _ => {}
-            },
-            Page::Works => match key.code {
-                KeyCode::Up => self.works_scroll = self.works_scroll.saturating_sub(step),
-                KeyCode::Down => self.works_scroll += step,
-                _ => {}
-            },
-            Page::Ruthenian => match key.code {
-                KeyCode::Up => self.ruthenian_scroll = self.ruthenian_scroll.saturating_sub(step),
-                KeyCode::Down => self.ruthenian_scroll += step,
                 _ => {}
             },
             Page::Effects => match key.code {
@@ -3918,22 +3736,13 @@ impl App {
             }
 
             // Click outside content area while focused — return to outer mode
-            // On REPL page: only unfocus if tapping ABOVE the keyboard (tab bar),
-            // not to the side or below it
             if self.focus_mode == FocusMode::Focused
                 && (col < self.content_area.x
                     || col >= self.content_area.right()
                     || row < self.content_area.y
                     || row >= self.content_area.bottom())
             {
-                if self.page == Page::Repl {
-                    // Only unfocus when tapping above the content area (tab bar region)
-                    if row < self.content_area.y {
-                        self.focus_mode = FocusMode::Outer;
-                    }
-                } else {
-                    self.focus_mode = FocusMode::Outer;
-                }
+                self.focus_mode = FocusMode::Outer;
                 return;
             }
 
@@ -3945,11 +3754,11 @@ impl App {
                 .find(|(area, _)| {
                     col >= area.x && col < area.right() && row >= area.y && row < area.bottom()
                 })
-                .map(|(area, (_, url))| (*area, *url));
+                .map(|(area, (_, url))| (*area, url.clone()));
             if let Some((area, url)) = clicked_link {
                 self.trigger_link_effect(area);
                 self.trigger_transition();
-                open_url(url);
+                open_url(&url);
                 return;
             }
 
@@ -3978,53 +3787,6 @@ impl App {
                         self.blog_open_post(i);
                         return;
                     }
-                }
-            }
-
-            // Check docs item clicks
-            if self.page == Page::Docs {
-                // Check back button click
-                if self.doc_back_area.width > 0
-                    && col >= self.doc_back_area.x
-                    && col < self.doc_back_area.right()
-                    && row >= self.doc_back_area.y
-                    && row < self.doc_back_area.bottom()
-                {
-                    self.trigger_btn_effect(self.doc_back_area);
-                    self.doc_exit_section();
-                    return;
-                }
-
-                for (i, area) in self.doc_item_areas.iter().enumerate() {
-                    if col >= area.x
-                        && col < area.right()
-                        && row >= area.y
-                        && row < area.bottom()
-                        && i < DOC_ENTRIES.len()
-                    {
-                        self.trigger_btn_effect(*area);
-                        self.doc_open_section(i);
-                        return;
-                    }
-                }
-            }
-
-            // Virtual keyboard button clicks (REPL page, focused mode)
-            if self.page == Page::Repl && self.focus_mode == FocusMode::Focused {
-                let mut kbd_hit: Option<(Rect, String)> = None;
-                for (btn_area, display_name) in &self.keyboard_button_areas {
-                    if col >= btn_area.x
-                        && col < btn_area.right()
-                        && row >= btn_area.y
-                        && row < btn_area.bottom()
-                    {
-                        kbd_hit = Some((*btn_area, display_name.clone()));
-                        break;
-                    }
-                }
-                if let Some((btn_area, display_name)) = kbd_hit {
-                    self.handle_keyboard_tap(&display_name);
-                    self.trigger_btn_effect(btn_area);
                 }
             }
 
@@ -4059,89 +3821,6 @@ impl App {
                 });
                 return;
             }
-        }
-    }
-
-    fn handle_repl_event(&mut self, key: KeyEvent) {
-        match key.code {
-            KeyCode::Enter => {
-                if !self.repl_input.is_empty() {
-                    let input = self.repl_input.clone();
-                    let result = match self.lisp.eval_to_index(&input) {
-                        Ok(idx) => {
-                            let mut buf = String::new();
-                            match self.lisp.write_value(idx, &mut buf) {
-                                Ok(()) => buf,
-                                Err(_) => "<format error>".to_string(),
-                            }
-                        }
-                        Err(e) => format!("Error: {e:?}"),
-                    };
-                    self.repl_history.push((input, result));
-                    self.repl_input.clear();
-                    self.repl_cursor = 0;
-                    self.repl_scroll = 0;
-                }
-            }
-            KeyCode::Char(c) => {
-                if key.ctrl {
-                    // Emacs-style keybindings for REPL focused mode
-                    match c {
-                        'b' | 'B' => {
-                            // Ctrl+B: move cursor backward
-                            self.repl_cursor = self.repl_cursor.saturating_sub(1);
-                        }
-                        'f' | 'F' => {
-                            // Ctrl+F: move cursor forward
-                            let max = self.repl_input.chars().count();
-                            if self.repl_cursor < max {
-                                self.repl_cursor += 1;
-                            }
-                        }
-                        'p' | 'P' => {
-                            // Ctrl+P: scroll history up (previous)
-                            self.repl_scroll = self.repl_scroll.saturating_sub(1);
-                        }
-                        'n' | 'N' => {
-                            // Ctrl+N: scroll history down (next)
-                            self.repl_scroll += 1;
-                        }
-                        _ => {}
-                    }
-                    return;
-                }
-                if key.alt {
-                    return;
-                }
-                let byte_idx = self.byte_index();
-                self.repl_input.insert(byte_idx, c);
-                self.repl_cursor += 1;
-            }
-            KeyCode::Backspace => {
-                if self.repl_cursor > 0 {
-                    let current = self.repl_cursor;
-                    let before: String = self.repl_input.chars().take(current - 1).collect();
-                    let after: String = self.repl_input.chars().skip(current).collect();
-                    self.repl_input = before + &after;
-                    self.repl_cursor -= 1;
-                }
-            }
-            KeyCode::Left => {
-                self.repl_cursor = self.repl_cursor.saturating_sub(1);
-            }
-            KeyCode::Right => {
-                let max = self.repl_input.chars().count();
-                if self.repl_cursor < max {
-                    self.repl_cursor += 1;
-                }
-            }
-            KeyCode::Up => {
-                self.repl_scroll = self.repl_scroll.saturating_sub(1);
-            }
-            KeyCode::Down => {
-                self.repl_scroll += 1;
-            }
-            _ => {}
         }
     }
 
@@ -4211,129 +3890,9 @@ impl App {
         self.blog_scroll = 0;
         self.trigger_transition();
     }
-
-    // ── Docs: Event Handling ──────────────────────────────────────────
-    // Two modes: list (browsing sections) and section (reading content).
-    // Focused list: Up/Down select, Enter/Right open.
-    // Focused section: Up/Down scroll, Left/Esc back to list.
-
-    fn handle_docs_event(&mut self, key: KeyEvent) {
-        if self.doc_viewing_section {
-            match key.code {
-                KeyCode::Up => self.doc_scroll = self.doc_scroll.saturating_sub(1),
-                KeyCode::Down => self.doc_scroll += 1,
-                KeyCode::Left => self.doc_exit_section(),
-                _ => {}
-            }
-        } else {
-            let count = DOC_ENTRIES.len();
-            match key.code {
-                KeyCode::Up if count > 0 => {
-                    self.doc_select(self.doc_index.saturating_sub(1));
-                }
-                KeyCode::Down if count > 0 => {
-                    self.doc_select((self.doc_index + 1).min(count - 1));
-                }
-                KeyCode::Enter | KeyCode::Right => {
-                    self.doc_open_section(self.doc_index);
-                }
-                _ => {}
-            }
-        }
-    }
-
-    /// Move doc selection to `index`, triggering a nav effect.
-    fn doc_select(&mut self, index: usize) {
-        if index >= DOC_ENTRIES.len() || index == self.doc_index {
-            return;
-        }
-        self.prev_doc_index = self.doc_index;
-        self.doc_index = index;
-        self.doc_scroll = 0;
-        self.doc_nav_effect = Some(fx::fade_from(
-            Color::Rgb(66, 54, 48),
-            Color::Rgb(5, 4, 4),
-            EffectTimer::from_ms(250, Interpolation::QuadOut),
-        ));
-    }
-
-    /// Open a doc section by index.
-    fn doc_open_section(&mut self, index: usize) {
-        if index >= DOC_ENTRIES.len() {
-            return;
-        }
-        if self.doc_index != index {
-            self.doc_select(index);
-        }
-        self.doc_viewing_section = true;
-        self.doc_scroll = 0;
-        self.focus_mode = FocusMode::Focused;
-        self.trigger_transition();
-    }
-
-    /// Return from section view to the section list.
-    fn doc_exit_section(&mut self) {
-        self.doc_viewing_section = false;
-        self.doc_scroll = 0;
-        self.trigger_transition();
-    }
-
-    fn handle_keyboard_tap(&mut self, display_name: &str) {
-        match display_name {
-            "⇧" => {
-                self.keyboard_shifted = !self.keyboard_shifted;
-            }
-            "⌫" => {
-                let key = KeyEvent {
-                    code: KeyCode::Backspace,
-                    ctrl: false,
-                    alt: false,
-                    shift: false,
-                };
-                self.handle_repl_event(key);
-            }
-            "ENTER" => {
-                let key = KeyEvent {
-                    code: KeyCode::Enter,
-                    ctrl: false,
-                    alt: false,
-                    shift: false,
-                };
-                self.handle_repl_event(key);
-            }
-            " " => {
-                let key = KeyEvent {
-                    code: KeyCode::Char(' '),
-                    ctrl: false,
-                    alt: false,
-                    shift: false,
-                };
-                self.handle_repl_event(key);
-            }
-            name => {
-                // Regular character key — dispatch as Char
-                if let Some(ch) = name.chars().next() {
-                    let key = KeyEvent {
-                        code: KeyCode::Char(ch),
-                        ctrl: false,
-                        alt: false,
-                        shift: false,
-                    };
-                    self.handle_repl_event(key);
-                    // Turn off shift after typing a character (sticky shift)
-                    if self.keyboard_shifted {
-                        self.keyboard_shifted = false;
-                    }
-                }
-            }
-        }
-    }
-
     fn handle_scroll_event_focused(&mut self, key: KeyEvent, target: ScrollTarget) {
         let scroll = match target {
-            ScrollTarget::Home => &mut self.home_scroll,
-            ScrollTarget::Works => &mut self.works_scroll,
-            ScrollTarget::Ruthenian => &mut self.ruthenian_scroll,
+            ScrollTarget::Ratatui => &mut self.ratatui_scroll,
             ScrollTarget::About => &mut self.about_scroll,
         };
         let step = 2;
@@ -4361,14 +3920,6 @@ impl App {
         }
     }
 
-    fn byte_index(&self) -> usize {
-        self.repl_input
-            .char_indices()
-            .map(|(i, _)| i)
-            .nth(self.repl_cursor)
-            .unwrap_or(self.repl_input.len())
-    }
-
     fn draw(&mut self, frame: &mut Frame) {
         let now = web_time::Instant::now();
         let elapsed_std = now - self.last_frame;
@@ -4377,7 +3928,6 @@ impl App {
         self.frame_elapsed = elapsed;
 
         self.bg_tick = self.bg_tick.wrapping_add(1);
-        self.cursor_blink_tick = self.cursor_blink_tick.wrapping_add(1);
         // Advance navbar breathing tick (slow, calm rhythm)
         self.navbar_breath_tick += elapsed.as_millis() as f64 * 0.001;
 
@@ -4536,14 +4086,10 @@ impl App {
         }
 
         match self.page {
-            Page::Home => self.render_home(frame, content_area),
-            Page::Works => self.render_works(frame, content_area),
-            Page::Ruthenian => self.render_ruthenian(frame, content_area),
-            Page::Repl => self.render_repl(frame, content_area),
-            Page::Docs => self.render_docs(frame, content_area),
+            Page::Ratatui => self.render_ratatui(frame, content_area),
+            Page::Effects => self.render_effects(frame, content_area),
             Page::Blog => self.render_blog(frame, content_area),
             Page::About => self.render_about(frame, content_area),
-            Page::Effects => self.render_effects(frame, content_area),
         }
 
         // Process blog navigation effect — apply only to the affected title areas
@@ -4803,28 +4349,12 @@ impl App {
 
         self.renderer_button_areas.reverse();
 
-        // The scroller takes what the buttons leave.
-        let text: Vec<char> = content::SCROLLER.chars().collect();
-        let t = self.navbar_breath_tick;
-        let offset = (t * 7.0) as usize;
+        // The label takes what the buttons leave.
         let width = cursor_x.saturating_sub(area.x.saturating_add(1));
-        for i in 0..width as usize {
-            let Some(&ch) = text.get((offset + i) % text.len().max(1)) else {
-                break;
-            };
-            let wave = 0.5 + 0.5 * (i as f64 * 0.22 - t * 2.4).sin();
-            let fg = if ch == '╬' {
-                GOLD
-            } else {
-                Color::Rgb(
-                    (96.0 + wave * 136.0) as u8,
-                    (34.0 + wave * 192.0) as u8,
-                    (30.0 + wave * 180.0) as u8,
-                )
-            };
+        for (i, ch) in "renderer".chars().take(width as usize).enumerate() {
             if let Some(cell) = buf.cell_mut(Position::new(area.x + i as u16, row)) {
                 cell.set_char(ch);
-                cell.set_fg(fg);
+                cell.set_style(base_style);
             }
         }
     }
@@ -4893,7 +4423,7 @@ impl App {
         let block = Block::bordered()
             .border_type(BorderType::Rounded)
             .border_style(Color::Rgb(88, 28, 24))
-            .title(Line::from(" ╬ GRIFT.RS ╬ ").alignment(Alignment::Center))
+            .title(Line::from(" ╬ RATATUI ╬ ").alignment(Alignment::Center))
             .title_style(Style::default().fg(Color::Rgb(207, 181, 59)).bold());
         frame.render_widget(block, area);
 
@@ -4984,107 +4514,26 @@ impl App {
         }
     }
 
-    fn render_home(&mut self, frame: &mut Frame, area: Rect) {
-        let content_width = area.width.saturating_sub(6) as usize;
-        let mut lines: Vec<Line> = Vec::new();
-
-        let analav = if content_width >= 28 {
-            content::ANALAV
-        } else {
-            content::ANALAV_SMALL
-        };
-        push_blank_line(&mut lines);
-        for row in analav {
-            lines.push(analav_line(row));
-        }
-        push_blank_line(&mut lines);
-        lines.push(
-            Line::from(vec![
-                Span::styled("gold", Style::default().fg(GOLD).bold()),
-                Span::styled(" · ", Style::default().fg(MUTED_TEXT_COLOR)),
-                Span::styled("silver", Style::default().fg(SILVER).bold()),
-                Span::styled(" · ", Style::default().fg(MUTED_TEXT_COLOR)),
-                Span::styled("copper", Style::default().fg(COPPER).bold()),
-            ])
-            .centered(),
-        );
-        lines.push(prayer_rope());
-        push_blank_line(&mut lines);
-
-        push_section(
-            &mut lines,
-            "── Greetings ! ──",
-            content::GREETING,
-            SectionStyle::new(BONE, BODY_TEXT_COLOR),
-        );
-
-        lines.push(Line::styled(
-            "── What is here ──",
-            Style::default().fg(GOLD).bold(),
-        ));
-        push_blank_line(&mut lines);
-        for (room, what) in content::HOME_ROOMS {
-            lines.push(Line::from(vec![
-                Span::styled(format!("  {room:<11}"), Style::default().fg(CINNABAR).bold()),
-                Span::styled((*what).to_owned(), Style::default().fg(BODY_TEXT_COLOR)),
-            ]));
-        }
-        push_blank_line(&mut lines);
-
-        lines.push(Line::styled(
-            "── The cross above ──",
-            Style::default().fg(COPPER).bold(),
-        ));
-        push_blank_line(&mut lines);
-        lines.push(Line::styled(
-            "It is the analav, the apron of the great schema, the last degree of Orthodox monasticism. The letters sewn around the cross are abbreviations:",
-            Style::default().fg(BODY_TEXT_COLOR),
-        ));
-        push_blank_line(&mut lines);
-        for (letters, meaning) in content::ANALAV_LEGEND {
-            lines.push(Line::from(vec![
-                Span::styled(format!("  {letters:<10}"), Style::default().fg(BONE).bold()),
-                Span::styled((*meaning).to_owned(), Style::default().fg(SUBTLE_TEXT_COLOR)),
-            ]));
-        }
-        push_blank_line(&mut lines);
-
-        push_section(
-            &mut lines,
-            "── This site ──",
-            content::HOME_SITE,
-            SectionStyle::new(SILVER, BODY_TEXT_COLOR),
-        );
-
-        let home_hint = if self.focus_mode == FocusMode::Focused {
-            "Esc: unfocus │ ↑↓: scroll │ ←→: tabs"
-        } else {
-            "Enter/tap: focus │ ←→: tabs │ ↑↓: scroll"
-        };
-
-        let mut scroll = self.home_scroll;
-        self.render_scroll_page(frame, area, lines, &mut scroll, home_hint, None, None);
-        self.home_scroll = scroll;
-    }
-
-    fn render_works(&mut self, frame: &mut Frame, area: Rect) {
+    fn render_ratatui(&mut self, frame: &mut Frame, area: Rect) {
         let mut lines: Vec<Line> = Vec::new();
         let mut links: Vec<PageLink> = Vec::new();
-        let heading_colors = [GOLD, COPPER, SILVER, CINNABAR];
+        let heading_colors = [GOLD, COPPER];
 
-        for (i, (group, works)) in content::WORKS.iter().enumerate() {
-            let color = heading_colors[i % heading_colors.len()];
+        push_styled_multiline(&mut lines, RATATUI_INTRO, Style::default().fg(BONE));
+        push_blank_line(&mut lines);
+
+        for ((group, projects), color) in PROJECTS.iter().zip(heading_colors.into_iter().cycle()) {
             lines.push(Line::styled(
                 format!("── {group} ──"),
                 Style::default().fg(color).bold(),
             ));
             push_blank_line(&mut lines);
-            for (name, url, desc) in works.iter() {
+            for (name, desc) in projects.iter() {
                 let text = format!("  {name}");
                 links.push(PageLink {
                     line: lines.len(),
                     text: text.clone(),
-                    url,
+                    url: format!("https://github.com/gold-silver-copper/{name}"),
                 });
                 lines.push(Line::styled(text, Style::default().fg(LINK_TEXT_COLOR)));
                 lines.push(Line::styled(
@@ -5101,446 +4550,16 @@ impl App {
         } else {
             "Enter/tap: focus │ ←→: tabs │ tap a name"
         };
-        self.works_scroll = self.render_link_page(
+        self.ratatui_scroll = self.render_link_page(
             frame,
             area,
             lines,
             links,
-            self.works_scroll,
+            self.ratatui_scroll,
             hint,
-            Some(" Works ".bold().fg(GOLD).into()),
+            Some(" Ratatui ".bold().fg(GOLD).into()),
             Some(" github.com/gold-silver-copper ".bold().fg(COPPER).into()),
         );
-    }
-
-    fn render_ruthenian(&mut self, frame: &mut Frame, area: Rect) {
-        let content_width = area.width.saturating_sub(6) as usize;
-        let body = Style::default().fg(BODY_TEXT_COLOR);
-        let mut lines: Vec<Line> = Vec::new();
-
-        lines.push(Line::styled(
-            "── The Ruthenian Languages ──",
-            Style::default().fg(GOLD).bold(),
-        ));
-        push_blank_line(&mut lines);
-        for paragraph in content::RUTHENIAN_INTRO {
-            lines.push(Line::styled((*paragraph).to_owned(), body));
-            push_blank_line(&mut lines);
-        }
-
-        lines.push(Line::styled(
-            "── Alphabet ──",
-            Style::default().fg(CINNABAR).bold(),
-        ));
-        push_blank_line(&mut lines);
-        let wide = content_width >= 60;
-        let head = Style::default().fg(SUBTLE_TEXT_COLOR).bold();
-        lines.push(if wide {
-            Line::styled(
-                format!(
-                    "  {:<6}{:<13}{:<18}{:<18}{}",
-                    "", "", "Russian", "Ukrainian", "Belarusian"
-                ),
-                head,
-            )
-        } else {
-            Line::styled(format!("  {:<6}{:<5}{:<5}{}", "", "Rus", "Ukr", "Bel"), head)
-        });
-        let letter_style = Style::default().fg(BONE);
-        let word_style = Style::default().fg(SUBTLE_TEXT_COLOR);
-        for l in content::ALPHABET {
-            let latin = Span::styled(
-                format!("  {:<6}", l.latin),
-                Style::default().fg(GOLD).bold(),
-            );
-            lines.push(if wide {
-                Line::from(vec![
-                    latin,
-                    Span::styled(format!("{:<13}", l.name), word_style),
-                    Span::styled(format!("{:<5}", l.russian), letter_style),
-                    Span::styled(format!("{:<13}", l.russian_word), word_style),
-                    Span::styled(format!("{:<5}", l.ukrainian), letter_style),
-                    Span::styled(format!("{:<13}", l.ukrainian_word), word_style),
-                    Span::styled(l.belarusian.to_owned(), letter_style),
-                ])
-            } else {
-                Line::from(vec![
-                    latin,
-                    Span::styled(format!("{:<5}", l.russian), letter_style),
-                    Span::styled(format!("{:<5}", l.ukrainian), letter_style),
-                    Span::styled(l.belarusian.to_owned(), letter_style),
-                ])
-            });
-        }
-        push_blank_line(&mut lines);
-
-        lines.push(Line::styled(
-            "── Orthography ──",
-            Style::default().fg(COPPER).bold(),
-        ));
-        push_blank_line(&mut lines);
-        lines.push(Line::styled(
-            content::RUTHENIAN_SAMPLE.to_owned(),
-            Style::default().fg(BONE).italic(),
-        ));
-        push_blank_line(&mut lines);
-        for rule in content::RUTHENIAN_RULES {
-            lines.push(Line::styled((*rule).to_owned(), body));
-            push_blank_line(&mut lines);
-        }
-
-        push_section(
-            &mut lines,
-            "── Grammar ──",
-            content::RUTHENIAN_GRAMMAR,
-            SectionStyle::new(SILVER, BODY_TEXT_COLOR),
-        );
-        lines.push(prayer_rope());
-
-        let hint = if self.focus_mode == FocusMode::Focused {
-            "Esc: unfocus │ ↑↓: scroll │ ←→: tabs"
-        } else {
-            "Enter/tap: focus │ ←→: tabs │ ↑↓: scroll"
-        };
-        let mut scroll = self.ruthenian_scroll;
-        self.render_scroll_page(
-            frame,
-            area,
-            lines,
-            &mut scroll,
-            hint,
-            Some(" Ruthenian ".bold().fg(GOLD).into()),
-            Some(" Rusjkij jazyk ".bold().fg(COPPER).into()),
-        );
-        self.ruthenian_scroll = scroll;
-    }
-
-    fn render_repl(&mut self, frame: &mut Frame, area: Rect) {
-        // Determine keyboard height: 5 rows × 3 lines = 15 lines for keyboard
-        let show_keyboard = self.focus_mode == FocusMode::Focused;
-        let kbd_height = if show_keyboard { 15 } else { 0 };
-
-        let (repl_area, kbd_area) = if show_keyboard {
-            let [r, k] =
-                Layout::vertical([Constraint::Min(6), Constraint::Length(kbd_height)]).areas(area);
-            (r, Some(k))
-        } else {
-            (area, None)
-        };
-
-        let hint_text = if show_keyboard {
-            "│ Esc: unfocus │ ←→: cursor │ type + ↵ │"
-        } else {
-            "│ Enter/tap: focus │ ←→: tabs │ ↑↓: scroll │"
-        };
-
-        let block = Block::bordered()
-            .border_type(BorderType::Rounded)
-            .border_style(Color::Rgb(88, 28, 24))
-            .title(" Grift REPL ".bold().fg(Color::Rgb(184, 115, 51)))
-            .title_bottom(
-                Line::from(hint_text)
-                    .alignment(Alignment::Center)
-                    .style(Style::default().fg(Color::Rgb(88, 28, 24))),
-            );
-
-        let inner = block.inner(repl_area);
-        frame.render_widget(block, repl_area);
-
-        let [input_area, history_area] =
-            Layout::vertical([Constraint::Length(3), Constraint::Min(1)]).areas(inner);
-
-        // Input (at the top)
-        let input_display = format!("Λ> {}", self.repl_input);
-        let input = Paragraph::new(input_display.as_str())
-            .style(Style::default().fg(Color::Rgb(214, 208, 196)))
-            .block(
-                Block::bordered()
-                    .border_type(BorderType::Rounded)
-                    .border_style(Color::Rgb(184, 115, 51))
-                    .title(" Input ".bold().fg(Color::Rgb(184, 115, 51))),
-            );
-        frame.render_widget(input, input_area);
-
-        // Blinking block cursor
-        self.render_blinking_cursor(
-            frame,
-            input_area.x + 1 + 3 + self.repl_cursor as u16,
-            input_area.y + 1,
-            input_area.right() - 1,
-        );
-
-        // History (newest first)
-        let mut history_lines: Vec<Line> = Vec::new();
-        for (input, output) in self.repl_history.iter().rev() {
-            history_lines.push(Line::from(vec![
-                Span::styled("Λ> ", Style::default().fg(Color::Rgb(184, 115, 51)).bold()),
-                Span::styled(
-                    input.as_str(),
-                    Style::default().fg(Color::Rgb(214, 208, 196)),
-                ),
-            ]));
-            history_lines.push(Line::from(vec![Span::styled(
-                format!("  => {output}"),
-                Style::default().fg(Color::Rgb(170, 162, 148)),
-            )]));
-        }
-
-        if history_lines.is_empty() {
-            history_lines.push(Line::from(
-                "  Welcome to the Grift REPL! Type expressions and press Enter."
-                    .fg(Color::Rgb(112, 98, 86)),
-            ));
-            history_lines.push(Line::from(
-                "  Try: (+ 1 2), (list 1 2 3), (define! x 42)".fg(Color::Rgb(112, 98, 86)),
-            ));
-        }
-
-        let visible_height = history_area.height.saturating_sub(2) as usize;
-        let content_width = history_area.width.saturating_sub(2) as usize;
-        let total_wrapped = Self::wrapped_line_count(&history_lines, content_width);
-        let max_scroll = total_wrapped.saturating_sub(visible_height);
-        let scroll = self.repl_scroll.min(max_scroll);
-
-        let history = Paragraph::new(Text::from(history_lines))
-            .wrap(Wrap { trim: false })
-            .scroll((scroll as u16, 0))
-            .block(
-                Block::bordered()
-                    .border_type(BorderType::Rounded)
-                    .border_style(Color::Rgb(52, 20, 18))
-                    .title(" Output ".fg(Color::Rgb(170, 162, 148))),
-            );
-        frame.render_widget(history, history_area);
-
-        // Render vertical scrollbar on REPL output if it overflows
-        self.render_vertical_scrollbar(frame, history_area, scroll, max_scroll);
-
-        // Render virtual keyboard when focused
-        if let Some(kbd_area) = kbd_area {
-            // Decay keyboard press flash timers
-            self.keyboard_pressed_ticks.retain_mut(|(_, ticks)| {
-                *ticks = ticks.saturating_sub(1);
-                *ticks > 0
-            });
-
-            // Build pressed keys set for rendering
-            let mut pressed: HashSet<VirtualKey> = self
-                .keyboard_pressed_ticks
-                .iter()
-                .map(|(k, _)| *k)
-                .collect();
-            if self.keyboard_shifted {
-                pressed.insert(VirtualKey::ShiftLeft);
-            }
-
-            // Render keyboard and store button areas for click handling
-            self.keyboard_button_areas = tvk::render::render_keyboard_inline(
-                frame,
-                kbd_area,
-                &pressed,
-                &self.keyboard_layout,
-                &self.keyboard_env,
-            );
-
-            // Repeating passive silver glow effect on the keyboard area
-            let elapsed = self.frame_elapsed;
-            if self.keyboard_glow_effect.is_none() {
-                // [hue_shift, saturation_shift, lightness_shift]: neutral hue, slight desaturation, gentle brightness pulse
-                let glow = fx::hsl_shift_fg([0.0, -3.0, 8.0], (3000, Interpolation::SineIn));
-                self.keyboard_glow_effect = Some(fx::repeating(fx::ping_pong(glow)));
-            }
-            if let Some(ref mut glow) = self.keyboard_glow_effect {
-                frame.render_effect(glow, kbd_area, elapsed);
-            }
-        } else {
-            self.keyboard_button_areas.clear();
-        }
-    }
-
-    fn render_blinking_cursor(&self, frame: &mut Frame, cursor_x: u16, cursor_y: u16, max_x: u16) {
-        if cursor_x < max_x {
-            // Slow blink: visible ~60% of the time
-            let blink_on = (self.cursor_blink_tick / CURSOR_BLINK_RATE).is_multiple_of(2);
-            if blink_on {
-                let buf = frame.buffer_mut();
-                let pos = Position::new(cursor_x, cursor_y);
-                if let Some(cell) = buf.cell_mut(pos) {
-                    // Reverse the cell to show cursor position
-                    let fg = cell.fg;
-                    let bg = cell.bg;
-                    cell.set_fg(bg);
-                    cell.set_bg(fg);
-                    // Ensure visible even on empty cells
-                    if cell.symbol() == " " || cell.symbol().is_empty() {
-                        cell.set_bg(Color::Rgb(214, 208, 196));
-                        cell.set_fg(Color::Rgb(5, 4, 4));
-                    }
-                }
-            }
-        }
-    }
-
-    // ── Docs: Rendering ──────────────────────────────────────────────
-    // Two views dispatched from render_docs:
-    //   render_doc_section — full section with back button and scrollable content
-    //   render_docs_list   — scrollable list of section titles with selection highlight
-
-    fn render_docs(&mut self, frame: &mut Frame, area: Rect) {
-        self.doc_back_area = Rect::default();
-        if self.doc_viewing_section {
-            self.render_doc_section(frame, area);
-        } else {
-            self.render_docs_list(frame, area);
-        }
-    }
-
-    fn render_doc_section(&mut self, frame: &mut Frame, area: Rect) {
-        self.doc_list_area = Rect::default();
-        self.doc_item_areas.clear();
-
-        let block = Block::bordered()
-            .border_type(BorderType::Rounded)
-            .border_style(Color::Rgb(88, 28, 24))
-            .title(" Documentation ".bold().fg(Color::Rgb(214, 208, 196)));
-        let inner = block.inner(area);
-        frame.render_widget(block, area);
-
-        let [back_bar, scroll_area, nav_bar] = Layout::vertical([
-            Constraint::Length(1),
-            Constraint::Min(1),
-            Constraint::Length(1),
-        ])
-        .areas(inner);
-
-        // Back button
-        let back_style = if self.is_hovered(back_bar) {
-            Style::default().fg(Color::Rgb(250, 244, 228)).bold()
-        } else {
-            Style::default().fg(Color::Rgb(184, 115, 51))
-        };
-        frame.render_widget(
-            Paragraph::new("◄ Back to sections").style(back_style),
-            back_bar,
-        );
-        self.doc_back_area = back_bar;
-
-        // Section content — parse markdown via md-tui
-        let (_title, content) = match DOC_ENTRIES.get(self.doc_index) {
-            Some(entry) => *entry,
-            None => return,
-        };
-
-        let content_width = scroll_area.width.saturating_sub(4);
-        let lines = md_to_lines(content, content_width);
-
-        let visible_height = scroll_area.height.saturating_sub(2) as usize;
-        let content_width = scroll_area.width.saturating_sub(2) as usize;
-        let total_wrapped = Self::wrapped_line_count(&lines, content_width);
-        let max_scroll = total_wrapped.saturating_sub(visible_height);
-        self.doc_scroll = self.doc_scroll.min(max_scroll);
-
-        let section = Paragraph::new(Text::from(lines))
-            .wrap(Wrap { trim: false })
-            .scroll((self.doc_scroll as u16, 0))
-            .block(
-                Block::bordered()
-                    .border_type(BorderType::Rounded)
-                    .border_style(Color::Rgb(52, 20, 18)),
-            );
-        frame.render_widget(section, scroll_area);
-        self.doc_content_area = scroll_area;
-
-        self.render_vertical_scrollbar(frame, scroll_area, self.doc_scroll, max_scroll);
-
-        let hint = if self.focus_mode == FocusMode::Focused {
-            "Esc/←: back │ ↑↓: scroll"
-        } else {
-            "Enter/tap: focus │ ←→: tabs"
-        };
-        self.render_scroll_arrows(frame, nav_bar, self.doc_scroll, max_scroll, hint);
-    }
-
-    fn render_docs_list(&mut self, frame: &mut Frame, area: Rect) {
-        self.doc_list_area = area;
-        self.doc_content_area = Rect::default();
-
-        // Build list lines — one title per entry
-        let mut lines: Vec<Line> = Vec::new();
-        let mut entry_line_indices: Vec<usize> = Vec::new();
-
-        for (i, (title, _)) in DOC_ENTRIES.iter().enumerate() {
-            entry_line_indices.push(lines.len());
-
-            let is_selected = self.doc_index == i;
-            let is_hovered = self
-                .doc_item_areas
-                .get(i)
-                .is_some_and(|r| self.is_hovered(*r));
-
-            let active = is_selected || is_hovered;
-            let (style, marker) = if active {
-                (Style::default().fg(Color::Rgb(207, 181, 59)).bold(), "▸ ")
-            } else {
-                (Style::default().fg(Color::Rgb(214, 208, 196)), "  ")
-            };
-
-            lines.push(Line::from(format!("{marker}{title}")).style(style));
-            lines.push(Line::from(""));
-        }
-
-        let hint = if self.focus_mode == FocusMode::Focused {
-            "Esc: unfocus │ ↑↓: select │ Enter/→: read"
-        } else {
-            "Enter/tap: focus │ ←→: tabs │ tap section"
-        };
-
-        let mut scroll = self.doc_scroll;
-        let scroll_area = self.render_scrollable_content(
-            frame,
-            area,
-            lines,
-            &mut scroll,
-            Some(
-                " Documentation "
-                    .bold()
-                    .fg(Color::Rgb(214, 208, 196))
-                    .into(),
-            ),
-            Some(
-                " Grift Language Reference — tap to read "
-                    .bold()
-                    .fg(Color::Rgb(184, 115, 51))
-                    .into(),
-            ),
-            hint,
-        );
-        self.doc_scroll = scroll;
-
-        // Compute click areas for each doc title relative to scroll position
-        let content_inner = Block::bordered()
-            .border_type(BorderType::Rounded)
-            .border_style(Color::Rgb(52, 20, 18))
-            .inner(scroll_area);
-
-        self.doc_item_areas.clear();
-        for &line_idx in &entry_line_indices {
-            if line_idx >= self.doc_scroll {
-                let visible_row = (line_idx - self.doc_scroll) as u16;
-                if visible_row + 1 <= content_inner.height {
-                    self.doc_item_areas.push(Rect::new(
-                        content_inner.x,
-                        content_inner.y + visible_row,
-                        content_inner.width,
-                        1,
-                    ));
-                } else {
-                    self.doc_item_areas.push(Rect::default());
-                }
-            } else {
-                self.doc_item_areas.push(Rect::default());
-            }
-        }
     }
 
     // ── Blog: Rendering ──────────────────────────────────────────────
@@ -5717,39 +4736,39 @@ impl App {
     }
 
     fn render_about(&mut self, frame: &mut Frame, area: Rect) {
-        // Build the About page: bio → grift description → links with descriptions → interesting info
+        // Build the About page: how it is made → interactions → links
         let mut lines: Vec<Line> = Vec::new();
 
         push_section(
             &mut lines,
-            "── gold silver copper ──",
-            "Software developer building open-source tools in Rust. Interested in programming language design, terminal user interfaces, Slavic languages, WebAssembly, and making the web a stranger and more interesting place. Creator of Grift and this terminal-in-a-browser website.",
+            "── This Terminal ──",
+            "What you see in this tab is a Rust terminal UI compiled to WebAssembly and drawn as a grid of characters by Ratzilla. Ratatui provides the widgets, layout and text; TachyonFX provides the page transitions and hover effects. There is no JavaScript framework inside it.",
             SectionStyle::new(GOLD, BODY_TEXT_COLOR),
         );
         push_section(
             &mut lines,
-            "── Grift ──",
-            DESCRIPTION,
+            "── Renderers ──",
+            "Ratzilla can draw the grid three ways: with WebGL2, on a 2D canvas, or as DOM elements. The buttons at the bottom right switch between them.",
             SectionStyle::new(COPPER, BODY_TEXT_COLOR),
         );
-        push_section(
+
+        lines.push(Line::styled(
+            "── Interactions ──",
+            Style::default().fg(GOLD).bold(),
+        ));
+        push_blank_line(&mut lines);
+        push_bullet_list(
             &mut lines,
-            "── Fexprs & Vau Calculus ──",
-            VAU_INFO,
-            SectionStyle::new(SILVER, BODY_TEXT_COLOR),
+            &[
+                "  • Swipe LEFT / RIGHT to switch between tabs",
+                "  • Swipe UP / DOWN to scroll content",
+                "  • Tap on tabs, links, and buttons to interact",
+                "  • Mouse wheel scrolling works everywhere",
+                "  • Arrow keys move between tabs; Enter focuses a tab, Esc leaves it",
+            ],
+            BODY_TEXT_COLOR,
         );
-        push_section(
-            &mut lines,
-            "── First-Class Everything ──",
-            FIRST_CLASS_INFO,
-            SectionStyle::new(GOLD, BODY_TEXT_COLOR),
-        );
-        push_section(
-            &mut lines,
-            "── Implementation ──",
-            IMPL_INFO,
-            SectionStyle::new(COPPER, BODY_TEXT_COLOR),
-        );
+        push_blank_line(&mut lines);
 
         // ── Links ──
         lines.push(Line::styled(
@@ -5769,7 +4788,7 @@ impl App {
             links.push(PageLink {
                 line: lines.len(),
                 text: text.clone(),
-                url,
+                url: (*url).to_owned(),
             });
             lines.push(Line::styled(text, Style::default().fg(LINK_TEXT_COLOR)));
             lines.push(Line::styled(
@@ -5777,74 +4796,6 @@ impl App {
                 Style::default().fg(SUBTLE_TEXT_COLOR),
             ));
         }
-
-        push_blank_line(&mut lines);
-        push_section(
-            &mut lines,
-            "── This Website ──",
-            "Everything you see is a Rust terminal UI compiled to WebAssembly and rendered in the browser via Ratzilla. TachyonFX provides the animated background, page transitions, and hover effects. There is no JavaScript framework here — just a Rust application drawing characters to a terminal grid.",
-            SectionStyle::new(GOLD, BODY_TEXT_COLOR),
-        );
-        push_section(
-            &mut lines,
-            "── How It Works ──",
-            "Traditional web apps use HTML/CSS/JavaScript to render DOM elements. This site takes a different approach: the entire UI is a Rust application compiled to WASM and rendered as a terminal grid in the browser. There is no JavaScript framework involved.",
-            SectionStyle::new(COPPER, BODY_TEXT_COLOR),
-        );
-
-        lines.push(Line::styled(
-            "── Built With ──",
-            Style::default().fg(SILVER).bold(),
-        ));
-        push_blank_line(&mut lines);
-        push_bullet_list(
-            &mut lines,
-            &[
-                "  • Ratzilla — terminal web apps with Rust + WASM",
-                "  • Ratatui — terminal UI framework for Rust",
-                "  • TachyonFX — shader-like effects for terminal UIs",
-                "  • Grift — minimalistic Lisp with vau calculus",
-                "  • Browser-rendered terminal UI powered by Rust + WASM",
-            ],
-            BODY_TEXT_COLOR,
-        );
-        push_blank_line(&mut lines);
-
-        lines.push(Line::styled(
-            "── Interactions ──",
-            Style::default().fg(GOLD).bold(),
-        ));
-        push_blank_line(&mut lines);
-        push_bullet_list(
-            &mut lines,
-            &[
-                "  • Swipe LEFT / RIGHT to switch between tabs",
-                "  • Swipe UP / DOWN to scroll content",
-                "  • Tap on tabs, links, and buttons to interact",
-                "  • Mouse wheel scrolling works everywhere",
-                "  • Keyboard input works on the REPL tab",
-                "  • Paste text with Ctrl+V / Cmd+V in the REPL",
-            ],
-            BODY_TEXT_COLOR,
-        );
-        push_blank_line(&mut lines);
-
-        lines.push(Line::styled(
-            "── Performance ──",
-            Style::default().fg(COPPER).bold(),
-        ));
-        push_blank_line(&mut lines);
-        push_bullet_list(
-            &mut lines,
-            &[
-                "  • WASM binary is ~200KB compressed",
-                "  • No garbage collection pauses (arena allocator)",
-                "  • Minimal memory footprint — fixed arena with const generics",
-                "  • Single codebase for all screen sizes",
-                "  • Full offline capability once cached by the browser",
-            ],
-            BODY_TEXT_COLOR,
-        );
 
         let about_hint = if self.focus_mode == FocusMode::Focused {
             "Esc: unfocus │ ↑↓: scroll │ tap links"
@@ -6384,56 +5335,6 @@ fn open_url(url: &str) {
         escaped
     );
     let _ = web_sys::js_sys::eval(&js);
-}
-
-fn keycode_to_virtual_key(code: &KeyCode) -> Option<VirtualKey> {
-    match code {
-        KeyCode::Char(c) => match c.to_ascii_lowercase() {
-            'a' => Some(VirtualKey::KeyA),
-            'b' => Some(VirtualKey::KeyB),
-            'c' => Some(VirtualKey::KeyC),
-            'd' => Some(VirtualKey::KeyD),
-            'e' => Some(VirtualKey::KeyE),
-            'f' => Some(VirtualKey::KeyF),
-            'g' => Some(VirtualKey::KeyG),
-            'h' => Some(VirtualKey::KeyH),
-            'i' => Some(VirtualKey::KeyI),
-            'j' => Some(VirtualKey::KeyJ),
-            'k' => Some(VirtualKey::KeyK),
-            'l' => Some(VirtualKey::KeyL),
-            'm' => Some(VirtualKey::KeyM),
-            'n' => Some(VirtualKey::KeyN),
-            'o' => Some(VirtualKey::KeyO),
-            'p' => Some(VirtualKey::KeyP),
-            'q' => Some(VirtualKey::KeyQ),
-            'r' => Some(VirtualKey::KeyR),
-            's' => Some(VirtualKey::KeyS),
-            't' => Some(VirtualKey::KeyT),
-            'u' => Some(VirtualKey::KeyU),
-            'v' => Some(VirtualKey::KeyV),
-            'w' => Some(VirtualKey::KeyW),
-            'x' => Some(VirtualKey::KeyX),
-            'y' => Some(VirtualKey::KeyY),
-            'z' => Some(VirtualKey::KeyZ),
-            '0' => Some(VirtualKey::Num0),
-            '1' => Some(VirtualKey::Num1),
-            '2' => Some(VirtualKey::Num2),
-            '3' => Some(VirtualKey::Num3),
-            '4' => Some(VirtualKey::Num4),
-            '5' => Some(VirtualKey::Num5),
-            '6' => Some(VirtualKey::Num6),
-            '7' => Some(VirtualKey::Num7),
-            '8' => Some(VirtualKey::Num8),
-            '9' => Some(VirtualKey::Num9),
-            ' ' => Some(VirtualKey::Space),
-            _ => None,
-        },
-        KeyCode::Enter => Some(VirtualKey::Return),
-        KeyCode::Backspace => Some(VirtualKey::Backspace),
-        KeyCode::Tab => Some(VirtualKey::Tab),
-        KeyCode::Esc => Some(VirtualKey::Escape),
-        _ => None,
-    }
 }
 
 fn setup_terminal<T>(

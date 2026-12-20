@@ -1,0 +1,18 @@
+[workspace]
+members = ["grift-repl", "ruthenian-live"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+# Must match the wasm-bindgen CLI that build.sh runs.
+wasm-bindgen = "=0.2.130"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"

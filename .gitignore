@@ -6,3 +6,4 @@ TerminalVirtualKeyboard/target/
 node_modules/
 test-results/
 playwright-report/
+web/target/

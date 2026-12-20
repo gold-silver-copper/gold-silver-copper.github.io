@@ -2,396 +2,420 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
-    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#050404" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="mobile-web-app-capable" content="yes" />
+    <meta
+      name="description"
+      content="The website of gold silver copper: the Grift Lisp, the Ruthenian language, linguistics experiments and ratatui work."
+    />
     <link rel="manifest" href="./manifest.json" />
-    
-    
-    
-    
-    
     <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <link rel="stylesheet" href="./fonts/jetbrainsmono.css" />
+    <link rel="stylesheet" href="./site.css" />
     <title>GRIFT.RS – gold silver copper</title>
-    <link rel="stylesheet" href="./style-cc40ed30880bcb07.css" integrity="sha384-MR2uJUMNktxqbTromMWDZ7vYOucqlLSbbCel8GiB93YqhJzF/RIFTFXCJDa3dlBz"/>
-  <link rel="modulepreload" href="./grift-site-9b4aee629c13b8ab.js" crossorigin="anonymous" integrity="sha384-nXUE8RD/yoPP1eyV7EEOaudBbuorcG6shSaazfRrRozw9ZLUNFw2hLVL5x4VlPCi"><link rel="preload" href="./grift-site-3336d82d9030d879_bg.wasm" crossorigin="anonymous" integrity="sha384-OLj5Dfp791/xLnZKxTEQekcsikcbLP7RN4YBAMvQf6+UuMpGa5j3+d29zmEfWMen" as="fetch" type="application/wasm"></head>
+  </head>
   <body>
-    <div id="app-root"></div>
+    <canvas id="fx" aria-hidden="true"></canvas>
 
-    <script>
-      // ═══════════════════════════════════════════════════════════════════
-      // GriftApp — Unified interaction layer for the Grift WASM terminal
-      // ═══════════════════════════════════════════════════════════════════
-      //
-      // Architecture:
-      //   Canvas  ← single source of truth for all input dispatch
-      //   Gesture ← state machine distinguishing taps from swipes
-      //   Zones   ← top 12% = tab bar, rest = content
-      //   Viewport← resize / orientation / visual-viewport handling
-      //
-      // All interaction flows through GriftApp.dispatch(key) which sends
-      // a KeyboardEvent to the ratzilla canvas. Mouse events are only
-      // forwarded for hover tracking and confirmed taps (never during
-      // swipes), preventing phantom clicks on mobile.
-      // ═══════════════════════════════════════════════════════════════════
+    <header>
+      <h1 class="logo" aria-label="GRIFT.RS">
+        <span>G</span><span>R</span><span>I</span><span>F</span><span>T</span><span>.</span><span>R</span><span>S</span>
+      </h1>
+      <p class="metals">
+        <span class="gold">gold</span> · <span class="silver">silver</span> ·
+        <span class="copper">copper</span>
+      </p>
+      <nav aria-label="Sections">
+        <a href="#home" data-tab="home">☦ Home</a>
+        <a href="#grift" data-tab="grift">Grift</a>
+        <a href="#ruthenian" data-tab="ruthenian">Ruthenian</a>
+        <a href="#linguistics" data-tab="linguistics">Linguistics</a>
+        <a href="#ratatui" data-tab="ratatui">Ratatui</a>
+        <button type="button" id="ison" aria-pressed="false" title="A drone and bells, made in your browser">♪ ison</button>
+      </nav>
+    </header>
 
-      // Prevent context menu on long press for native feel
-      document.addEventListener('contextmenu', function(e) { e.preventDefault(); });
+    <main>
+      <!-- ─────────────────────────────── HOME ─────────────────────────────── -->
+      <section id="home" class="panel" hidden>
+        <svg class="analav" viewBox="0 0 300 340" role="img" aria-label="The analav of the great schema: a three-barred cross on Golgotha with the spear and the reed">
+          <g class="cross">
+            <line x1="150" y1="34" x2="150" y2="270" />
+            <line x1="130" y1="66" x2="170" y2="66" />
+            <line x1="92" y1="108" x2="208" y2="108" />
+            <line x1="128" y1="196" x2="172" y2="218" />
+            <polyline points="52,304 92,304 92,287 122,287 122,270 178,270 178,287 208,287 208,304 248,304" />
+            <circle cx="150" cy="292" r="8" />
+            <circle class="eye" cx="147" cy="291" r="1.4" />
+            <circle class="eye" cx="153" cy="291" r="1.4" />
+          </g>
+          <g class="arms">
+            <line x1="124" y1="268" x2="84" y2="128" />
+            <polygon points="84,128 79,140 90,137" />
+            <line x1="176" y1="268" x2="216" y2="128" />
+            <rect x="211" y="121" width="10" height="10" />
+          </g>
+          <g class="letters">
+            <text x="100" y="40">ЦРЬ</text>
+            <text x="200" y="40">СЛВЫ</text>
+            <text x="64" y="100">ІС</text>
+            <text x="236" y="100">ХС</text>
+            <text x="64" y="150">К</text>
+            <text x="236" y="150">Т</text>
+            <text x="122" y="150">НИ</text>
+            <text x="178" y="150">КА</text>
+            <text x="50" y="290">МЛ</text>
+            <text x="250" y="290">РБ</text>
+            <text x="107" y="282">Г</text>
+            <text x="193" y="282">Г</text>
+            <text x="150" y="328">Г А</text>
+          </g>
+        </svg>
+        <div class="rope" aria-hidden="true">─•─•─•─•─╬─•─•─•─•─</div>
 
-      var GriftApp = (function() {
-        var STORAGE_KEY = 'grift-renderer';
+        <h2>Greetings !</h2>
+        <p>
+          I am glad you have found my website. Here you can find information about my current and
+          past projects, as well as links to things I find interesting. Use the tabs at the top of
+          the screen to explore the site. Thank you and have a nice day.
+        </p>
 
-        function appRoot() {
-          return document.getElementById('app-root') || document.body;
-        }
+        <h2>What is here</h2>
+        <dl class="rooms">
+          <dt><a href="#grift">Grift</a></dt>
+          <dd>a Lisp built entirely on fexprs, with a REPL that runs in this page</dd>
+          <dt><a href="#ruthenian">Ruthenian</a></dt>
+          <dd>a Latin-script East Slavic literary language, and a machine that inflects it</dd>
+          <dt><a href="#linguistics">Linguistics</a></dt>
+          <dd>grammars learned from Wiktionary, sound laws, Church Slavonic, readable language models</dd>
+          <dt><a href="#ratatui">Ratatui</a></dt>
+          <dd>terminal interfaces; that tab is itself a terminal</dd>
+        </dl>
 
-        function getRendererPreference() {
-          try {
-            var value = window.localStorage.getItem(STORAGE_KEY);
-            if (value === 'dom' || value === 'canvas' || value === 'webgl') {
-              return value;
-            }
-          } catch (_) {}
-          return 'webgl';
-        }
+        <h2>The cross above</h2>
+        <p>
+          It is the analav, the apron of the great schema, the last degree of Orthodox monasticism.
+          The letters sewn around the cross are abbreviations:
+        </p>
+        <dl class="legend">
+          <dt>ЦРЬ СЛВЫ</dt>
+          <dd>King of Glory</dd>
+          <dt>ІС ХС</dt>
+          <dd>Jesus Christ</dd>
+          <dt>НИ КА</dt>
+          <dd>conquers</dd>
+          <dt>К · Т</dt>
+          <dd>the spear and the reed</dd>
+          <dt>МЛ РБ</dt>
+          <dd>the place of the skull became paradise</dd>
+          <dt>Г Г</dt>
+          <dd>Mount Golgotha</dd>
+          <dt>Г А</dt>
+          <dd>the head of Adam</dd>
+        </dl>
 
-        function setRendererPreference(renderer) {
-          try {
-            window.localStorage.setItem(STORAGE_KEY, renderer);
-          } catch (_) {}
-        }
+        <h2>Games and demos</h2>
+        <ul class="works">
+          <li><a href="https://github.com/gold-silver-copper/pustynnik">pustynnik</a> An Old Church Slavonic reimagining of Rogue 5.4.5.</li>
+          <li><a href="https://github.com/gold-silver-copper/mrzavec">mrzavec</a> A Rust/Bevy rewrite of Rogue 5.4.5.</li>
+          <li><a href="https://github.com/gold-silver-copper/tcdemo">tcdemo</a> TERMINAL COLLECTIVE: a demo of classic terminals in a lab at night, raymarched in Rust and WGSL, to a chip-and-dubstep score.</li>
+          <li><a href="https://github.com/gold-silver-copper/gameta-open">gameta-open</a> A pure-Rust engine with games, procedural audio, demoscene demos and scripted real-time films.</li>
+          <li><a href="https://github.com/gold-silver-copper/bevy_noodle">bevy_noodle</a> A generic, typed node graph editor for Bevy UI.</li>
+        </ul>
 
-        function setRendererAndReload(renderer) {
-          setRendererPreference(renderer);
-          window.location.reload();
-        }
+        <h2>This site</h2>
+        <p>
+          Plain HTML, one stylesheet and one script. Behind the text a fragment shader runs at a
+          third of your screen's resolution and is dithered down to the colours of the great schema:
+          black, red thread and bone. Every tab has its own part: a tunnel, a rotozoomer, an
+          embroidered ribbon, a moiré, a starfield. Most are cut from the XOR texture, the oldest
+          trick of the demoscene, which happens to draw the same lozenges as East Slavic
+          cross-stitch. The three bars behind the title are copper bars, in gold, silver and copper.
+        </p>
+        <p class="dim">
+          Find me at <a href="https://github.com/gold-silver-copper">github.com/gold-silver-copper</a>.
+        </p>
+      </section>
 
-        // ── Configuration ──────────────────────────────────────────────
-        var CFG = {
-          TAB_ZONE_FRACTION:   0.12,   // top 12% of screen is tab bar
-          SWIPE_THRESHOLD:     12,     // px movement to become a swipe
-          SCROLL_STEP:         20,     // px delta to emit one scroll key
-          MIN_SWIPE_DISTANCE:  40,     // px for content horizontal swipe
-          MOMENTUM_FRICTION:   0.92,
-          MOMENTUM_MIN_V:      0.05,
-          MOMENTUM_INTERVAL:   66,     // ms between momentum steps
-          MOMENTUM_THRESHOLD:  0.3,    // min velocity to trigger momentum
-          DOUBLE_TAP_MS:       300,
-        };
+      <!-- ─────────────────────────────── GRIFT ─────────────────────────────── -->
+      <section id="grift" class="panel" hidden>
+        <h2>Grift</h2>
+        <p>
+          grift is a Lisp built entirely on fexprs: <code>vau!</code> is its one primitive operative,
+          and there are no macros and no other special forms. Everything else, <code>if!</code>
+          included, is a grift definition you can read and redefine. It is both an extension language
+          for Rust programs, reshaped by their users while they run, and a general scripting language
+          with a Unix runner.
+        </p>
+        <p>
+          The core crate has no dependencies and no <code>unsafe</code> code; it does no I/O, starts
+          no threads and keeps no global state: the host owns all of that. When the allocator
+          refuses, evaluation returns an <code>out-of-memory</code> error instead of aborting.
+        </p>
 
-        // ── Canvas accessor (lazily cached, reset on resize) ───────────
-        var _terminalElement = null;
-        function canvas() {
-          if (!_terminalElement) {
-            _terminalElement =
-              document.querySelector('canvas') ||
-              document.querySelector('.ratzilla') ||
-              document.getElementById('grid') ||
-              document.querySelector('[id$="_ratzilla_grid"]');
-          }
-          return _terminalElement;
-        }
-        function resetCanvas() { _terminalElement = null; }
+        <h2>Try it</h2>
+        <p class="dim">
+          This is grift 7.0.0 compiled to WebAssembly, running in a worker of this page. Enter
+          evaluates, Shift+Enter makes a new line, ↑ and ↓ walk your history. A program that runs
+          for more than five seconds is stopped and the session starts again.
+        </p>
+        <div class="repl">
+          <div id="repl-log" class="repl-log" role="log" aria-live="polite"></div>
+          <form id="repl-form" class="repl-line">
+            <span class="prompt" aria-hidden="true">&gt;</span>
+            <textarea id="repl-input" rows="1" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="A grift expression" placeholder="(add 1 2)"></textarea>
+            <button type="submit">eval</button>
+          </form>
+        </div>
+        <div class="chips" id="repl-examples" aria-label="Examples">
+          <button type="button">(add 1 2)</button>
+          <button type="button">(define! quote! (vau! (x) #ignore x))</button>
+          <button type="button">(quote! (add 1 2))</button>
+          <button type="button">(define! square (lambda! (x) (multiply x x)))</button>
+          <button type="button">(map square (list 1 2 3))</button>
+          <button type="button">square</button>
+          <button type="button">(let! ((x 2) ((y z) (list 3 x))) (add x (multiply y z)))</button>
+          <button type="button">(sort (list 3 1 2) less-than?)</button>
+          <button type="button">(catch! (first 1) e (evaluate-in! kind e))</button>
+          <button type="button">built-in-names</button>
+        </div>
 
-        function scheduleViewportSync() {
-          resetCanvas();
+        <h2>Operands arrive unevaluated</h2>
+<pre><code>(define! quote! (vau! (x) #ignore x))       ; operands arrive unevaluated
+(quote! (add 1 2))                          ; =&gt; (add 1 2)
 
-          var syncSteps = [0, 1, 2, 4, 8, 12];
-          syncSteps.forEach(function(step) {
-            window.setTimeout(function() {
-              window.requestAnimationFrame(function() {
-                fitCanvas();
-              });
-            }, step * 50);
-          });
-        }
+(define! square (lambda! (x) (multiply x x)))  ; lambda! = wrap of a vau!
+(map square (list 1 2 3))                   ; =&gt; (1 4 9)
+square                                      ; =&gt; #[applicative #[operative (x) #ignore (multiply x x)]]
 
-        // ── Dispatch helpers ───────────────────────────────────────────
-        function dispatch(key) {
-          var c = canvas();
-          if (c) c.dispatchEvent(new KeyboardEvent('keydown', { key: key, bubbles: true }));
-        }
+(define! here (current-context))            ; contexts are values
+(evaluate (quote! (add 1 2)) here)          ; evaluate needs a context
+(catch! (first 1) e (evaluate-in! kind e))  ; =&gt; type-error; e binds kind, values, trace</code></pre>
 
-        function emitMouse(type, clientX, clientY) {
-          var c = canvas();
-          if (!c) return;
-          c.dispatchEvent(new MouseEvent(type, {
-            clientX: clientX, clientY: clientY,
-            button: 0, buttons: type === 'mouseup' ? 0 : 1,
-            bubbles: true, cancelable: true,
-          }));
-        }
+        <h2>Read more</h2>
+        <ul class="works">
+          <li><a href="https://github.com/gold-silver-copper/grift">grift</a> The repository.</li>
+          <li><a href="https://github.com/gold-silver-copper/grift/blob/master/docs/VISION.md">VISION.md</a> The guide: what grift is and the decisions behind it.</li>
+          <li><a href="https://github.com/gold-silver-copper/grift/blob/master/docs/LANGUAGE.md">LANGUAGE.md</a> The reference: every value, primitive, library form and error kind, and where grift differs from Kernel.</li>
+          <li><a href="https://crates.io/crates/grift">crates.io/crates/grift</a> The crate.</li>
+          <li><a href="https://web.cs.wpi.edu/~jshutt/kernel.html">Kernel</a> John Shutt's language, where operatives replace macros.</li>
+          <li><a href="https://github.com/gold-silver-copper/scam">scam</a> My other Lisp: a static one embedded in Rust, expanded to Rust items at compile time.</li>
+        </ul>
+      </section>
 
-        // ── Zone detection ─────────────────────────────────────────────
-        function zone(clientY) {
-          var h = window.innerHeight || document.documentElement.clientHeight || 600;
-          return (clientY / h) < CFG.TAB_ZONE_FRACTION ? 'tabs' : 'content';
-        }
+      <!-- ───────────────────────────── RUTHENIAN ───────────────────────────── -->
+      <section id="ruthenian" class="panel" hidden>
+        <h2>The Ruthenian language</h2>
+        <p>
+          Ruthenian is a Latin-script East Slavic literary language, more conservative than Russian
+          or Ukrainian and more regular than either. It restores three categories the modern East
+          Slavic languages lost, the ablative, the vocative and the dual, and removes the
+          irregularities that make Russian hard, without removing the structure that makes it
+          Slavic. Every restored feature is attested in the family and every regularization has a
+          precedent in a sister language or in Interslavic. Nothing is invented; the novelty is in
+          the combination.
+        </p>
 
-        // ── Gesture state machine ──────────────────────────────────────
-        var gesture = {
-          state:      'IDLE',
-          zone:       'content',
-          startX:     0,  startY:     0,
-          lastX:      0,  lastY:      0,
-          lastClientX: 0, lastClientY: 0,
-          lastTime:   0,
-          velocityY:  0,
-          momentumId: null,
-          lastTapTime:   0,
-          lastTapX:      0,
-          lastTapY:      0,
-          isDoubleTap:   false,
+        <div class="scroll-x">
+          <table>
+            <thead>
+              <tr><th></th><th>Ruthenian</th><th>Russian</th><th>Ukrainian</th><th>OCS</th><th>Sanskrit</th></tr>
+            </thead>
+            <tbody>
+              <tr><th>cases</th><td class="hot">8</td><td>6 (+4 marginal)</td><td>7</td><td>7</td><td>8</td></tr>
+              <tr><th>numbers</th><td class="hot">3</td><td>2</td><td>2</td><td>3</td><td>3</td></tr>
+              <tr><th>genders</th><td>3</td><td>3</td><td>3</td><td>3</td><td>3</td></tr>
+              <tr><th>noun declensions</th><td class="hot">3</td><td>8</td><td>4</td><td>8</td><td>~8</td></tr>
+              <tr><th>verb classes</th><td class="hot">6</td><td>16</td><td>13</td><td>5</td><td>10</td></tr>
+              <tr><th>stress</th><td class="hot">fixed, not written</td><td>10 patterns</td><td>mobile</td><td>mobile</td><td>pitch</td></tr>
+              <tr><th>past tenses</th><td class="hot">2, both periphrastic</td><td>1</td><td>1</td><td>3</td><td>4</td></tr>
+              <tr><th>copula</th><td class="hot">full, with dual</td><td>invariant, omitted</td><td>full</td><td>full</td><td>full</td></tr>
+              <tr><th>clitic pronouns</th><td class="hot">kept</td><td>lost</td><td>relics</td><td>full</td><td>full</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="dim">
+          Grammar follows Old Church Slavonic, phonology follows Russian, vocabulary is East Slavic
+          with an Old Church Slavonic learned layer.
+        </p>
 
-          updatePoint: function(touch) {
-            this.lastX = touch.screenX;
-            this.lastY = touch.screenY;
-            this.lastClientX = touch.clientX;
-            this.lastClientY = touch.clientY;
-          },
+        <h2>Decline a noun</h2>
+        <p class="dim">
+          Everything is computed from rules: no dictionary, so a word it has never seen inflects as
+          well as one it has. A capital first letter marks an animate noun (<code>Drug</code>); a
+          final <code>'</code> marks a lemma that is not what its ending predicts
+          (<code>noczj'</code> is feminine, <code>sluga'</code> masculine).
+        </p>
+        <div class="live">
+          <label>noun <input id="noun-input" value="dom" spellcheck="false" autocapitalize="off" autocomplete="off" /></label>
+          <span class="chips" data-for="noun-input">
+            <button type="button">dom</button><button type="button">Drug</button><button type="button">zzena</button><button type="button">noczj'</button><button type="button">sluga'</button><button type="button">konj</button>
+          </span>
+        </div>
+        <div class="scroll-x"><table id="noun-table" class="paradigm"></table></div>
 
-          begin: function(touch) {
-            var now = Date.now();
-            var dt  = now - this.lastTapTime;
-            var tapDx = Math.abs(touch.screenX - this.lastTapX);
-            var tapDy = Math.abs(touch.screenY - this.lastTapY);
-            this.isDoubleTap = (dt < CFG.DOUBLE_TAP_MS && tapDx < 30 && tapDy < 30);
+        <h2>Conjugate a verb</h2>
+        <p class="dim">
+          A verb in <code>-atj</code> is class 1 (<code>czitatj</code>) unless a final
+          <code>'</code> says class 6 (<code>pisatj'</code>).
+        </p>
+        <div class="live">
+          <label>verb <input id="verb-input" value="pisatj'" spellcheck="false" autocapitalize="off" autocomplete="off" /></label>
+          <span class="chips" data-for="verb-input">
+            <button type="button">pisatj'</button><button type="button">czitatj</button>
+          </span>
+        </div>
+        <div class="scroll-x"><table id="verb-table" class="paradigm"></table></div>
 
-            this.state    = 'TOUCHING';
-            this.zone     = zone(touch.clientY);
-            this.startX   = touch.screenX;
-            this.startY   = touch.screenY;
-            this.updatePoint(touch);
-            this.lastTime = now;
-            this.velocityY = 0;
-            this.cancelMomentum();
+        <h2>Count</h2>
+        <div class="live">
+          <label>number <input id="numeral-input" type="number" min="0" max="4294967295" value="1988" /></label>
+          <output id="numeral-output" class="said"></output>
+        </div>
 
-            if (this.isDoubleTap) {
-              emitMouse('mousedown', touch.clientX, touch.clientY);
-            } else {
-              emitMouse('mousemove', touch.clientX, touch.clientY);
-            }
-          },
+        <h2>The alphabet is pure ASCII</h2>
+        <p>
+          Ruthenian is written in unaccented ASCII. There are no diacritics, no combining marks, and
+          no letters outside <code>a</code>–<code>z</code>. The digraphs
+          <code>cz sz zz szcz ja je jo ju</code> and the separator <code>'</code> carry everything a
+          diacritic would. The separator has one rule: the next character starts a new letter.
+          <code>sz'czi</code> is ш + ч rather than щ.
+        </p>
+        <div class="alphabet" aria-label="The Ruthenian alphabet against Cyrillic">
+          <span><b>а</b>a</span><span><b>б</b>b</span><span><b>в</b>v</span><span><b>г</b>g</span><span><b>д</b>d</span><span><b>е</b>je</span><span><b>ж</b>zz</span><span><b>з</b>z</span><span><b>и</b>i</span><span><b>й</b>j</span><span><b>к</b>k</span><span><b>л</b>l</span><span><b>м</b>m</span><span><b>н</b>n</span><span><b>о</b>o</span><span><b>п</b>p</span><span><b>р</b>r</span><span><b>с</b>s</span><span><b>т</b>t</span><span><b>у</b>u</span><span><b>ф</b>f</span><span><b>х</b>h</span><span><b>ч</b>cz</span><span><b>ш</b>sz</span><span><b>щ</b>szcz</span><span><b>ъ</b>'</span><span><b>ы</b>y</span><span><b>ь</b>j</span><span><b>э</b>e</span><span><b>ю</b>ju</span><span><b>я</b>ja</span>
+        </div>
 
-          move: function(touch) {
-            var sx = touch.screenX, sy = touch.screenY;
-            var now = Date.now();
-            var dt  = now - this.lastTime;
-            var dx  = sx - this.lastX;
-            var dy  = sy - this.lastY;
-            this.updatePoint(touch);
+        <h2>Write Cyrillic in it</h2>
+        <p class="dim">
+          The correspondence is bijective for every word transliterated from Cyrillic. Type or paste
+          Russian; this is Russian in the Ruthenian alphabet, not yet the Ruthenian language.
+        </p>
+        <div class="translit">
+          <textarea id="cyrillic-input" rows="5" spellcheck="false" aria-label="Cyrillic text">В начале сотворил Бог небо и землю. Земля же была безвидна и пуста, и тьма над бездною, и Дух Божий носился над водою. И сказал Бог: да будет свет. И стал свет.</textarea>
+          <output id="latin-output" class="said"></output>
+        </div>
 
-            if (this.state === 'TOUCHING') {
-              var totalDx = sx - this.startX;
-              var totalDy = sy - this.startY;
-              if (Math.abs(totalDx) > CFG.SWIPE_THRESHOLD || Math.abs(totalDy) > CFG.SWIPE_THRESHOLD) {
-                this.state = this.isDoubleTap ? 'DOUBLE_TAP_DRAGGING' : 'SWIPING';
-              }
-            }
+        <h2>Why Latin, and why no diacritics</h2>
+        <p>
+          The word 'Ruthenia' comes from Latin, and historically referred to all Eastern Slavs. In
+          the modern day this would encompass Russians, Ukrainians, Belarusians, and Rusyns, and we
+          can refer to them collectively as 'Ruthenians'. Traditionally the Ruthenians use variations
+          of the Cyrillic alphabet to write their languages, but there have been times during which
+          a Ruthenian language was written in a Latin derived alphabet, typically Polish.
+        </p>
+        <p>
+          The Latin alphabet is the most fundamental script for computers, with the ASCII standard
+          encompassing only the Latin script. Other Slavic languages already use the Latin script
+          but with diacritics. Within Unicode, glyphs which are visually the same can have different
+          code points, meaning that during text processing they can be confused. In my personal
+          experience, when texting on a phone or writing on a keyboard, having to add diacritics can
+          significantly slow down my typing speed. And programming languages rarely allow characters
+          with diacritics to be used in code.
+        </p>
+        <p>
+          Thus I propose a Latin script for the Ruthenian languages which has no diacritics. It is
+          inspired by the Polish alphabet, the Serbo-Croatian Latin script, and my observations of
+          how Ruthenian netizens type.
+        </p>
 
-            if (dt > 0) this.velocityY = dy / dt;
+        <h2>Read more</h2>
+        <ul class="works">
+          <li><a href="https://github.com/gold-silver-copper/ruthenian">ruthenian</a> The repository: <code>ruthenian-core</code>, which runs the tables above, and <code>ruthenian-orthography</code>.</li>
+          <li><a href="https://github.com/gold-silver-copper/ruthenian/blob/main/docs/RUTHENIAN.md">RUTHENIAN.md</a> The specification, which is normative.</li>
+          <li><a href="https://github.com/gold-silver-copper/ruthenian/blob/main/docs/COMPARATIVE_GRAMMAR.md">COMPARATIVE_GRAMMAR.md</a> The evidence, measured over corpora of Proto-Indo-European, Sanskrit, Old Church Slavonic, Russian, Ukrainian and Belarusian.</li>
+          <li><a href="https://github.com/gold-silver-copper/firefox-addon-ruthenian">firefox-addon-ruthenian</a> A Firefox add-on.</li>
+        </ul>
+      </section>
 
-            if (this.state === 'DOUBLE_TAP_DRAGGING') {
-              emitMouse('mousemove', touch.clientX, touch.clientY);
-            } else {
-              emitMouse('mousemove', touch.clientX, touch.clientY);
+      <!-- ──────────────────────────── LINGUISTICS ──────────────────────────── -->
+      <section id="linguistics" class="panel" hidden>
+        <h2>flexion</h2>
+        <p>
+          Point a trainer at a language's Kaikki Wiktionary dump and get a Rust crate that
+          <em>is that language's inflectional grammar</em>: its declensions and conjugations as named
+          tables, the rules that choose them with their evidence, its sound laws, its accent system,
+          its irregular words' principal parts. The crate predicts forms for attested and unfamiliar
+          words. Each candidate includes a probability, how settled it is, and why.
+        </p>
+<pre><code>use russian::*;
 
-              if (this.zone === 'tabs') {
-                if (Math.abs(dx) > CFG.SCROLL_STEP) {
-                  dispatch(dx > 0 ? 'ArrowLeft' : 'ArrowRight');
-                  this.lastTime = now;
-                }
-              } else {
-                if (Math.abs(dy) > CFG.SCROLL_STEP) {
-                  dispatch(dy > 0 ? 'ArrowUp' : 'ArrowDown');
-                  this.lastTime = now;
-                }
-              }
-            }
-          },
+assert_eq!(noun("книга", Case::Genitive, Number::Plural), "книг");
+// A word the dictionary doesn't have: every candidate, how likely, and why.
+for c in Noun::new("бокр").candidates((Case::Accusative, Number::Singular)) {
+    println!("{c}");
+}
+// бокр (61%, regular): like приём; 5031 of 5179 words in -р
+// бокра (39%, regular): like приём; 5031 of 5179 words in -р
+// (inanimate, or animate: say which with `.animacy(…)`, and the guess is gone)</code></pre>
+        <p>
+          Twelve languages are built from the same trainer, with nothing language-specific in the
+          trainer or the runtime: English, Russian, Latin, Ancient Greek, Sanskrit, Polish, German,
+          Spanish, French, Italian, Finnish and Turkish.
+        </p>
+        <div class="scroll-x">
+          <table>
+            <caption>Held-out words, first answer right, typed as the dictionary's headword</caption>
+            <thead><tr><th></th><th>nouns</th><th>verbs</th><th>adjectives</th></tr></thead>
+            <tbody>
+              <tr><th>English</th><td>97.17%</td><td>97.77%</td><td>96.53%</td></tr>
+              <tr><th>Russian</th><td>94.76%</td><td>96.26%</td><td>99.84%</td></tr>
+              <tr><th>Polish</th><td>93.56%</td><td>97.05%</td><td>99.86%</td></tr>
+              <tr><th>Sanskrit</th><td>92.20%</td><td>89.18%</td><td>93.16%</td></tr>
+              <tr><th>Latin</th><td>74.03%</td><td>79.71%</td><td>87.06%</td></tr>
+              <tr><th>Ancient Greek</th><td>75.03%</td><td>68.00%</td><td>79.79%</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="dim">
+          Latin and Greek are typed without vowel length; with every mark the tables write, Latin
+          nouns are 92.38%. The full table, with what each column means, is in the
+          <a href="https://github.com/gold-silver-copper/flexion">README</a>.
+        </p>
 
-          end: function(touch) {
-            var wasTap = (this.state === 'TOUCHING');
-            this.updatePoint(touch);
+        <h2>Slavic</h2>
+        <ul class="works">
+          <li><a href="https://github.com/gold-silver-copper/church-slavonic">church-slavonic</a> Church Slavonic morphology in Rust: a curated lexicon, a paradigm generator and an analyzer for Old Church Slavonic and the Synodal print, accents and typography included.</li>
+          <li><a href="https://github.com/gold-silver-copper/interslavic">interslavic</a> A fast Rust inflection library for Interslavic.</li>
+          <li><a href="https://github.com/gold-silver-copper/Slovowiki">Slovowiki</a> An evidence-based Interslavic candidate-generation engine with a reproducible accuracy benchmark against the official dictionary, and a Proto-Slavic rule engine.</li>
+          <li><a href="https://github.com/gold-silver-copper/ruthenian">ruthenian</a> See the <a href="#ruthenian">Ruthenian</a> tab.</li>
+        </ul>
 
-            if (this.state === 'DOUBLE_TAP_DRAGGING') {
-              emitMouse('mouseup', this.lastClientX, this.lastClientY);
-            } else if (wasTap && this.isDoubleTap) {
-              emitMouse('mouseup', this.lastClientX, this.lastClientY);
-            } else if (wasTap) {
-              emitMouse('mousedown', this.lastClientX, this.lastClientY);
-              emitMouse('mouseup',   this.lastClientX, this.lastClientY);
-            } else if (this.zone === 'content') {
-              var dx = touch.screenX - this.startX;
-              var dy = touch.screenY - this.startY;
-              if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > CFG.MIN_SWIPE_DISTANCE) {
-                dispatch(dx > 0 ? 'ArrowLeft' : 'ArrowRight');
-              } else if (Math.abs(this.velocityY) > CFG.MOMENTUM_THRESHOLD) {
-                this.startMomentum();
-              }
-            }
+        <h2>Sound and form</h2>
+        <ul class="works">
+          <li><a href="https://github.com/gold-silver-copper/sound-law">sound-law</a> A dependency-free, generic sound-change engine. One macro owns both the alphabet classes and the ordered rules.</li>
+          <li><a href="https://github.com/gold-silver-copper/english">english</a> A fast, lightweight English inflection library from processed Wiktionary data, for real-time procedural text generation.</li>
+          <li><a href="https://github.com/gold-silver-copper/to_fraktur">to_fraktur</a> Converts any string to fraktur.</li>
+        </ul>
+<pre><code>const LAWS: RuleSet&lt;'static&gt; = sound_laws! {
+    classes {
+        V = ["a", "e", "i", "o", "u"];
+        C = ["p", "t", "k", "s", "r"];
+    }
+    rules {
+        palatalize: "k" =&gt; "ch" / "" _ "{V}";
+    }
+};</code></pre>
 
-            if (wasTap) {
-              this.lastTapTime = Date.now();
-              this.lastTapX    = touch.screenX;
-              this.lastTapY    = touch.screenY;
-            }
+        <h2>Language models you can read</h2>
+        <ul class="works">
+          <li><a href="https://github.com/gold-silver-copper/sememe">sememe</a> A compiler from text to a readable language model. It uses the objective an LLM is trained with, compression, but the model is a program instead of weights: a typed ontology, a combinatory categorial grammar lexicon, facts and inference rules, each with a readable name.</li>
+          <li><a href="https://github.com/gold-silver-copper/glassmind">glassmind</a> A system you talk to about Rust code, short stories, everyday requests, facts and quantities, with no LLM at runtime. Typed Rust code reasons and checks actions; small inspectable models propose interpretations.</li>
+        </ul>
+      </section>
 
-            this.state = 'IDLE';
-            this.isDoubleTap = false;
-          },
+      <!-- ────────────────────────────── RATATUI ────────────────────────────── -->
+      <section id="ratatui" class="panel terminal" hidden>
+        <p class="dim terminal-note">
+          This tab is a ratatui application, compiled to WebAssembly and drawn by ratzilla. Click
+          inside it to give it the keyboard.
+          <a href="./tui/" target="_blank" rel="noopener">Open it alone</a>.
+        </p>
+        <iframe id="tui" title="A ratatui terminal" data-src="./tui/index.html"></iframe>
+      </section>
+    </main>
 
-          cancel: function() {
-            if (this.state === 'DOUBLE_TAP_DRAGGING' || (this.state === 'TOUCHING' && this.isDoubleTap)) {
-              emitMouse('mouseup', this.lastClientX, this.lastClientY);
-            }
-            this.state = 'IDLE';
-            this.isDoubleTap = false;
-            this.velocityY = 0;
-            this.cancelMomentum();
-          },
+    <canvas id="scroller" aria-hidden="true"></canvas>
 
-          startMomentum: function() {
-            var self = this;
-            var v = this.velocityY;
-            var step = function() {
-              v *= CFG.MOMENTUM_FRICTION;
-              if (Math.abs(v) < CFG.MOMENTUM_MIN_V) { self.momentumId = null; return; }
-              dispatch(v > 0 ? 'ArrowUp' : 'ArrowDown');
-              self.momentumId = setTimeout(step, CFG.MOMENTUM_INTERVAL);
-            };
-            step();
-          },
-
-          cancelMomentum: function() {
-            if (this.momentumId) { clearTimeout(this.momentumId); this.momentumId = null; }
-          },
-        };
-
-        // ── Touch event wiring ─────────────────────────────────────────
-        document.addEventListener('touchstart', function(e) {
-          gesture.begin(e.changedTouches[0]);
-        }, { passive: true });
-
-        document.addEventListener('touchmove', function(e) {
-          gesture.move(e.changedTouches[0]);
-        }, { passive: true });
-
-        document.addEventListener('touchend', function(e) {
-          gesture.end(e.changedTouches[0]);
-          var now = Date.now();
-          if (now - gesture.lastTapTime < CFG.DOUBLE_TAP_MS) e.preventDefault();
-        }, { passive: false });
-
-        document.addEventListener('touchcancel', function() {
-          gesture.cancel();
-        }, { passive: true });
-
-        // ── Mouse wheel ────────────────────────────────────────────────
-        document.addEventListener('wheel', function(e) {
-          var c = canvas();
-          if (c && (c.contains(e.target) || e.target === c)) {
-            dispatch(e.deltaY > 0 ? 'ArrowDown' : 'ArrowUp');
-            e.preventDefault();
-          }
-        }, { passive: false });
-
-        // ── Viewport / resize handling ─────────────────────────────────
-        function fitCanvas() {
-          var root = appRoot();
-          var rect = root.getBoundingClientRect();
-          var renderer = getRendererPreference();
-          var c = canvas();
-          if (!c) return;
-          if ((c.tagName || '').toUpperCase() !== 'CANVAS') return;
-          var w = Math.max(0, Math.round(rect.width));
-          var h = Math.max(0, Math.round(rect.height));
-          if (w <= 0 || h <= 0) return;
-          c.style.width  = w + 'px';
-          c.style.height = h + 'px';
-
-          if (renderer === 'canvas') {
-            var bw = Math.round(w);
-            var bh = Math.round(h);
-            if (c.width !== bw || c.height !== bh) {
-              c.width  = bw;
-              c.height = bh;
-            }
-          }
-        }
-
-        window.addEventListener('resize', scheduleViewportSync);
-        window.addEventListener('orientationchange', scheduleViewportSync);
-        window.addEventListener('pageshow', scheduleViewportSync);
-        window.addEventListener('load', scheduleViewportSync);
-        if (window.visualViewport) {
-          window.visualViewport.addEventListener('resize', scheduleViewportSync);
-          window.visualViewport.addEventListener('scroll', scheduleViewportSync);
-        }
-        scheduleViewportSync();
-
-        // ── Paste support (dispatches pasted text as key events) ───────
-        document.addEventListener('paste', function(e) {
-          e.preventDefault();
-          var text = (e.clipboardData || window.clipboardData).getData('text');
-          if (text) {
-            text = text.replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
-            for (var i = 0; i < text.length; i++) dispatch(text[i]);
-          }
-        });
-
-        // ── Public API ─────────────────────────────────────────────────
-        return {
-          appRoot: appRoot,
-          dispatch: dispatch,
-          canvas: canvas,
-          zone: zone,
-          gesture: gesture,
-          CFG: CFG,
-          getRendererPreference: getRendererPreference,
-          setRendererPreference: setRendererPreference,
-          setRendererAndReload: setRendererAndReload
-        };
-      })();
-
-      window.griftSetRendererAndReload = function(renderer) {
-        GriftApp.setRendererAndReload(renderer);
-      };
-
-      // ── Service Worker registration ────────────────────────────────
-      if ('serviceWorker' in navigator) {
-        var hostname = window.location.hostname || '';
-        var isProductionHost = hostname === 'grift.rs' || hostname === 'www.grift.rs';
-
-        if (isProductionHost) {
-          navigator.serviceWorker.register('./sw.js').catch(function() {});
-        } else {
-          navigator.serviceWorker.getRegistrations().then(function(registrations) {
-            registrations.forEach(function(registration) {
-              registration.unregister();
-            });
-          }).catch(function() {});
-        }
-      }
-    </script>
-  
-<script type="module">
-import init, * as bindings from './grift-site-9b4aee629c13b8ab.js';
-
-const wasm = await init({ module_or_path: './grift-site-3336d82d9030d879_bg.wasm' });
-
-
-window.wasmBindings = bindings;
-
-
-dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
-
-</script></body>
+    <script type="module" src="./site.js"></script>
+  </body>
 </html>

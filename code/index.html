@@ -7,19 +7,11 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <meta name="theme-color" content="#050404" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="mobile-web-app-capable" content="yes" />
-    <link rel="manifest" href="./manifest.json" />
-    <link data-trunk rel="copy-file" href="manifest.json" />
-    <link data-trunk rel="copy-file" href="sw.js" />
-    <link data-trunk rel="copy-dir" href="../fonts" />
-    <link data-trunk rel="copy-file" href="../icon-192.png" />
-    <link data-trunk rel="copy-file" href="../icon-512.png" />
-    <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
-    <link rel="apple-touch-icon" href="./icon-192.png" />
-    <link rel="stylesheet" href="./fonts/jetbrainsmono.css" />
-    <title>GRIFT.RS – gold silver copper</title>
+    <!-- This page is built into /tui/ and shown in the site's Ratatui tab;
+         the fonts and the icon are the site's, one directory up. -->
+    <link rel="icon" type="image/png" sizes="192x192" href="../icon-192.png" />
+    <link rel="stylesheet" href="../fonts/jetbrainsmono.css" />
+    <title>GRIFT.RS – the ratatui tab</title>
     <link data-trunk rel="css" href="assets/style.css" />
   </head>
   <body>
@@ -365,21 +357,6 @@
         GriftApp.setRendererAndReload(renderer);
       };
 
-      // ── Service Worker registration ────────────────────────────────
-      if ('serviceWorker' in navigator) {
-        var hostname = window.location.hostname || '';
-        var isProductionHost = hostname === 'grift.rs' || hostname === 'www.grift.rs';
-
-        if (isProductionHost) {
-          navigator.serviceWorker.register('./sw.js').catch(function() {});
-        } else {
-          navigator.serviceWorker.getRegistrations().then(function(registrations) {
-            registrations.forEach(function(registration) {
-              registration.unregister();
-            });
-          }).catch(function() {});
-        }
-      }
     </script>
   </body>
 </html>

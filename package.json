@@ -1,7 +1,7 @@
 {
   "name": "gold-silver-copper.github.io",
   "version": "1.0.0",
-  "description": "A terminal-themed personal website: works, the Ruthenian orthography, a blog, and an interactive REPL for the Grift programming language.",
+  "description": "The website of gold silver copper: the Grift Lisp, the Ruthenian language, linguistics experiments and ratatui work.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/skyfskyf/gold-silver-copper.github.io.git"

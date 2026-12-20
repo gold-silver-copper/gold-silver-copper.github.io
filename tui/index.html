@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#050404" />
+    <!-- This page is built into /tui/ and shown in the site's Ratatui tab;
+         the fonts and the icon are the site's, one directory up. -->
+    <link rel="icon" type="image/png" sizes="192x192" href="../icon-192.png" />
+    <link rel="stylesheet" href="../fonts/jetbrainsmono.css" />
+    <title>GRIFT.RS – the ratatui tab</title>
+    <link rel="stylesheet" href="./style-cc40ed30880bcb07.css" integrity="sha384-MR2uJUMNktxqbTromMWDZ7vYOucqlLSbbCel8GiB93YqhJzF/RIFTFXCJDa3dlBz"/>
+  <link rel="modulepreload" href="./grift-site-17bf8d658b3bb34a.js" crossorigin="anonymous" integrity="sha384-zpEHXhFiQ9HarwXBYAQ9/1TETBLESfISyWRFusaBZmOn+u7XWdwwa8khwihDc5xf"><link rel="preload" href="./grift-site-105b64e6092be8d0_bg.wasm" crossorigin="anonymous" integrity="sha384-uHf5DcYuusz/gWEcanz+5u7SOZ5XetdqHG5cQ5Rc4qcEmNFaa95gkk/n3rXi+sbM" as="fetch" type="application/wasm"></head>
+  <body>
+    <div id="app-root"></div>
+
+    <script>
+      // ═══════════════════════════════════════════════════════════════════
+      // GriftApp — Unified interaction layer for the Grift WASM terminal
+      // ═══════════════════════════════════════════════════════════════════
+      //
+      // Architecture:
+      //   Canvas  ← single source of truth for all input dispatch
+      //   Gesture ← state machine distinguishing taps from swipes
+      //   Zones   ← top 12% = tab bar, rest = content
+      //   Viewport← resize / orientation / visual-viewport handling
+      //
+      // All interaction flows through GriftApp.dispatch(key) which sends
+      // a KeyboardEvent to the ratzilla canvas. Mouse events are only
+      // forwarded for hover tracking and confirmed taps (never during
+      // swipes), preventing phantom clicks on mobile.
+      // ═══════════════════════════════════════════════════════════════════
+
+      // Prevent context menu on long press for native feel
+      document.addEventListener('contextmenu', function(e) { e.preventDefault(); });
+
+      var GriftApp = (function() {
+        var STORAGE_KEY = 'grift-renderer';
+
+        function appRoot() {
+          return document.getElementById('app-root') || document.body;
+        }
+
+        function getRendererPreference() {
+          try {
+            var value = window.localStorage.getItem(STORAGE_KEY);
+            if (value === 'dom' || value === 'canvas' || value === 'webgl') {
+              return value;
+            }
+          } catch (_) {}
+          return 'webgl';
+        }
+
+        function setRendererPreference(renderer) {
+          try {
+            window.localStorage.setItem(STORAGE_KEY, renderer);
+          } catch (_) {}
+        }
+
+        function setRendererAndReload(renderer) {
+          setRendererPreference(renderer);
+          window.location.reload();
+        }
+
+        // ── Configuration ──────────────────────────────────────────────
+        var CFG = {
+          TAB_ZONE_FRACTION:   0.12,   // top 12% of screen is tab bar
+          SWIPE_THRESHOLD:     12,     // px movement to become a swipe
+          SCROLL_STEP:         20,     // px delta to emit one scroll key
+          MIN_SWIPE_DISTANCE:  40,     // px for content horizontal swipe
+          MOMENTUM_FRICTION:   0.92,
+          MOMENTUM_MIN_V:      0.05,
+          MOMENTUM_INTERVAL:   66,     // ms between momentum steps
+          MOMENTUM_THRESHOLD:  0.3,    // min velocity to trigger momentum
+          DOUBLE_TAP_MS:       300,
+        };
+
+        // ── Canvas accessor (lazily cached, reset on resize) ───────────
+        var _terminalElement = null;
+        function canvas() {
+          if (!_terminalElement) {
+            _terminalElement =
+              document.querySelector('canvas') ||
+              document.querySelector('.ratzilla') ||
+              document.getElementById('grid') ||
+              document.querySelector('[id$="_ratzilla_grid"]');
+          }
+          return _terminalElement;
+        }
+        function resetCanvas() { _terminalElement = null; }
+
+        function scheduleViewportSync() {
+          resetCanvas();
+
+          var syncSteps = [0, 1, 2, 4, 8, 12];
+          syncSteps.forEach(function(step) {
+            window.setTimeout(function() {
+              window.requestAnimationFrame(function() {
+                fitCanvas();
+              });
+            }, step * 50);
+          });
+        }
+
+        // ── Dispatch helpers ───────────────────────────────────────────
+        function dispatch(key) {
+          var c = canvas();
+          if (c) c.dispatchEvent(new KeyboardEvent('keydown', { key: key, bubbles: true }));
+        }
+
+        function emitMouse(type, clientX, clientY) {
+          var c = canvas();
+          if (!c) return;
+          c.dispatchEvent(new MouseEvent(type, {
+            clientX: clientX, clientY: clientY,
+            button: 0, buttons: type === 'mouseup' ? 0 : 1,
+            bubbles: true, cancelable: true,
+          }));
+        }
+
+        // ── Zone detection ─────────────────────────────────────────────
+        function zone(clientY) {
+          var h = window.innerHeight || document.documentElement.clientHeight || 600;
+          return (clientY / h) < CFG.TAB_ZONE_FRACTION ? 'tabs' : 'content';
+        }
+
+        // ── Gesture state machine ──────────────────────────────────────
+        var gesture = {
+          state:      'IDLE',
+          zone:       'content',
+          startX:     0,  startY:     0,
+          lastX:      0,  lastY:      0,
+          lastClientX: 0, lastClientY: 0,
+          lastTime:   0,
+          velocityY:  0,
+          momentumId: null,
+          lastTapTime:   0,
+          lastTapX:      0,
+          lastTapY:      0,
+          isDoubleTap:   false,
+
+          updatePoint: function(touch) {
+            this.lastX = touch.screenX;
+            this.lastY = touch.screenY;
+            this.lastClientX = touch.clientX;
+            this.lastClientY = touch.clientY;
+          },
+
+          begin: function(touch) {
+            var now = Date.now();
+            var dt  = now - this.lastTapTime;
+            var tapDx = Math.abs(touch.screenX - this.lastTapX);
+            var tapDy = Math.abs(touch.screenY - this.lastTapY);
+            this.isDoubleTap = (dt < CFG.DOUBLE_TAP_MS && tapDx < 30 && tapDy < 30);
+
+            this.state    = 'TOUCHING';
+            this.zone     = zone(touch.clientY);
+            this.startX   = touch.screenX;
+            this.startY   = touch.screenY;
+            this.updatePoint(touch);
+            this.lastTime = now;
+            this.velocityY = 0;
+            this.cancelMomentum();
+
+            if (this.isDoubleTap) {
+              emitMouse('mousedown', touch.clientX, touch.clientY);
+            } else {
+              emitMouse('mousemove', touch.clientX, touch.clientY);
+            }
+          },
+
+          move: function(touch) {
+            var sx = touch.screenX, sy = touch.screenY;
+            var now = Date.now();
+            var dt  = now - this.lastTime;
+            var dx  = sx - this.lastX;
+            var dy  = sy - this.lastY;
+            this.updatePoint(touch);
+
+            if (this.state === 'TOUCHING') {
+              var totalDx = sx - this.startX;
+              var totalDy = sy - this.startY;
+              if (Math.abs(totalDx) > CFG.SWIPE_THRESHOLD || Math.abs(totalDy) > CFG.SWIPE_THRESHOLD) {
+                this.state = this.isDoubleTap ? 'DOUBLE_TAP_DRAGGING' : 'SWIPING';
+              }
+            }
+
+            if (dt > 0) this.velocityY = dy / dt;
+
+            if (this.state === 'DOUBLE_TAP_DRAGGING') {
+              emitMouse('mousemove', touch.clientX, touch.clientY);
+            } else {
+              emitMouse('mousemove', touch.clientX, touch.clientY);
+
+              if (this.zone === 'tabs') {
+                if (Math.abs(dx) > CFG.SCROLL_STEP) {
+                  dispatch(dx > 0 ? 'ArrowLeft' : 'ArrowRight');
+                  this.lastTime = now;
+                }
+              } else {
+                if (Math.abs(dy) > CFG.SCROLL_STEP) {
+                  dispatch(dy > 0 ? 'ArrowUp' : 'ArrowDown');
+                  this.lastTime = now;
+                }
+              }
+            }
+          },
+
+          end: function(touch) {
+            var wasTap = (this.state === 'TOUCHING');
+            this.updatePoint(touch);
+
+            if (this.state === 'DOUBLE_TAP_DRAGGING') {
+              emitMouse('mouseup', this.lastClientX, this.lastClientY);
+            } else if (wasTap && this.isDoubleTap) {
+              emitMouse('mouseup', this.lastClientX, this.lastClientY);
+            } else if (wasTap) {
+              emitMouse('mousedown', this.lastClientX, this.lastClientY);
+              emitMouse('mouseup',   this.lastClientX, this.lastClientY);
+            } else if (this.zone === 'content') {
+              var dx = touch.screenX - this.startX;
+              var dy = touch.screenY - this.startY;
+              if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > CFG.MIN_SWIPE_DISTANCE) {
+                dispatch(dx > 0 ? 'ArrowLeft' : 'ArrowRight');
+              } else if (Math.abs(this.velocityY) > CFG.MOMENTUM_THRESHOLD) {
+                this.startMomentum();
+              }
+            }
+
+            if (wasTap) {
+              this.lastTapTime = Date.now();
+              this.lastTapX    = touch.screenX;
+              this.lastTapY    = touch.screenY;
+            }
+
+            this.state = 'IDLE';
+            this.isDoubleTap = false;
+          },
+
+          cancel: function() {
+            if (this.state === 'DOUBLE_TAP_DRAGGING' || (this.state === 'TOUCHING' && this.isDoubleTap)) {
+              emitMouse('mouseup', this.lastClientX, this.lastClientY);
+            }
+            this.state = 'IDLE';
+            this.isDoubleTap = false;
+            this.velocityY = 0;
+            this.cancelMomentum();
+          },
+
+          startMomentum: function() {
+            var self = this;
+            var v = this.velocityY;
+            var step = function() {
+              v *= CFG.MOMENTUM_FRICTION;
+              if (Math.abs(v) < CFG.MOMENTUM_MIN_V) { self.momentumId = null; return; }
+              dispatch(v > 0 ? 'ArrowUp' : 'ArrowDown');
+              self.momentumId = setTimeout(step, CFG.MOMENTUM_INTERVAL);
+            };
+            step();
+          },
+
+          cancelMomentum: function() {
+            if (this.momentumId) { clearTimeout(this.momentumId); this.momentumId = null; }
+          },
+        };
+
+        // ── Touch event wiring ─────────────────────────────────────────
+        document.addEventListener('touchstart', function(e) {
+          gesture.begin(e.changedTouches[0]);
+        }, { passive: true });
+
+        document.addEventListener('touchmove', function(e) {
+          gesture.move(e.changedTouches[0]);
+        }, { passive: true });
+
+        document.addEventListener('touchend', function(e) {
+          gesture.end(e.changedTouches[0]);
+          var now = Date.now();
+          if (now - gesture.lastTapTime < CFG.DOUBLE_TAP_MS) e.preventDefault();
+        }, { passive: false });
+
+        document.addEventListener('touchcancel', function() {
+          gesture.cancel();
+        }, { passive: true });
+
+        // ── Mouse wheel ────────────────────────────────────────────────
+        document.addEventListener('wheel', function(e) {
+          var c = canvas();
+          if (c && (c.contains(e.target) || e.target === c)) {
+            dispatch(e.deltaY > 0 ? 'ArrowDown' : 'ArrowUp');
+            e.preventDefault();
+          }
+        }, { passive: false });
+
+        // ── Viewport / resize handling ─────────────────────────────────
+        function fitCanvas() {
+          var root = appRoot();
+          var rect = root.getBoundingClientRect();
+          var renderer = getRendererPreference();
+          var c = canvas();
+          if (!c) return;
+          if ((c.tagName || '').toUpperCase() !== 'CANVAS') return;
+          var w = Math.max(0, Math.round(rect.width));
+          var h = Math.max(0, Math.round(rect.height));
+          if (w <= 0 || h <= 0) return;
+          c.style.width  = w + 'px';
+          c.style.height = h + 'px';
+
+          if (renderer === 'canvas') {
+            var bw = Math.round(w);
+            var bh = Math.round(h);
+            if (c.width !== bw || c.height !== bh) {
+              c.width  = bw;
+              c.height = bh;
+            }
+          }
+        }
+
+        window.addEventListener('resize', scheduleViewportSync);
+        window.addEventListener('orientationchange', scheduleViewportSync);
+        window.addEventListener('pageshow', scheduleViewportSync);
+        window.addEventListener('load', scheduleViewportSync);
+        if (window.visualViewport) {
+          window.visualViewport.addEventListener('resize', scheduleViewportSync);
+          window.visualViewport.addEventListener('scroll', scheduleViewportSync);
+        }
+        scheduleViewportSync();
+
+        // ── Paste support (dispatches pasted text as key events) ───────
+        document.addEventListener('paste', function(e) {
+          e.preventDefault();
+          var text = (e.clipboardData || window.clipboardData).getData('text');
+          if (text) {
+            text = text.replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+            for (var i = 0; i < text.length; i++) dispatch(text[i]);
+          }
+        });
+
+        // ── Public API ─────────────────────────────────────────────────
+        return {
+          appRoot: appRoot,
+          dispatch: dispatch,
+          canvas: canvas,
+          zone: zone,
+          gesture: gesture,
+          CFG: CFG,
+          getRendererPreference: getRendererPreference,
+          setRendererPreference: setRendererPreference,
+          setRendererAndReload: setRendererAndReload
+        };
+      })();
+
+      window.griftSetRendererAndReload = function(renderer) {
+        GriftApp.setRendererAndReload(renderer);
+      };
+
+    </script>
+  
+<script type="module">
+import init, * as bindings from './grift-site-17bf8d658b3bb34a.js';
+
+const wasm = await init({ module_or_path: './grift-site-105b64e6092be8d0_bg.wasm' });
+
+
+window.wasmBindings = bindings;
+
+
+dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
+
+</script></body>
+</html>

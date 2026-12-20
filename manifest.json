@@ -2,14 +2,17 @@
   "id": "/",
   "name": "GRIFT.RS – gold silver copper",
   "short_name": "GRIFT.RS",
-  "description": "The personal website of gold silver copper: works, the Ruthenian orthography and the Grift Lisp, drawn as a terminal in WebAssembly.",
+  "description": "The website of gold silver copper: the Grift Lisp, the Ruthenian language, linguistics experiments and ratatui work.",
   "start_url": "./",
   "scope": "./",
-  "display": "standalone",
+  "display": "browser",
   "orientation": "any",
   "theme_color": "#050404",
   "background_color": "#050404",
-  "categories": ["developer tools", "utilities"],
+  "categories": [
+    "developer tools",
+    "utilities"
+  ],
   "icons": [
     {
       "src": "./icon-192.png",

@@ -1,0 +1,13 @@
+[package]
+name = "ruthenian-live"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+ruthenian-core = { git = "https://github.com/gold-silver-copper/ruthenian", rev = "8ed71cce" }
+ruthenian-orthography = { git = "https://github.com/gold-silver-copper/ruthenian", rev = "8ed71cce" }
+wasm-bindgen.workspace = true
