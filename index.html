@@ -42,7 +42,7 @@
       <nav aria-label="Sections">
         <a href="#home" data-tab="home">☦ Home</a>
         <a href="#grift" data-tab="grift">Grift</a>
-        <a href="#ruthenian" data-tab="ruthenian">Ruthenian</a>
+        <a href="./ruthenian/">Ruthenian</a>
         <a href="#linguistics" data-tab="linguistics">Linguistics</a>
         <a href="#ratatui" data-tab="ratatui">Ratatui</a>
         <button type="button" id="stitches" aria-pressed="false" hidden>Embroidery</button>
@@ -100,8 +100,8 @@
         <dl class="rooms">
           <dt><a href="#grift">Grift</a></dt>
           <dd>a Lisp built entirely on fexprs, with a REPL that runs in this page</dd>
-          <dt><a href="#ruthenian">Ruthenian</a></dt>
-          <dd>a Latin-script East Slavic literary language, and a machine that inflects it</dd>
+          <dt><a href="./ruthenian/">Ruthenian</a></dt>
+          <dd>a Latin-script East Slavic literary language, and Slovnik, its dictionary, written in it</dd>
           <dt><a href="#linguistics">Linguistics</a></dt>
           <dd>grammars learned from Wiktionary, sound laws, Church Slavonic, readable language models</dd>
           <dt><a href="#ratatui">Ratatui</a></dt>
@@ -220,130 +220,6 @@ square                                      ; =&gt; #[applicative #[operative (x
         </ul>
       </section>
 
-      <!-- ───────────────────────────── RUTHENIAN ───────────────────────────── -->
-      <section id="ruthenian" class="panel" hidden>
-        <h2>The Ruthenian language</h2>
-        <p>
-          Ruthenian is a Latin-script East Slavic literary language, more conservative than Russian
-          or Ukrainian and more regular than either. It restores three categories the modern East
-          Slavic languages lost, the ablative, the vocative and the dual, and removes the
-          irregularities that make Russian hard, without removing the structure that makes it
-          Slavic. Every restored feature is attested in the family and every regularization has a
-          precedent in a sister language or in Interslavic. Nothing is invented; the novelty is in
-          the combination.
-        </p>
-
-        <div class="scroll-x">
-          <table>
-            <thead>
-              <tr><th></th><th>Ruthenian</th><th>Russian</th><th>Ukrainian</th><th>OCS</th><th>Sanskrit</th></tr>
-            </thead>
-            <tbody>
-              <tr><th>cases</th><td class="hot">8</td><td>6 (+4 marginal)</td><td>7</td><td>7</td><td>8</td></tr>
-              <tr><th>numbers</th><td class="hot">3</td><td>2</td><td>2</td><td>3</td><td>3</td></tr>
-              <tr><th>genders</th><td>3</td><td>3</td><td>3</td><td>3</td><td>3</td></tr>
-              <tr><th>noun declensions</th><td class="hot">3</td><td>8</td><td>4</td><td>8</td><td>~8</td></tr>
-              <tr><th>verb classes</th><td class="hot">6</td><td>16</td><td>13</td><td>5</td><td>10</td></tr>
-              <tr><th>stress</th><td class="hot">fixed, not written</td><td>10 patterns</td><td>mobile</td><td>mobile</td><td>pitch</td></tr>
-              <tr><th>past tenses</th><td class="hot">2, both periphrastic</td><td>1</td><td>1</td><td>3</td><td>4</td></tr>
-              <tr><th>copula</th><td class="hot">full, with dual</td><td>invariant, omitted</td><td>full</td><td>full</td><td>full</td></tr>
-              <tr><th>clitic pronouns</th><td class="hot">kept</td><td>lost</td><td>relics</td><td>full</td><td>full</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <p class="dim">
-          Grammar follows Old Church Slavonic, phonology follows Russian, vocabulary is East Slavic
-          with an Old Church Slavonic learned layer.
-        </p>
-
-        <h2>Decline a noun</h2>
-        <p class="dim">
-          Everything is computed from rules: no dictionary, so a word it has never seen inflects as
-          well as one it has. A capital first letter marks an animate noun (<code>Drug</code>); a
-          final <code>'</code> marks a lemma that is not what its ending predicts
-          (<code>noczj'</code> is feminine, <code>sluga'</code> masculine).
-        </p>
-        <div class="live">
-          <label>noun <input id="noun-input" value="dom" spellcheck="false" autocapitalize="off" autocomplete="off" /></label>
-          <span class="chips" data-for="noun-input">
-            <button type="button">dom</button><button type="button">Drug</button><button type="button">zzena</button><button type="button">noczj'</button><button type="button">sluga'</button><button type="button">konj</button>
-          </span>
-        </div>
-        <div class="scroll-x"><table id="noun-table" class="paradigm"></table></div>
-
-        <h2>Conjugate a verb</h2>
-        <p class="dim">
-          A verb in <code>-atj</code> is class 1 (<code>czitatj</code>) unless a final
-          <code>'</code> says class 6 (<code>pisatj'</code>).
-        </p>
-        <div class="live">
-          <label>verb <input id="verb-input" value="pisatj'" spellcheck="false" autocapitalize="off" autocomplete="off" /></label>
-          <span class="chips" data-for="verb-input">
-            <button type="button">pisatj'</button><button type="button">czitatj</button>
-          </span>
-        </div>
-        <div class="scroll-x"><table id="verb-table" class="paradigm"></table></div>
-
-        <h2>Count</h2>
-        <div class="live">
-          <label>number <input id="numeral-input" type="number" min="0" max="4294967295" value="1988" /></label>
-          <output id="numeral-output" class="said"></output>
-        </div>
-
-        <h2>The alphabet is pure ASCII</h2>
-        <p>
-          Ruthenian is written in unaccented ASCII. There are no diacritics, no combining marks, and
-          no letters outside <code>a</code>–<code>z</code>. The digraphs
-          <code>cz sz zz szcz ja je jo ju</code> and the separator <code>'</code> carry everything a
-          diacritic would. The separator has one rule: the next character starts a new letter.
-          <code>sz'czi</code> is ш + ч rather than щ.
-        </p>
-        <div class="alphabet" aria-label="The Ruthenian alphabet against Cyrillic">
-          <span><b>а</b>a</span><span><b>б</b>b</span><span><b>в</b>v</span><span><b>г</b>g</span><span><b>д</b>d</span><span><b>е</b>je</span><span><b>ж</b>zz</span><span><b>з</b>z</span><span><b>и</b>i</span><span><b>й</b>j</span><span><b>к</b>k</span><span><b>л</b>l</span><span><b>м</b>m</span><span><b>н</b>n</span><span><b>о</b>o</span><span><b>п</b>p</span><span><b>р</b>r</span><span><b>с</b>s</span><span><b>т</b>t</span><span><b>у</b>u</span><span><b>ф</b>f</span><span><b>х</b>h</span><span><b>ч</b>cz</span><span><b>ш</b>sz</span><span><b>щ</b>szcz</span><span><b>ъ</b>'</span><span><b>ы</b>y</span><span><b>ь</b>j</span><span><b>э</b>e</span><span><b>ю</b>ju</span><span><b>я</b>ja</span>
-        </div>
-
-        <h2>Write Cyrillic in it</h2>
-        <p class="dim">
-          The correspondence is bijective for every word transliterated from Cyrillic. Type or paste
-          Russian; this is Russian in the Ruthenian alphabet, not yet the Ruthenian language.
-        </p>
-        <div class="translit">
-          <textarea id="cyrillic-input" rows="5" spellcheck="false" aria-label="Cyrillic text">В начале сотворил Бог небо и землю. Земля же была безвидна и пуста, и тьма над бездною, и Дух Божий носился над водою. И сказал Бог: да будет свет. И стал свет.</textarea>
-          <output id="latin-output" class="said"></output>
-        </div>
-
-        <h2>Why Latin, and why no diacritics</h2>
-        <p>
-          The word 'Ruthenia' comes from Latin, and historically referred to all Eastern Slavs. In
-          the modern day this would encompass Russians, Ukrainians, Belarusians, and Rusyns, and we
-          can refer to them collectively as 'Ruthenians'. Traditionally the Ruthenians use variations
-          of the Cyrillic alphabet to write their languages, but there have been times during which
-          a Ruthenian language was written in a Latin derived alphabet, typically Polish.
-        </p>
-        <p>
-          The Latin alphabet is the most fundamental script for computers, with the ASCII standard
-          encompassing only the Latin script. Other Slavic languages already use the Latin script
-          but with diacritics. Within Unicode, glyphs which are visually the same can have different
-          code points, meaning that during text processing they can be confused. In my personal
-          experience, when texting on a phone or writing on a keyboard, having to add diacritics can
-          significantly slow down my typing speed. And programming languages rarely allow characters
-          with diacritics to be used in code.
-        </p>
-        <p>
-          Thus I propose a Latin script for the Ruthenian languages which has no diacritics. It is
-          inspired by the Polish alphabet, the Serbo-Croatian Latin script, and my observations of
-          how Ruthenian netizens type.
-        </p>
-
-        <h2>Read more</h2>
-        <ul class="works">
-          <li><a href="https://github.com/gold-silver-copper/ruthenian">ruthenian</a> The repository: <code>ruthenian-core</code>, which runs the tables above, and <code>ruthenian-orthography</code>.</li>
-          <li><a href="https://github.com/gold-silver-copper/ruthenian/blob/main/docs/RUTHENIAN.md">RUTHENIAN.md</a> The specification, which is normative.</li>
-          <li><a href="https://github.com/gold-silver-copper/ruthenian/blob/main/docs/COMPARATIVE_GRAMMAR.md">COMPARATIVE_GRAMMAR.md</a> The evidence, measured over corpora of Proto-Indo-European, Sanskrit, Old Church Slavonic, Russian, Ukrainian and Belarusian.</li>
-          <li><a href="https://github.com/gold-silver-copper/firefox-addon-ruthenian">firefox-addon-ruthenian</a> A Firefox add-on.</li>
-        </ul>
-      </section>
-
       <!-- ──────────────────────────── LINGUISTICS ──────────────────────────── -->
       <section id="linguistics" class="panel" hidden>
         <h2>flexion</h2>
@@ -394,7 +270,7 @@ for c in Noun::new("бокр").candidates((Case::Accusative, Number::Singular)) 
           <li><a href="https://github.com/gold-silver-copper/church-slavonic">church-slavonic</a> Church Slavonic morphology in Rust: a curated lexicon, a paradigm generator and an analyzer for Old Church Slavonic and the Synodal print, accents and typography included.</li>
           <li><a href="https://github.com/gold-silver-copper/interslavic">interslavic</a> A fast Rust inflection library for Interslavic.</li>
           <li><a href="https://github.com/gold-silver-copper/Slovowiki">Slovowiki</a> An evidence-based Interslavic candidate-generation engine with a reproducible accuracy benchmark against the official dictionary, and a Proto-Slavic rule engine.</li>
-          <li><a href="https://github.com/gold-silver-copper/ruthenian">ruthenian</a> See the <a href="#ruthenian">Ruthenian</a> tab.</li>
+          <li><a href="https://github.com/gold-silver-copper/ruthenian">ruthenian</a> See the <a href="./ruthenian/">Ruthenian</a> tab.</li>
         </ul>
 
         <h2>Sound and form</h2>

@@ -53,28 +53,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
-name = "ruthenian-core"
-version = "0.1.0"
-source = "git+https://github.com/gold-silver-copper/ruthenian?rev=8ed71cce#8ed71cce4eae37cfebcd13f2a01e83bb317c7103"
-dependencies = [
- "ruthenian-orthography",
-]
-
-[[package]]
-name = "ruthenian-live"
-version = "0.1.0"
-dependencies = [
- "ruthenian-core",
- "ruthenian-orthography",
- "wasm-bindgen",
-]
-
-[[package]]
-name = "ruthenian-orthography"
-version = "0.1.0"
-source = "git+https://github.com/gold-silver-copper/ruthenian?rev=8ed71cce#8ed71cce4eae37cfebcd13f2a01e83bb317c7103"
-
-[[package]]
 name = "syn"
 version = "3.0.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"

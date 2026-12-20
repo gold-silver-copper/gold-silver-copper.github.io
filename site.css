@@ -276,31 +276,7 @@ th, td { padding: 5px 10px; border: 1px solid var(--iron); text-align: left; whi
 thead th { color: var(--bone); background: var(--iron); }
 tbody th { color: var(--dust); font-weight: 400; }
 td { color: var(--ash); }
-td.hot { color: var(--bone); font-weight: 700; }
-
-table.paradigm td { color: var(--bone); font-weight: 700; min-width: 9em; }
-table.paradigm td.changed { animation: struck 0.5s steps(5, end); }
-@keyframes struck {
-  from { background: var(--bone); color: var(--black); }
-  to { background: transparent; }
-}
-
-.alphabet { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 0 16px; }
-.alphabet span {
-  display: grid;
-  justify-items: center;
-  min-width: 3.1em;
-  padding: 4px 6px 5px;
-  border: 1px solid var(--iron);
-  color: var(--ash);
-  font-weight: 700;
-}
-.alphabet b { font: 400 24px/1.15 var(--ustav); color: var(--bone); }
-
-/* ── live inputs ────────────────────────────────────────────────────── */
-
-.live { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 12px; }
-.live label { color: var(--dust); }
+/* ── inputs ─────────────────────────────────────────────────────────── */
 
 input,
 textarea {
@@ -313,16 +289,9 @@ textarea {
 }
 input:focus,
 textarea:focus { outline: none; border-color: var(--bone); }
-.live input { width: 11em; margin-left: 6px; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 0 16px; }
-.live .chips { margin: 0; }
 .chips button { text-transform: none; letter-spacing: 0; font-weight: 400; padding: 6px 9px; color: var(--dust); }
-
-.said { color: var(--bone); font-weight: 700; }
-.translit { display: grid; gap: 10px; margin: 0 0 16px; }
-.translit textarea { width: 100%; resize: vertical; font-weight: 400; }
-.translit .said { display: block; padding: 10px 12px; border-left: 3px solid var(--bone); background: var(--soot); min-height: 3em; }
 
 /* ── repl ───────────────────────────────────────────────────────────── */
 
@@ -359,8 +328,7 @@ textarea:focus { outline: none; border-color: var(--bone); }
 
 @media (prefers-reduced-motion: reduce) {
   .logo span,
-  .panel.enter,
-  table.paradigm td.changed { animation: none; }
+  .panel.enter { animation: none; }
 }
 
 /* Leave the cloth and a way back, without losing the reader's place. */

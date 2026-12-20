@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds what the hand-written site (index.html, site.css, site.js) loads:
 #   tui/  the ratatui application of the Ratatui tab, from code/
-#   pkg/  the grift and Ruthenian WebAssembly modules, from web/
+#   pkg/  the grift WebAssembly module, from web/
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")" && pwd)"
@@ -23,7 +23,7 @@ mkdir "$REPO_ROOT/tui"
 cp -r dist/. "$REPO_ROOT/tui/"
 rm -f "$REPO_ROOT/tui/.trunk-lock"
 
-echo "==> Building the grift and Ruthenian modules..."
+echo "==> Building the grift module..."
 if [ ! -x "$BINDGEN" ] || [ "$("$BINDGEN" --version)" != "wasm-bindgen $BINDGEN_VERSION" ]; then
   echo "wasm-bindgen $BINDGEN_VERSION is needed: cargo install wasm-bindgen-cli --version $BINDGEN_VERSION" >&2
   exit 1
@@ -31,7 +31,7 @@ fi
 cd "$REPO_ROOT/web"
 cargo build --release --target "$TARGET"
 rm -rf "$REPO_ROOT/pkg"
-for module in grift_repl ruthenian_live; do
+for module in grift_repl; do
   "$BINDGEN" --target web --no-typescript --out-dir "$REPO_ROOT/pkg" \
     "target/$TARGET/release/$module.wasm"
 done
