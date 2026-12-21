@@ -4570,10 +4570,12 @@ function lettering() {
 // Keep only the exposed ply at each texel.
 // pixels: RG tangent, B silk value, A relief.
 // matPixels: R linen weight, G metallic weight, B high-sheen boost, A valid weight (255).
-function hoop(tape) {
+// With `press`, the stitches are not laid here: press(a, b) is told which
+// of the tape's moves have been made, and lays them itself.
+function hoop(tape, press) {
   const duration = tape.reduce((sum, s) => sum + s.beats, 0);
-  const pixels = new Uint8ClampedArray(400 * 600 * 4);
-  const matPixels = new Uint8ClampedArray(400 * 600 * 4);
+  const pixels = press ? null : new Uint8ClampedArray(400 * 600 * 4);
+  const matPixels = press ? null : new Uint8ClampedArray(400 * 600 * 4);
   let next = 0, elapsed = 0, low = 0, high = 600;
   function lay({ from: [x, y], to: [u, v], width, silk, style }) {
     if (!width) return;
@@ -4656,12 +4658,15 @@ function hoop(tape) {
   return (progress, upload) => {
     // What is sewn stays sewn: if less is asked for than is done, the needle waits.
     const target = Math.max(elapsed, Math.min(1, progress) * duration);
+    const done = next;
     while (next < tape.length && elapsed + tape[next].beats <= target) {
       const s = tape[next++];
-      if (s.width) lay(s);
+      if (s.width && !press) lay(s);
       elapsed += s.beats;
     }
-    if (high > low) {
+    if (press) {
+      if (next > done) press(done, next);
+    } else if (high > low) {
       upload(
         low,
         high - low,
@@ -4690,24 +4695,236 @@ function hoop(tape) {
   };
 }
 
+// The hoops' work laid by the GPU instead: a tape is a buffer of stitches,
+// each drawn as a small quad, in the tape's order, onto its hoop's own
+// sheets. A thread covers what is under it, takes up a part of its height,
+// and darkens what lies beside it: one blend does all three, the colour a
+// stitch gives added to what is there times the alpha it gives. So the
+// height, the brightness and the rest each have a sheet, and `pressed`
+// copies them into the two slices of `work` that the cloth is lit from.
+const STITCH_VERTEX = `#version 300 es
+in vec4 ends;     // where the thread goes in and comes out
+in vec3 thread;   // its width, its silk and its style
+flat out vec4 e;
+flat out vec3 th;
+void main() {
+  e = ends;
+  th = thread;
+  vec2 d = ends.zw - ends.xy;
+  float len = length(d);
+  if (thread.x <= 0.0 || len < 1e-4) { gl_Position = vec4(2.0, 2.0, 0.0, 1.0); return; }
+  d /= len;
+  float pad = 0.5 * thread.x + 3.0;
+  vec2 p = ends.xy + d * (gl_VertexID % 2 == 0 ? -pad : len + pad) + vec2(-d.y, d.x) * (gl_VertexID < 2 ? -pad : pad);
+  // Texel (i, j) has its middle at (i + 0.5, j + 0.5).
+  gl_Position = vec4((p + 0.5) / vec2(200.0, 300.0) - 1.0, 0.0, 1.0);
+}`;
+const STITCH = `#version 300 es
+precision highp float;
+flat in vec4 e;
+flat in vec3 th;
+layout(location = 0) out vec4 lies;    // the thread's direction, and linen
+layout(location = 1) out vec4 shines;  // how bright the silk is
+layout(location = 2) out vec4 rises;   // how high it stands
+layout(location = 3) out vec4 ores;    // metal, high sheen, and that something is sewn
+void main() {
+  vec2 q = gl_FragCoord.xy - 0.5 - e.xy;
+  vec2 d = e.zw - e.xy;
+  float len = length(d);
+  d /= len;
+  float r = 0.5 * th.x;
+  float t = dot(q, d), across = q.y * d.x - q.x * d.y, f = across / r;
+  float past = t < 0.0 ? -t : max(t - len, 0.0);
+  float crest = 1.0 - f * f - past * past / (r * r);
+  if (crest > 0.0) {
+    // The thread dives to its holes over a short way; a short stitch dives
+    // less far and less deep, and sits on the cloth like a bead.
+    float dive = pow(clamp(min(t, len - t) / min(2.6, len * 0.3), clamp(1.0 - len / 8.0, 0.0, 0.6), 1.0), 0.72);
+    float lift = sqrt(crest) * dive;
+    float ply = 0.87 + 0.13 * sin(1.45 * t + 4.4 * f);
+    lies = vec4((128.0 + 127.0 * d) / 255.0, th.z == 1.0 ? 1.0 : 0.0, 0.0);
+    shines = vec4(min(1.0, th.y * (26.0 + lift * 202.0 * ply) / 255.0), 0.0, 0.0, 0.0);
+    rises = vec4((16.0 + 164.0 * lift) / 255.0, 0.0, 0.0, 0.28);
+    ores = vec4(th.z >= 2.0 ? 1.0 : 0.0, th.z == 3.0 ? 1.0 : 0.0, 1.0, 0.0);
+    return;
+  }
+  // Beside itself it casts a shadow no wider than a fine thread is, deepest at its holes.
+  float skirt = min(1.9, r), beside = max(abs(across) - r, 0.0);
+  float far = sqrt(beside * beside + past * past);
+  if (far >= skirt) discard;
+  float shade = 0.54 + 0.46 * far / skirt;
+  vec2 q2 = q - (e.zw - e.xy);
+  float hole = min(dot(q, q), dot(q2, q2));
+  if (hole < 3.24) shade *= 0.68 + 0.32 * sqrt(hole) / 1.8;
+  lies = vec4(0.0, 0.0, 0.0, 1.0);
+  shines = vec4(0.0, 0.0, 0.0, shade);
+  rises = vec4(0.0, 0.0, 0.0, 1.0);
+  ores = vec4(0.0, 0.0, 0.0, 1.0);
+}`;
+const PRESSED = `#version 300 es
+precision highp float;
+precision highp sampler2DArray;
+uniform sampler2DArray lies, shines, rises, ores;
+uniform int slice;
+layout(location = 0) out vec4 geometry;
+layout(location = 1) out vec4 material;
+void main() {
+  ivec3 at = ivec3(gl_FragCoord.xy, slice);
+  vec4 l = texelFetch(lies, at, 0), o = texelFetch(ores, at, 0);
+  geometry = vec4(l.rg, texelFetch(shines, at, 0).r, texelFetch(rises, at, 0).r);
+  material = vec4(l.b, o.rgb);
+}`;
+function presser(gl, work) {
+  const built = (vertex, fragment, names) => {
+    const program = gl.createProgram();
+    for (const [type, text] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, text);
+      gl.compileShader(shader);
+      gl.attachShader(program, shader);
+    }
+    names.forEach((name, at) => gl.bindAttribLocation(program, at, name));
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+    return program;
+  };
+  const stitch = built(STITCH_VERTEX, STITCH, ['ends', 'thread']);
+  const pressed = built(VERTEX, PRESSED, ['corner']);
+  const sheets = [gl.RGBA8, gl.R8, gl.R8, gl.RGBA8].map((kind, i) => {
+    const sheet = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE2 + i);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, sheet);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, kind, 400, 600, HOOPS);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    return sheet;
+  });
+  gl.useProgram(pressed);
+  ['lies', 'shines', 'rises', 'ores'].forEach((name, i) => gl.uniform1i(gl.getUniformLocation(pressed, name), 2 + i));
+  const slice = gl.getUniformLocation(pressed, 'slice');
+  const framed = (textures, layer) => {
+    const buffer = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
+    textures.forEach((t, i) => gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, t, 0, layer(i)));
+    gl.drawBuffers(textures.map((_, i) => gl.COLOR_ATTACHMENT0 + i));
+    return buffer;
+  };
+  const hoops = Array.from({ length: HOOPS }, (_, index) => ({
+    laid: framed(sheets, () => index),
+    lit: framed([work, work], i => index + i * HOOPS),
+    tape: gl.createBuffer(),
+    stitches: gl.createVertexArray(),
+  }));
+  for (const h of hoops) {
+    gl.bindVertexArray(h.stitches);
+    gl.bindBuffer(gl.ARRAY_BUFFER, h.tape);
+    for (const at of [0, 1]) {
+      gl.enableVertexAttribArray(at);
+      gl.vertexAttribDivisor(at, 1);
+    }
+  }
+  gl.bindVertexArray(null);
+  // Put a tape in the hoop at `index`; what is returned lays its moves from a to b.
+  const press = (index, tape) => {
+    const h = hoops[index], moves = new Float32Array(tape.length * 7);
+    tape.forEach((s, i) => moves.set([s.from[0], s.from[1], s.to[0], s.to[1], s.width, s.silk, s.style || 0], i * 7));
+    gl.bindBuffer(gl.ARRAY_BUFFER, h.tape);
+    gl.bufferData(gl.ARRAY_BUFFER, moves, gl.STATIC_DRAW);
+    const copy = (low, high) => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, h.lit);
+      gl.useProgram(pressed);
+      gl.uniform1i(slice, index);
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(0, low, 400, high - low);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.disable(gl.SCISSOR_TEST);
+    };
+    gl.viewport(0, 0, 400, 600);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, h.laid);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    copy(0, 600);
+    return (a, b) => {
+      let low = 600, high = 0;
+      for (let i = a * 7; i < b * 7; i += 7) {
+        if (!moves[i + 4]) continue;
+        const pad = 0.5 * moves[i + 4] + 3;
+        low = Math.min(low, moves[i + 1] - pad, moves[i + 3] - pad);
+        high = Math.max(high, moves[i + 1] + pad, moves[i + 3] + pad);
+      }
+      low = Math.max(0, Math.floor(low));
+      high = Math.min(600, Math.ceil(high) + 1);
+      if (high <= low) return;
+      gl.viewport(0, 0, 400, 600);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, h.laid);
+      gl.useProgram(stitch);
+      gl.bindVertexArray(h.stitches);
+      gl.bindBuffer(gl.ARRAY_BUFFER, h.tape);
+      gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 28, a * 28);
+      gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 28, a * 28 + 16);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.SRC_ALPHA);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, b - a);
+      gl.disable(gl.BLEND);
+      gl.bindVertexArray(null);
+      copy(low, high);
+    };
+  };
+  // What the hoop at `index` holds, as the two slices of `work` would be read.
+  press.read = (index) => [0, 1].map((slice) => {
+    const bytes = new Uint8Array(400 * 600 * 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, hoops[index].lit);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0 + slice);
+    gl.readPixels(0, 0, 400, 600, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+    return bytes;
+  });
+  return press;
+}
+
 // Every panel round the camera has a hoop: three rows of six, reused as the
 // eye climbs the cloth. Slices 0..HOOPS-1 carry stitch geometry, the next HOOPS
 // material weights (linen/metal/sheen). A panel's tape is its borders, as
 // punchBorders sews them, and then its design: a motif of punchCross where
 // laidOut says so, what `chalked` gives for the panel elsewhere.
 const HOOPS = 18;
-function embroidery(gl, chalked, lettered) {
+function embroidery(gl, chalked, lettered, laid) {
   const slots = [];
   let making = null;   // the panel whose tape is being made: a few steps a frame, so none is felt
   let ear = -1;        // the hoop whose needle is heard, until its work is done
   const addresses = new Float32Array(HOOPS * 4), heads = new Float32Array(HOOPS * 4), styles = new Float32Array(HOOPS);
+  const work = gl.createTexture();
   gl.activeTexture(gl.TEXTURE1);
-  gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture());
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, work);
   gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 400, 600, 2 * HOOPS);
   gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  // `laid` is 'gpu' for the stitches to be laid by the GPU, and 'both' for
+  // the CPU to lay them too, apart, and the two to be compared.
+  const press = laid && presser(gl, work);
+  let frames = 0;
+  const compare = () => {
+    let most = 0, sum = 0, off = 0, hoopsRead = 0, stitches = 0;
+    const by = [0, 0, 0, 0, 0, 0, 0, 0];
+    slots.forEach((slot, index) => {
+      if (!slot?.twin) return;
+      hoopsRead += 1;
+      stitches += slot.at;
+      press.read(index).forEach((gpu, which) => {
+        const cpu = new Uint8Array(slot.twin[which]);
+        for (let k = 0; k < gpu.length; k++) {
+          const d = Math.abs(gpu[k] - cpu[k]);
+          if (d) {
+            sum += d;
+            if (d > most) most = d;
+            if (d > 2) { off += 1; by[which * 4 + (k & 3)] += 1; }
+          }
+        }
+      });
+    });
+    console.warn(`cloth: laid by both, ${hoopsRead} hoops, ${stitches} moves: bytes differ by at most ${most}, by ${(sum / (hoopsRead * 1920000)).toFixed(4)} on average; ${off} by more than 2 (${by})`);
+  };
   const sew = (seconds, since, part, aspect) => {
     gl.activeTexture(gl.TEXTURE1);
     addresses.fill(0);
@@ -4740,14 +4957,19 @@ function embroidery(gl, chalked, lettered) {
         const [borders, design] = making.tapes;
         // The needle goes from the one to the other without a thread.
         if (borders.length && design.length && !design[0].width) design[0].from = borders.at(-1).to;
-        slots[index] = { key, ore: design.ore || borders.ore || 1 + ((seed >>> 10) % 3), sew: hoop([...borders, ...design]) };
+        const tape = [...borders, ...design];
+        slots[index] = { key, ore: design.ore || borders.ore || 1 + ((seed >>> 10) % 3), sew: hoop(tape, press && press(index, tape)) };
+        if (laid === 'both') slots[index].also = hoop(tape);
         making = null;
       }
-      const needle = slots[index].sew(sewn(seconds, since, x, y, 0.775), (start, count, data, matData) => {
+      const slot = slots[index];
+      slot.also?.(sewn(seconds, since, x, y, 0.775), (start, count, data, matData) => { slot.twin = [data.buffer, matData.buffer]; });
+      const needle = slot.sew(sewn(seconds, since, x, y, 0.775), (start, count, data, matData) => {
         gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, start, index, 400, count, 1, gl.RGBA, gl.UNSIGNED_BYTE, data);
         gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, start, HOOPS + index, 400, count, 1, gl.RGBA, gl.UNSIGNED_BYTE, matData);
       });
-      addresses.set([x, y, needle ? needle.lift : -1, slots[index].ore], k);
+      if (needle) slot.at = needle.index;
+      addresses.set([x, y, needle ? needle.lift : -1, slot.ore], k);
       if (needle) {
         heads.set([...needle.anchor, ...needle.tip], k);
         // Pack integer material style (0..3) + fractional stitch phase (0..0.99) for take-up cinch.
@@ -4757,6 +4979,7 @@ function embroidery(gl, chalked, lettered) {
       if (index === ear) heard = { seed: index, index: needle ? needle.index : 0, finished: !needle, needle };
     }
     if (!heard?.needle) ear = -1;
+    if (laid === 'both' && ++frames % 300 === 0) compare();
     return { addresses, heads, styles, heard };
   };
   // Forget what is punched, as when the letters' face has loaded.
@@ -6352,7 +6575,7 @@ function glCloth(canvas, lost, insist, look) {
     return punchChalkSteps(...read);
   };
   const lettered = lettering();
-  const sew = embroidery(gl, chalked, lettered);
+  const sew = embroidery(gl, chalked, lettered, look.laid);
 
   // Live 80x56 anisotropic Verlet cloth physics solver uploaded to UNITS.drapeTex.
   // Models structural/shear/bending stiffness (higher on embroidered medallions,
@@ -6582,7 +6805,9 @@ function glCloth(canvas, lost, insist, look) {
     fit();
     const { width, height } = canvas;
     const seconds = now / 1000;
+    const began = performance.now();
     const hoops = sew(seconds, arrived, part, width / height);
+    const sewed = performance.now() - began;
     if (hoops.heard) look.onNeedle(hoops.heard);
     for (const name of ['ground', 'light', 'machine']) {
       const pass = programs[name];
@@ -6632,6 +6857,16 @@ function glCloth(canvas, lost, insist, look) {
       look.snap = false;
       gl.finish();
       look.capture(canvas);
+    }
+    if (look.bench) {
+      // A trial's measure: the sewing alone, and the whole frame with the GPU's work done.
+      gl.finish();
+      const b = look.bench, whole = performance.now() - began;
+      b.push([sewed, whole]);
+      if (b.length % 600 === 0) {
+        const of = (i, q) => b.slice(-600).map(v => v[i]).sort((x, y) => x - y)[Math.floor(q * 599)].toFixed(2);
+        console.warn(`cloth: bench ${look.laid || 'cpu'} ${width}x${height} frames ${b.length - 600}-${b.length}: sewing median ${of(0, 0.5)} p95 ${of(0, 0.95)} worst ${of(0, 1)} ms; frame median ${of(1, 0.5)} p95 ${of(1, 0.95)} worst ${of(1, 1)} ms`);
+      }
     }
     if (!checkedFirst) {
       checkedFirst = true;
@@ -6734,7 +6969,9 @@ export function startCloth(foley) {
   let part = 0, cloth = null;
   const look = {
     watching: mode === 'embroidery',
+    laid: mode === 'inst' ? 'gpu' : (mode === 'both' ? 'both' : null),   // a trial: see presser
     palette: Math.max(0, Math.min(PALETTES.length - 1, Number(params.get('palette')) | 0)),
+    bench: params.has('bench') ? [] : null,   // a trial: see glCloth's draw
     handCandle: false,
     snap: false,   // a picture of the cloth is wanted
     capture(target) {
@@ -6759,7 +6996,7 @@ export function startCloth(foley) {
     cloth = canvasCloth(canvas, look);
     cloth.setPart(part);
   };
-  if (mode !== 'canvas') cloth = glCloth(canvas, fallBack, mode === 'webgl', look);
+  if (mode !== 'canvas') cloth = glCloth(canvas, fallBack, mode === 'webgl' || !!look.laid, look);
   if (!cloth) fallBack();
 
   const setView = (active) => {
