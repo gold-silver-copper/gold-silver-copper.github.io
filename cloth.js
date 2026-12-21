@@ -7,7 +7,7 @@
 const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ═══════════════════════════════════════════════════════════════════════
-// The cloth: a stitch planner and a fragment shader that embroider an endless great-schema
+// The cloth: a stitch planner and a few fragment shaders that embroider an endless great-schema
 // robe and light it. The cloth is cut into panels, some of them again into
 // halves or quarters; each is sewn with a motif chosen by hashing where it
 // is and how many times it has been unpicked, so the cloth never repeats.
@@ -67,7 +67,9 @@ const LOUPE_ZOOMS = [1.0, 1.8, 3.0];
 const LOUPE_LABELS = ['', 'loupe 1.8×', 'loupe 3.0×'];
 const SPEEDS = [0.25, 0.5, 1, 2, 4, 8];
 
-function punchCross(seed) {
+// The one way to embroider: a tape of needle moves in a hoop 400 wide and
+// 600 tall, y upwards, and the stitches every design is punched in.
+function stitcher() {
   const tape = [];
   let last = [200, 300];
   function move(to, width = 0, silk = 1, style = 0) {
@@ -292,7 +294,19 @@ function punchCross(seed) {
     run(samples(24, t => at(turns * t, 0)), 2.8, 0.46, false, 1);
     run(samples(135, (t, i) => at(turns * (1 - t), i % 2 ? 5 : -5)), 3.7, 0.84, false, style);
   }
-  // 54 families: 35 cross traditions (0..34) + 19 Great Schema & sacred motifs (35..53).
+  return {
+    tape, at: () => last,
+    move, run, samples, column, curvedSatin, couchedBar, bullion, bullionRing, splitStitch, chainStitch, longShortRibbon,
+    ring, braidRing, knot, glory, volute,
+  };
+}
+
+// Punch one of the 54 families: 35 cross traditions (0..34) + 19 Great Schema & sacred motifs (35..53).
+function punchCross(seed) {
+  const {
+    tape, move, run, samples, column, curvedSatin, couchedBar, bullion, bullionRing, splitStitch, chainStitch, longShortRibbon,
+    ring, braidRing, knot, glory, volute,
+  } = stitcher();
   const N_FAM = MOTIF_NAMES.length;
   const family = ((seed % N_FAM) + N_FAM) % N_FAM;
   const finish = (technique) => { tape.name = MOTIF_NAMES[family]; tape.technique = technique; return tape; };
@@ -1588,18 +1602,342 @@ function punchCross(seed) {
   return finish((family === 8 || family === 9 || richMetal) ? 'couched goldwork & satin' : 'satin & laid cord');
 }
 
-// Keep only the exposed ply at each texel.
+// Punch the tape for a chalked panel. `chalk` says of every texel how deep
+// inside the white silk, the linen and the cord it is (128 at the edge, 32
+// to a texel) and how much letter ink it holds; `meta` says which piece of
+// the panel it belongs to and how that piece is worked. Each piece is sewn
+// as a digitiser would have it: the white with its underlay, fill and edge,
+// then the linen, the cord and the letters.
+function punchChalk(chalk, meta) {
+  const W = 400, H = 600, SATIN = 9.6, DEEP = SATIN - 1.2;
+  const s = stitcher();
+  const at = (d, x, y) => (x >= 0 && x < W && y >= 0 && y < H ? d[(y | 0) * W + (x | 0)] : 0);
+
+  // How deep inside a channel each texel is, in texels: what the chalk
+  // says at the edge, and a chamfer of it further in.
+  const depth = (channel) => {
+    const d = new Float32Array(W * H);
+    for (let i = 0; i < W * H; i++) {
+      const v = chalk[i * 4 + channel];
+      if (channel === 3) d[i] = v > 140 ? (v < 215 ? 0.5 : 1e3) : 0;
+      else d[i] = v > 127 ? (v < 160 ? (v - 127.5) / 32 : 1e3) : 0;
+    }
+    for (let i = W + 1; i < W * H - W - 1; i++) {
+      if (d[i] > 1) d[i] = Math.min(d[i], d[i - 1] + 1, d[i - W] + 1, d[i - W - 1] + 1.414, d[i - W + 1] + 1.414);
+    }
+    for (let i = W * H - W - 2; i > W; i--) {
+      if (d[i] > 1) d[i] = Math.min(d[i], d[i + 1] + 1, d[i + W] + 1, d[i + W + 1] + 1.414, d[i + W - 1] + 1.414);
+    }
+    return d;
+  };
+
+  // The closed curves along which d is `level` deep within a box, the
+  // inside on their left: marching squares, joined edge to edge.
+  function contours(d, level, [x0, y0, x1, y1]) {
+    const next = new Map();
+    for (let j = Math.max(0, y0 - 1); j < Math.min(H - 1, y1 + 1); j++) {
+      for (let i = Math.max(0, x0 - 1); i < Math.min(W - 1, x1 + 1); i++) {
+        const h = j * W + i;
+        const mask = (d[h] > level) | (d[h + 1] > level) << 1 | (d[h + W + 1] > level) << 2 | (d[h + W] > level) << 3;
+        if (mask === 0 || mask === 15) continue;
+        // The square's sides, going round it: below, right, above, left.
+        const sides = [2 * h, 2 * (h + 1) + 1, 2 * (h + W), 2 * h + 1];
+        for (let k = 0; k < 4; k++) {
+          if (!(mask >> k & 1) || (mask >> (k + 1) % 4 & 1)) continue;
+          let m = (k + 1) % 4;
+          while ((mask >> m & 1) || !(mask >> (m + 1) % 4 & 1)) m = (m + 1) % 4;
+          next.set(sides[k], sides[m]);
+        }
+      }
+    }
+    const point = (e) => {
+      const h = e >> 1, i = h % W, j = (h - i) / W, a = d[h], b = d[e & 1 ? h + W : h + 1];
+      const t = Math.max(0, Math.min(1, (level - a) / (b - a)));
+      return e & 1 ? [i + 0.5, j + 0.5 + t] : [i + 0.5 + t, j + 0.5];
+    };
+    const loops = [];
+    for (const start of next.keys()) {
+      const loop = [];
+      for (let e = start; next.has(e);) {
+        loop.push(point(e));
+        const to = next.get(e);
+        next.delete(e);
+        e = to;
+      }
+      if (loop.length > 2) loops.push(loop);
+    }
+    return loops;
+  }
+
+  // Needle holes every `step` round a loop, each with the way inward.
+  function holes(loop, step) {
+    const pts = [loop[0]];
+    let need = step;
+    for (let i = 0; i < loop.length; i++) {
+      let a = loop[i];
+      const b = loop[(i + 1) % loop.length];
+      let len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      while (len >= need) {
+        a = [a[0] + (b[0] - a[0]) * need / len, a[1] + (b[1] - a[1]) * need / len];
+        pts.push(a);
+        len -= need;
+        need = step;
+      }
+      need -= len;
+    }
+    const n = pts.length;
+    return pts.map(([x, y], i) => {
+      const p = pts[(i + n - 1) % n], q = pts[(i + 1) % n];
+      const len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+      return { x, y, nx: -(q[1] - p[1]) / len, ny: (q[0] - p[0]) / len };
+    });
+  }
+  // How far in from a hole the shape keeps deepening, up to cap, and how
+  // deep it is there: the middle of a narrow part, or the cap of a broad one.
+  function reach(d, { x, y, nx, ny }, cap) {
+    let deep = at(d, x, y), far = 0;
+    for (let u = 1; u <= cap; u++) {
+      const v = at(d, x + nx * u, y + ny * u);
+      if (v < deep + 0.3) break;
+      deep = v;
+      far = u;
+    }
+    return [far, deep];
+  }
+
+  // Parts too narrow for satin: a line of running stitches down each side.
+  function hairline(d, box, silk, style) {
+    for (const loop of contours(d, 0.35, box)) {
+      const pts = holes(loop, 5);
+      if (pts.length < 3) {
+        const span = (p) => Math.hypot(p[0] - loop[0][0], p[1] - loop[0][1]);
+        s.move(loop[0]);
+        s.move(loop.reduce((far, p) => (span(p) > span(far) ? p : far)), 2, silk, style);
+        continue;
+      }
+      let sewing = false;
+      for (let i = 0; i <= pts.length; i++) {
+        const p = pts[i % pts.length];
+        const deep = reach(d, p, 3)[1];
+        if (deep >= 2.4) { sewing = false; continue; }
+        const sunk = Math.max(0, deep / 2 - 0.35);
+        const to = [p.x + p.nx * sunk, p.y + p.ny * sunk];
+        if (sewing) s.move(to, Math.max(1.6, deep), silk, style);
+        else s.move(to);
+        sewing = true;
+      }
+    }
+  }
+  // Satin: the needle goes from the edge to the middle and back, each
+  // throw beside the last. `slant` leans the throws, as bullion coils lie.
+  function satin(d, box, silk, style, slant = 0) {
+    for (const loop of contours(d, 0.35, box)) {
+      const pts = holes(loop, 2.2);
+      if (pts.length < 4) continue;
+      let sewing = false;
+      for (let i = 0; i <= pts.length; i++) {
+        const p = pts[i % pts.length];
+        const [far, deep] = reach(d, p, SATIN);
+        if (deep < 2.4 || far < 2) { sewing = false; continue; }
+        const u = i % 2 ? far : 1, lean = i % 2 ? slant * far : 0;
+        const to = [p.x + p.nx * u - p.ny * lean, p.y + p.ny * u + p.nx * lean];
+        if (sewing) s.move(to, 3.7, silk, style);
+        else s.move(to);
+        sewing = true;
+      }
+    }
+  }
+  // Chain stitch along the edge, and a second row inside it.
+  function chains(d, box, silk, style) {
+    for (const level of [2.4, 7.1]) {
+      for (const loop of contours(d, level, box)) {
+        const pts = holes(loop, 7).map(p => [p.x, p.y]);
+        if (pts.length > 2) s.chainStitch([...pts, pts[0]], 3.0, silk, style);
+      }
+    }
+  }
+  // Laid cord: a ring inside the edge and another inside that.
+  function rings(d, box, silk, style) {
+    for (const level of [1.6, 4.8]) {
+      for (const loop of contours(d, level, box)) {
+        const pts = holes(loop, 6).map(p => [p.x, p.y]);
+        s.run(pts.length > 1 ? [...pts, pts[0]] : [pts[0], [pts[0][0] + 1.5, pts[0][1]]], 3.4, silk, false, style);
+      }
+    }
+  }
+  // Pearls: knots along the edge, none on top of another.
+  function pearls(d, level, box, gap, radius, style) {
+    const sewn = [];
+    for (const loop of contours(d, level, box)) {
+      for (const p of holes(loop, gap)) {
+        if (sewn.some(q => Math.hypot(q.x - p.x, q.y - p.y) < gap * 0.75)) continue;
+        sewn.push(p);
+        s.knot(p.x, p.y, radius, style);
+      }
+    }
+  }
+  // A fill: rows `gap` apart along `angle`, back and forth, a hole every
+  // `pitch` along each, the holes of one row beside the gaps of the last.
+  // The thread is carried from one run to the next if that is within `join`.
+  function rows(d, least, [x0, y0, x1, y1], angle, gap, pitch, width, silk, style, join = 2 * gap + 3) {
+    const dx = Math.cos(angle), dy = Math.sin(angle);
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, half = Math.hypot(x1 - x0, y1 - y0) / 2;
+    const hole = (u, v) => [cx + u * dx - v * dy, cy + u * dy + v * dx];
+    let back = false, joined = false;
+    for (let v = -half, row = 0; v <= half; v += gap, row++) {
+      const runs = [];
+      let from = null;
+      for (let u = -half; u <= half + 0.5; u += 0.5) {
+        const [x, y] = hole(u, v);
+        const inside = u <= half && x >= x0 && x < x1 && y >= y0 && y < y1 && at(d, x, y) > least;
+        if (inside && from === null) from = u;
+        if (!inside && from !== null) {
+          if (u - from >= 1) runs.push([from, u - 0.5]);
+          from = null;
+        }
+      }
+      if (!runs.length) continue;
+      if (back) runs.reverse();
+      for (const [a, b] of runs) {
+        const us = [a];
+        const phase = (row % 3) * pitch / 3;
+        for (let u = Math.ceil((a + 2 - phase) / pitch) * pitch + phase; u < b - 2; u += pitch) us.push(u);
+        us.push(b);
+        if (back) us.reverse();
+        const first = hole(us[0], v), [lx, ly] = s.at();
+        if (joined && Math.hypot(first[0] - lx, first[1] - ly) <= join) s.move(first, width, silk, style);
+        else s.move(first);
+        for (const u of us.slice(1)) s.move(hole(u, v), width, silk, style);
+        joined = true;
+      }
+      back = !back;
+    }
+  }
+  // Counted cross-stitch: two threads crossed in every square of ten.
+  function crosses(channel, { piece, box: [x0, y0, x1, y1] }, style) {
+    let back = false;
+    for (let y = Math.floor(y0 / 10) * 10; y < y1; y += 10) {
+      const xs = [];
+      for (let x = Math.floor(x0 / 10) * 10; x < x1; x += 10) {
+        const i = (y + 5) * W + x + 5;
+        if (meta[i * 4] >> 3 === piece && chalk[i * 4 + channel] > 127) xs.push(x);
+      }
+      if (back) xs.reverse();
+      if (xs.length) back = !back;
+      for (const x of xs) {
+        s.move([x + 1.5, y + 1.5]);
+        s.move([x + 8.5, y + 8.5], 3.4, 0.95, style);
+        s.move([x + 8.5, y + 1.5]);
+        s.move([x + 1.5, y + 8.5], 3.4, 0.95, style);
+      }
+    }
+  }
+
+  // The pieces of the panel: one, two halves or four quarters.
+  const pieces = [];
+  for (let i = 0; i < W * H; i++) {
+    const piece = meta[i * 4] >> 3, x = i % W, y = (i - x) / W;
+    const p = pieces[piece] ||= {
+      piece, mode: meta[i * 4] & 7, lay: meta[i * 4 + 1] & 3, metal: meta[i * 4 + 1] >> 2, pearls: meta[i * 4 + 2] > 0,
+      box: [x, y, x + 1, y + 1],
+    };
+    if (x < p.box[0]) p.box[0] = x;
+    if (x >= p.box[2]) p.box[2] = x + 1;
+    if (y >= p.box[3]) p.box[3] = y + 1;
+  }
+  // The part of a piece a channel has anything in, if any.
+  const within = (d, [x0, y0, x1, y1]) => {
+    let left = x1, low = y1, right = x0, high = y0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      if (!d[y * W + x]) continue;
+      if (x < left) left = x;
+      if (x >= right) right = x + 1;
+      if (y < low) low = y;
+      high = y + 1;
+    }
+    return right > left ? [left, low, right, high] : null;
+  };
+  const [white, linen, cord, ink] = [0, 1, 2, 3].map(depth);
+  const turn = Math.PI / 2;
+  for (const p of pieces) {
+    if (!p) continue;
+    const { mode, metal } = p;
+    const angle = 0.39 + 0.785 * p.lay;
+    const ore = mode === 4 || mode === 6;
+    if (mode === 3) {
+      crosses(0, p, 0);
+      crosses(1, p, 1);
+      crosses(2, p, metal ? 2 : 1);
+      continue;
+    }
+    let box = within(white, p.box);
+    if (box) {
+      hairline(white, box, 1, ore ? 2 : 0);
+      if (mode === 1) {
+        chains(white, box, 0.92, 0);
+      } else {
+        rows(white, 1, box, angle + turn, 16, 14, 2.8, 0.46, 1);
+        if (mode === 2) {
+          // Applique: a patch of plain weave under a satin edge.
+          rows(white, DEEP, box, 0, 4.2, 9, 3.6, 0.78, 0);
+          rows(white, DEEP, box, turn, 8.4, 9, 3.0, 0.7, 0);
+        } else if (mode === 4) {
+          // Or nue: laid gold, tied down with silk.
+          rows(white, DEEP, box, angle, 3.3, 22, 3.3, 0.88, 3);
+          rows(white, DEEP, box, angle + turn, 10, 30, 2.2, 0.95, 0);
+        } else {
+          rows(white, DEEP, box, angle, 3.2, 14, 3.5, mode === 6 ? 0.92 : 1, mode === 6 ? 2 : 0);
+        }
+        if (mode === 5) pearls(white, 2.4, box, 9, 3.6, 0);
+        else satin(white, box, ore ? 0.92 : 1, mode === 6 ? 3 : (mode === 4 ? 2 : 0), mode === 6 ? 0.45 : 0);
+      }
+    }
+    if ((box = within(linen, p.box))) {
+      hairline(linen, box, 0.9, 1);
+      if (mode === 1) {
+        chains(linen, box, 0.88, 1);
+      } else {
+        rows(linen, DEEP, box, angle, 3.2, 14, 3.5, 0.9, 1);
+        satin(linen, box, 0.9, 1);
+      }
+    }
+    if ((box = within(cord, p.box))) {
+      hairline(cord, box, 0.8, metal ? 2 : 1);
+      rings(cord, box, 0.78, metal ? 2 : 1);
+      rows(cord, 5.6, box, angle, 3.2, 14, 3.5, 0.78, metal ? 2 : 1);
+      if (p.pearls) pearls(cord, 1.2, box, 8, 3, metal ? 3 : 0);
+    }
+    // Letters are small: a fine thread, close rows, and no thread carried between strokes.
+    if ((box = within(ink, p.box))) rows(ink, 0, box, 0.35, 1.5, 9, 2.0, 1.3, 0, 2.2);
+  }
+  const how = ['satin & tatami fill', 'chain stitch', 'applique', 'counted cross-stitch', 'or nue goldwork', 'seed pearls', 'bullion coils'];
+  s.tape.name = 'Great Schema panel';
+  s.tape.technique = how[pieces.find(Boolean)?.mode ?? 0];
+  s.tape.ore = pieces.reduce((ore, p) => ore || (p ? p.metal : 0), 0);
+  return s.tape;
+}
+
+// Sew a tape, and unpick it. Keep only the exposed ply at each texel.
 // pixels: RG tangent, B silk value, A relief.
 // matPixels: R linen weight, G metallic weight, B high-sheen boost, A valid weight (255).
 // Save both covered texels so unpicking restores every crossing losslessly.
-function hoop(seed) {
-  const tape = punchCross(seed);
+function hoop(tape) {
   const duration = tape.reduce((sum, s) => sum + s.beats, 0);
   const pixels = new Uint8ClampedArray(400 * 600 * 4);
   const words = new Uint32Array(pixels.buffer);
   const matPixels = new Uint8ClampedArray(400 * 600 * 4);
   const matWords = new Uint32Array(matPixels.buffer);
-  const undo = [];
+  let undo = new Uint32Array(1 << 15), top = 0;
+  const save = (index) => {
+    if (top + 3 > undo.length) {
+      const more = new Uint32Array(undo.length * 2);
+      more.set(undo);
+      undo = more;
+    }
+    undo[top++] = index;
+    undo[top++] = words[index];
+    undo[top++] = matWords[index];
+  };
   let next = 0, elapsed = 0, low = 0, high = 600;
   function lay({ from: [x, y], to: [u, v], width, silk, style }) {
     if (!width) return;
@@ -1607,6 +1945,11 @@ function hoop(seed) {
     if (length < 1e-4) return;
     const dx = (u - x) / length, dy = (v - y) / length;
     const r = width / 2;
+    // The thread dives to its holes over a short way; a short stitch dives
+    // less far and less deep, and sits on the cloth like a bead.
+    const plunge = Math.min(2.6, length * 0.3), bead = Math.max(0, Math.min(0.6, 1 - length / 8));
+    // The shadow it casts beside itself is no wider than a fine thread is.
+    const skirt = Math.min(1.9, r);
     const pad = r + 2.0;
     const j0 = Math.max(0, Math.floor(Math.min(y, v) - pad)), j1 = Math.min(599, Math.ceil(Math.max(y, v) + pad));
     const i0 = Math.max(0, Math.floor(Math.min(x, u) - pad)), i1 = Math.min(399, Math.ceil(Math.max(x, u) + pad));
@@ -1622,8 +1965,8 @@ function hoop(seed) {
         const crest = 1 - f * f - (endD / r) ** 2;
         const index = j * 400 + i, k = index * 4;
         if (crest > 0) {
-          undo.push(index, words[index], matWords[index]);
-          const dive = Math.min(1, Math.max(0, Math.min(t, length - t) / 2.6));
+          save(index);
+          const dive = Math.min(1, Math.max(bead, Math.min(t, length - t) / plunge));
           const lift = Math.sqrt(crest) * Math.pow(dive, 0.72);
           const ply = 0.87 + 0.13 * Math.sin(1.45 * t + 4.4 * f);
           pixels[k] = 128 + 127 * dx;
@@ -1638,9 +1981,9 @@ function hoop(seed) {
           // Cast a soft inter-layer contact shadow skirt onto already-laid threads beneath,
           // deepened right at the needle-entry / exit puncture pits.
           const dist = Math.hypot(Math.max(0, Math.abs(fAbs) - r), endD);
-          if (dist < 1.9) {
-            undo.push(index, words[index], matWords[index]);
-            let ao = 0.54 + 0.46 * (dist / 1.9);
+          if (dist < skirt) {
+            save(index);
+            let ao = 0.54 + 0.46 * (dist / skirt);
             const hD = Math.min(Math.hypot(i - x, j - y), Math.hypot(i - u, j - v));
             if (hD < 1.8) ao *= 0.68 + 0.32 * (hD / 1.8);
             pixels[k + 2] = Math.round(pixels[k + 2] * ao);
@@ -1660,12 +2003,10 @@ function hoop(seed) {
     while (next && elapsed > target) {
       const s = tape[--next];
       dirty(s);
-      while (undo.length > s.mark) {
-        const savedMat = undo.pop();
-        const saved = undo.pop();
-        const idx = undo.pop();
-        words[idx] = saved;
-        matWords[idx] = savedMat;
+      while (top > s.mark) {
+        top -= 3;
+        words[undo[top]] = undo[top + 1];
+        matWords[undo[top]] = undo[top + 2];
       }
       elapsed = s.start;
     }
@@ -1673,7 +2014,7 @@ function hoop(seed) {
       const s = tape[next++];
       dirty(s);
       s.start = elapsed;
-      s.mark = undo.length;
+      s.mark = top;
       lay(s);
       elapsed += s.beats;
     }
@@ -1717,57 +2058,81 @@ function hoop(seed) {
   return step;
 }
 
-// Twelve reusable hoops cover the odd columns around the camera. Slices 0..11
-// carry stitch geometry, slices 12..23 carry material weights (linen/metal/sheen).
-// The shaders check the world address too: on ultrawide screens they fall back to motifs.
-function embroidery(gl) {
+// Every panel round the camera has a hoop: three rows of six, reused as the
+// cloth scrolls. Slices 0..HOOPS-1 carry stitch geometry, the next HOOPS
+// material weights (linen/metal/sheen). Odd columns are punched with a cross
+// or motif of punchCross, even columns with the design `chalked` gives for
+// the panel; both are sewn, shown and unpicked the same way.
+const HOOPS = 18;
+function embroidery(gl, chalked) {
   const slots = [];
-  const addresses = new Float32Array(12 * 4), heads = new Float32Array(12 * 4), styles = new Float32Array(12);
+  let chalk = null;   // the design chalked last frame, waiting to be punched
+  const addresses = new Float32Array(HOOPS * 4), heads = new Float32Array(HOOPS * 4), styles = new Float32Array(HOOPS);
   gl.activeTexture(gl.TEXTURE1);
   gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture());
-  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 400, 600, 24);
+  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 400, 600, 2 * HOOPS);
   gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  return (seconds, part, watching, aspect, studio) => {
+  // `seconds` is the cloth's clock, `watched` that of the hoop being watched.
+  const sew = (seconds, watched, part, watching, aspect, studio) => {
     gl.activeTexture(gl.TEXTURE1);
     addresses.fill(0);
     styles.fill(0);
     let watchInfo = null;
+    // A design is chalked in one frame and punched in the next, one at a time, so neither is felt.
+    let fresh = still ? Infinity : 1;
     const row = watching ? 0 : Math.floor(seconds * 0.014 / 1.5);
-    for (let y = row - 1; y <= row + 1; y++) for (const x of [-3, -1, 1, 3]) {
-      if (watching ? x !== 1 || y !== 0 : Math.abs(x) > 0.775 * aspect + 0.74) continue;
-      const index = (((y % 3) + 3) % 3) * 4 + (((x + 7) / 2) % 4);
+    const middle = watching ? 1.5 : 0.5;
+    const half = 0.775 * aspect * (watching ? Math.max(1.26, 1.34 / (aspect * 1.55)) : 1) + 0.3;
+    for (let y = row - 1; y <= row + 1; y++) for (let x = -2; x <= 3; x++) {
+      if (x + 1 < middle - half || x > middle + half) continue;
+      const mine = watching && x === 1 && y === 0;
+      const design = (x & 1) === 0;
+      const index = (((y % 3) + 3) % 3) * 6 + (((x % 6) + 6) % 6);
       const k = index * 4;
-      const clock = watching ? seconds / 56 : seconds / 64 + (x + 3) * 0.19 + (y + 3) * 0.47;
+      // The two halves of a cartouche keep the same time.
+      const clock = mine ? watched / 56 : seconds / 64 + (x + 3) * 0.19 + ((design ? Math.floor(y / 2) : y) + 3) * 0.47;
       const cycle = Math.floor(clock), age = clock - cycle;
       const autoSeed = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(part, 83492791) ^ Math.imul(cycle, 2654435761)) >>> 0;
-      const seed = (watching && studio && studio.seedOverride !== null) ? studio.seedOverride : autoSeed;
-      if (slots[index]?.seed !== seed) slots[index] = { seed, sew: hoop(seed) };
-      let progress = still ? 1 : Math.min(1, age / (watching ? 0.8 : 0.56), (1 - age) / 0.08);
-      if (watching && studio && studio.manualProgress !== null) progress = studio.manualProgress;
+      const seed = (mine && studio && studio.seedOverride !== null) ? studio.seedOverride : autoSeed;
+      const key = design ? `${x},${y},${part},${cycle}` : seed;
+      if (slots[index]?.key !== key) {
+        let tape;
+        if (!design) {
+          tape = punchCross(seed);
+        } else if (fresh-- <= 0) {
+          continue;
+        } else if (still) {
+          tape = chalked(x, y, cycle, part)();
+        } else if (chalk?.key === key) {
+          tape = chalk.punch();
+        } else {
+          chalk = { key, punch: chalked(x, y, cycle, part) };
+          continue;
+        }
+        slots[index] = { key, tape, sew: hoop(tape) };
+      }
+      const manual = mine && studio && studio.manualProgress !== null;
+      const progress = manual ? studio.manualProgress : (still ? 1 : Math.min(1, age / (mine ? 0.8 : 0.56), (1 - age) / 0.08));
       const needle = slots[index].sew(progress, (start, count, data, matData) => {
         gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, start, index, 400, count, 1, gl.RGBA, gl.UNSIGNED_BYTE, data);
-        gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, start, 12 + index, 400, count, 1, gl.RGBA, gl.UNSIGNED_BYTE, matData);
+        gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, start, HOOPS + index, 400, count, 1, gl.RGBA, gl.UNSIGNED_BYTE, matData);
       });
-      const ore = (watching && studio && studio.oreOverride) ? studio.oreOverride : (1 + ((seed >>> 10) % 3));
-      const showNeedle = needle && (watching && studio && studio.manualProgress !== null ? true : age < 0.92);
+      const ore = (mine && studio && studio.oreOverride) || slots[index].tape.ore || (1 + ((seed >>> 10) % 3));
+      const showNeedle = needle && (manual || age < 0.92);
       addresses.set([x, y, showNeedle ? needle.lift : -1, ore], k);
       if (needle) {
         heads.set([...needle.anchor, ...needle.tip], k);
         // Pack integer material style (0..3) + fractional stitch phase (0..0.99) for take-up cinch.
         styles[index] = needle.style + Math.min(0.99, Math.max(0, needle.phase || 0));
       }
-      if (watching) {
-        watchInfo = {
-          seed,
-          ore,
-          needle,
-          ...slots[index].sew.status,
-        };
-      }
+      if (mine) watchInfo = { seed, ore, needle, ...slots[index].sew.status };
     }
     return { addresses, heads, styles, watchInfo };
   };
+  // Forget what is punched, as when the letters' face has loaded.
+  sew.forget = () => { slots.length = 0; chalk = null; };
+  return sew;
 }
 
 const VERTEX = `#version 300 es
@@ -1784,7 +2149,7 @@ uniform float time;        // seconds
 uniform bool watching;     // only the hoop is in view
 uniform float probe;       // 1 when the page asks for the known answer
 uniform vec3 loupe;        // watching macro loupe: focus xy + zoom (>= 1)
-uniform vec4 address[12];  // which panel each hoop is on, and its needle's lift
+uniform vec4 address[${HOOPS}];  // which panel each hoop is on, its needle's lift and its metal
 uniform sampler2D drapeTex;// live 2D Verlet cloth heightfield: (h, dh/dx, dh/dy, strain)
 
 const vec4 KNOWN = vec4(0.25, 0.5, 0.75, 1.0);
@@ -1863,7 +2228,7 @@ vec2 look(out vec2 c) {
 // Which hoop the machine has on the panel at c, or -1.
 int hoopAt(vec2 c) {
   vec2 id = floor(c / PANEL);
-  int i = int(mod(id.y, 3.0)) * 4 + int(mod(floor(id.x / 2.0), 4.0));
+  int i = int(mod(id.y, 3.0)) * 6 + int(mod(id.x, 6.0));
   vec4 a = address[i];
   return a.w > 0.0 && all(equal(id, a.xy)) ? i : -1;
 }
@@ -1878,7 +2243,7 @@ uniform float widths[${SEWN_WORDS.length}];  // of each word, in row heights
 
 const float ROWS = ${SEWN_WORDS.length}.0;
 const float ROW_SPAN = 1.0 / ${ATLAS_SPAN}.0;
-// Shared border-gutter and panel-frame bounds (single source of truth for BORDERS & PATTERN).
+// Shared border-gutter and panel-frame bounds (single source of truth for BORDERS & CHALK).
 const float GUTTER = 0.064;
 const vec2 PANEL_FB = vec2(0.408, 0.654);
 const vec2 CARTOUCHE_FB = vec2(0.408, 1.404);
@@ -1911,9 +2276,9 @@ int prayer(float h) {
   if (i == 4) return 14;
   return 15;
 }
-// Deterministic 1x2 vertical cartouche pairing shared by BORDERS and PATTERN:
+// Deterministic 1x2 vertical cartouche pairing shared by BORDERS and CHALK:
 // 0 = normal 1x1 cell, 1 = bottom half of a 1x2 Calvary cartouche, 2 = top half.
-// Restricted to even columns so cartouches never collide with live odd-column hoops.
+// Restricted to even columns, where the designs are chalked.
 int spanCell(vec2 id) {
   if (abs(mod(id.x, 2.0)) > 0.5) return 0;
   float py = floor(id.y * 0.5) * 2.0;
@@ -2172,11 +2537,11 @@ void main() {
     float cmRare = hash(vec2(id.x, floor(id.y * 0.5) * 2.0) * 3.17 + 19.3 + float(part) * 4.1);
     bMetal2 = cmRare < 0.42 ? 1.0 + floor(cmRare / 0.42 * 3.0) : 0.0;
   } else if (!(watching && hoopAt(c) >= 0)) {
-    // Panel frame & optional sub-panel dividers (matching PATTERN subdivision).
+    // Panel frame & optional sub-panel dividers (matching CHALK's pieces, in the even columns).
     float cut = hash(id * 0.71 + 11.3 + float(part) * 3.7);
     vec2 off = vec2(0.0), reach = PANEL_FB;
     bool split = false;
-    if (hoopAt(c) < 0) {
+    if (mod(id.x, 2.0) < 0.5) {
       if (cut < 0.2) {
         vec2 side = vec2(m.x < 0.0 ? -1.0 : 1.0, m.y < 0.0 ? -1.0 : 1.0);
         off = side * (PANEL_FB * 0.5);
@@ -2225,13 +2590,15 @@ void main() {
   chalkFur = probe > 0.5 ? KNOWN : fur;
 }`;
 
-const PATTERN = `// ── the pattern ──────────────────────────────────────────────────────
-// The panel motifs are chalked here: signed distances to white silk, linen,
-// cord, and motif letters, plus exact 8-bit stitching metadata.
+const CHALK = `// ── the chalk ────────────────────────────────────────────────────────
+// A panel's design is chalked here, 400 by 600, for punchChalk to digitise
+// into a stitch tape: how deep inside its white silk, its linen and its
+// cord each place is, its letters, and how its piece is to be worked.
 
-uniform float arrival;   // 0 as a tab opens, 1 once its cloth is sewn
-layout(location = 0) out vec4 chalkMot;   // white, linen, cord, motif letters
-layout(location = 1) out vec4 chalkMeta;  // mode, lay + 4*metal, came bitmask, spare
+uniform vec2 cell;       // which panel
+uniform float cycle;     // how many times it has been unpicked
+layout(location = 0) out vec4 chalkMot;   // white, linen, cord (a half at the edge, an eighth to a texel inward), letters
+layout(location = 1) out vec4 chalkMeta;  // mode + 8*piece, lay + 4*metal, pearls
 
 const float COUNT = 40.0;          // cross-stitches to the cloth's unit
 
@@ -2883,43 +3250,14 @@ void motif(int kind, vec2 m, vec4 h, bool squat, inout vec4 s) {
   else rood(m, h, squat, s);
 }
 
-// ── the machine ──────────────────────────────────────────────────────
-// It works a piece in passes: underlay, fill, satin, then the linen thread
-// and the cord. In a pass it goes back and forth in rows across the piece.
-
-// Whether the pass that climbs a piece along phi between t0 and t1 of the
-// work has come to q, advancing one physical thread (or cross-stitch cell)
-// at a time back and forth across the piece.
-bool reached(float tau, vec2 q, vec2 reach, float phi, float t0, float t1, float pitch) {
-  if (tau >= t1) return true;
-  if (tau <= t0) return false;
-  vec2 e = vec2(cos(phi), sin(phi)), r = vec2(-e.y, e.x);
-  float se = 2.0 * (abs(e.x) * reach.x + abs(e.y) * reach.y);
-  float sr = 2.0 * (abs(r.x) * reach.x + abs(r.y) * reach.y);
-  float rows = max(1.0, floor(se * pitch + 0.5));
-  float at = (tau - t0) / (t1 - t0) * rows;
-  float row = floor(at), within = fract(at);
-  bool back = mod(row, 2.0) > 0.5;
-  if (back) within = 1.0 - within;
-  float mine = clamp(floor((dot(q, e) / se + 0.5) * rows), 0.0, rows - 1.0);
-  if (mine != row) return mine < row;
-  float x = dot(q, r) / sr + 0.5;
-  return back ? x >= within : x <= within;
-}
-
 // ── the design ───────────────────────────────────────────────────────
-// What is to be sewn at this pixel. fur is what every panel has: frames,
-// borders, the bands of prayer. mot is the piece's motif. Each holds the
-// distances to white thread, linen thread and cord, and the letters.
-// Everything a piece needs after its motif is settled before the motif is
-// drawn, so little has to be remembered across it.
+// What is to be sewn at this place of the panel: the distances to its
+// white thread, its linen thread and its cord, and its letters.
 
 void main() {
-  vec2 c;
-  vec2 p = look(c);
-  float reveal = clamp(arrival * 3.2 - length(p) * 1.3, 0.0, 1.0);
-  vec2 id = floor(c / PANEL);
-  vec2 m = (fract(c / PANEL) - 0.5) * PANEL;
+  pix = 1.0 / 400.0;
+  vec2 id = cell;
+  vec2 m = (gl_FragCoord.xy / vec2(400.0, 600.0) - 0.5) * PANEL;
   int sp = spanCell(id);
   vec2 spanId = sp > 0 ? vec2(id.x, floor(id.y * 0.5) * 2.0) : id;
 
@@ -2929,12 +3267,13 @@ void main() {
   float how = hash(spanId * 1.37 + 21.7 + float(part) * 2.9);
   int mode = how < 0.32 ? 0 : (how < 0.44 ? 1 : (how < 0.56 ? 2 : (how < 0.67 ? 3 : (how < 0.79 ? 4 : (how < 0.90 ? 5 : 6)))));
   if (sp > 0 && (mode == 1 || mode == 3)) mode = how < 0.58 ? 0 : 5;
+  // Counted work is drawn square by square.
   vec2 ms = mode == 3 ? (floor(m * COUNT) + 0.5) / COUNT : m;
 
   // A panel is a monumental 1x2 cartouche, one whole piece, two halves, or four quarters.
   float cut = hash(id * 0.71 + 11.3 + float(part) * 3.7);
   vec2 off = vec2(0.0), reach = PANEL_FB, sid = spanId * 4.0;
-  float k = 1.0;
+  float k = 1.0, piece = 0.0;
   bool wide = false;
   if (sp > 0) {
     off = vec2(0.0, sp == 1 ? 0.75 : -0.75);
@@ -2945,46 +3284,25 @@ void main() {
     reach *= 0.5;
     k = 2.0;
     sid += side + 0.37;
+    piece = 1.0 + step(0.0, side.x) + 2.0 * step(0.0, side.y);
   } else if (cut < 0.42) {
     float side = ms.y < 0.0 ? -1.0 : 1.0;
     off = vec2(0.0, side * (PANEL_FB.y * 0.5));
     reach = vec2(PANEL_FB.x, PANEL_FB.y * 0.5);
     wide = true;
     sid += vec2(0.5, side) + 0.11;
+    piece = 1.0 + step(0.0, side);
   }
-  // The machine has its own hoop on some panels, and sews them whole.
-  bool worked = hoopAt(c) >= 0;
-  if (worked) { k = 1.0; wide = false; }
   vec2 q = ms - off;
 
-  // A piece is sewn smoothly thread-by-thread, kept a while, then unpicked in reverse.
-  float age = time / 64.0 + hash(sid * 1.7 + 3.1);
-  float life = fract(age);
-  float tau = clamp(min(min(life / 0.52, (1.0 - life) / 0.14), reveal), 0.0, 1.0);
-  vec2 key = sid + floor(age) * vec2(3.1, 7.7) + float(part) * vec2(17.0, 5.0);
+  // A piece is sewn, kept a while, unpicked and sewn with something else.
+  vec2 key = sid + cycle * vec2(3.1, 7.7) + float(part) * vec2(17.0, 5.0);
   float rare = hash(key * 2.3 + 1.7);
   float metal = rare < 0.18 || mode == 4 || mode == 6 ? 1.0 + floor(fract(rare * 7.3) * 3.0) : 0.0;   // 1 gold, 2 silver, 3 copper
   float lay = floor(hash(key * 0.77 + 9.1) * 4.0);                     // which way its fill is laid
-  float angle = 0.39 + 0.785 * lay;
-
-  // Which passes have come to this place (exact single-thread or cross-stitch pitch).
-  // Starting edge alongside fill eliminates dead pauses on thin satin/pearl/bullion shapes;
-  // linen sweeps top-to-bottom so Slavonic prayers stitch line-by-line.
-  bool under = false, fill, edge;
-  if (mode == 1 || mode == 3) {
-    fill = reached(tau, q, reach, 1.5708, 0.0, 0.72, mode == 3 ? COUNT : THREADS);
-    edge = fill;
-  } else {
-    under = reached(tau, q, reach, angle, 0.0, 0.07, THREADS * 0.5);
-    fill = reached(tau, q, reach, angle + 1.5708, 0.07, 0.56, THREADS);
-    edge = reached(tau, q, reach, 1.5708, 0.07, 0.68, THREADS);
-  }
-  bool linen = reached(tau, q, reach, -1.5708, 0.62, 0.86, THREADS);
-  bool third = reached(tau, q, reach, 1.5708, 0.82, 1.0, THREADS);
-  float came = float(under) + 2.0 * float(fill) + 4.0 * float(edge) + 8.0 * float(linen) + 16.0 * float(third);
 
   vec4 mot = vec4(1e3, 1e3, 1e3, 0.0);
-  if (!worked && max(abs(q.x) - reach.x, abs(q.y) - reach.y) < -0.02 / k) {
+  if (max(abs(q.x) - reach.x, abs(q.y) - reach.y) < -0.02 / k) {
     float pick = hash(key);
     int kind;
     float f = 1.0;
@@ -3012,12 +3330,9 @@ void main() {
     unit = f / k;
     // Now and then the white and the linen change places.
     bool swap = kind != 0 && kind != 4 && kind != 8 && hash(key + 2.2) < 0.15;
-    // Each counted stitch is two threads crossed.
-    vec2 cell = fract(m * COUNT);
-    float cross = mode == 3 ? (min(abs(cell.x - cell.y), abs(cell.x + cell.y - 1.0)) * 0.7071 - 0.2) / COUNT : 1e3;
     vec4 h = vec4(hash(key * 1.31 + 5.5), hash(key * 0.63 + 2.9), hash(key * 1.93 + 7.1), 0.0);
     vec4 g = vec4(1e3, 1e3, 1e3, 0.0);
-    letters = linen;
+    letters = true;
     if (sp > 0) {
       unit = 1.0;
       calvary(q, h, g);
@@ -3025,21 +3340,19 @@ void main() {
       motif(kind, q / unit, h, wide, g);
       g.xyz *= unit;
       if (swap) g.xy = g.yx;
-      if (cross < 1e2) {
-        g.xyz = mix(vec3(1e3), vec3(cross), step(g.xyz, vec3(0.0)));
-        g.w = 0.0;
-      }
+      // Counted work has no letters.
+      if (mode == 3) g.w = 0.0;
     }
     mot = g;
   }
 
-  float pearlThird = (hash(key * 1.9 + 11.3) < 0.42 || mode == 5) ? 1.0 : 0.0;
-  chalkMot = vec4(mot.xyz, linen ? mot.w : 0.0);
-  chalkMeta = vec4(float(mode) / 255.0, (lay + 4.0 * metal) / 255.0, came / 255.0, pearlThird / 255.0);
+  float pearls = (hash(key * 1.9 + 11.3) < 0.42 || mode == 5) ? 1.0 : 0.0;
+  chalkMot = vec4(clamp(0.5 - mot.xyz * 50.0, 0.0, 1.0), mot.w);
+  chalkMeta = vec4((float(mode) + 8.0 * piece) / 255.0, (lay + 4.0 * metal) / 255.0, pearls, 1.0);
   if (probe > 0.5) { chalkMot = KNOWN; chalkMeta = KNOWN; }
 }`;
 
-// Shared stitch helpers used by both ground (wool + borders) and stitch (motifs + hoop).
+// How the ground lays a thread: for the borders, and for what the hoops have sewn.
 const THREAD_GLSL = `
 const float SATIN = 0.024;
 
@@ -3056,7 +3369,7 @@ float lay;     // which way a fill is laid, 0 to 3
 vec2 cc;
 vec3 albedo;
 vec2 tilt;
-float alongA, gloss, height, raised, ore_, oreId, fgAlpha;
+float alongA, gloss, height, raised, ore_, oreId;
 
 float layAngle() {
   return 0.39 + 0.785 * lay;
@@ -3089,7 +3402,6 @@ void thread(float cover, vec3 tint, vec2 dir, vec2 side, float v, float run, flo
     vec2 a = dir + side * (own - 0.5) * 0.3 * fine;
     alongA = atan(a.y, a.x);
   }
-  fgAlpha = mix(fgAlpha, 1.0, cover);
   raised = max(raised, cover);
 }
 
@@ -3234,11 +3546,13 @@ void sewLetters(float ink, float metal) {
 }
 `;
 
-const GROUND = `// ── the ground & borders ─────────────────────────────────────────────
+const GROUND = `// ── the ground ───────────────────────────────────────────────────────
 // Black wool twill (with subtle pucker & draw-in beside dense stitches),
-// plus the frames, borders, clasps and running prayers sewn on it.
+// the frames, borders, clasps and running prayers sewn on it, and over
+// them what each hoop's needle has laid so far.
 
-uniform sampler2D chalk0, chalk1, chalk2;
+uniform sampler2D chalk0;
+uniform sampler2DArray work;   // the hoops' work: stitch geometry, then material
 layout(location = 0) out vec4 sewnTone;   // colour (its square root), how much is thread
 layout(location = 1) out vec4 sewnLie;    // the surface's own tilt, the fibre's angle, height
 layout(location = 2) out vec4 sewnSheen;  // gloss, metal id, nearest-thread AO, metallic amount
@@ -3268,25 +3582,15 @@ void main() {
   vec4 dd = drapeData(p * scale);
   float strain = dd.a;
 
-  // Sample border & motif distance fields first so the wool twill draws in
+  // Sample the border distance fields first so the wool twill draws in
   // and puckers gently around dense embroidery edges.
   vec4 fur = texelFetch(chalk0, at, 0);
   vec2 fnx, fny;
   facing2(fur.xy, texelFetchOffset(chalk0, at, 0, ivec2(-1, 0)).xy, texelFetchOffset(chalk0, at, 0, ivec2(1, 0)).xy,
           texelFetchOffset(chalk0, at, 0, ivec2(0, -1)).xy, texelFetchOffset(chalk0, at, 0, ivec2(0, 1)).xy, fnx, fny);
-  vec2 m0 = texelFetch(chalk1, at, 0).xy;
-  vec2 mR = texelFetchOffset(chalk1, at, 0, ivec2(1, 0)).xy;
-  vec2 mU = texelFetchOffset(chalk1, at, 0, ivec2(0, 1)).xy;
-  float came = floor(texelFetch(chalk2, at, 0).b * 255.0 + 0.5);
-  bool hasX = mod(came, 8.0) >= 1.0, hasY = mod(came, 16.0) >= 8.0;
-  float dMot = min(hasX ? m0.x : 1e3, hasY ? m0.y : 1e3);
   float nearB = min(fur.x, fur.y);
-  float nearEmb = min(nearB, dMot);
-  vec2 gMot = vec2(min(hasX ? mR.x : 1e3, hasY ? mR.y : 1e3) - dMot,
-                   min(hasX ? mU.x : 1e3, hasY ? mU.y : 1e3) - dMot);
-  vec2 gEmb = dMot < nearB
-    ? gMot * inversesqrt(dot(gMot, gMot) + 1e-12)
-    : (fur.x < fur.y ? vec2(fnx.x, fny.x) : vec2(fnx.y, fny.y));
+  float nearEmb = nearB;
+  vec2 gEmb = fur.x < fur.y ? vec2(fnx.x, fny.x) : vec2(fnx.y, fny.y);
   float pull = nearEmb > 0.0 ? exp(-nearEmb * 95.0) * smoothstep(0.0, 0.0025, nearEmb) : 0.0;
 
   // The ground: black wool in a two-and-two twill, gently drawn toward stitch edges
@@ -3328,119 +3632,26 @@ void main() {
   embroider(fur.y, vec2(fnx.y, fny.y), LINEN, bMetal2, bPearl ? 5 : 3, true, true, true);
   sewLetters(fur.z, 0.0);
 
-  sewnTone = vec4(sqrt(albedo), raised);
-  sewnLie = vec4(tilt, alongA, height);
-  sewnSheen = vec4(gloss * 0.5, oreId / 3.0, clamp(nearB / 0.016, 0.0, 1.0), ore_);
-  if (probe > 0.5) { sewnTone = KNOWN; sewnLie = KNOWN; sewnSheen = KNOWN; }
-}`;
-
-const STITCH = `// ── the panel stitching ──────────────────────────────────────────────
-// Layers each panel's motif, its letters, and any live needle-sewn hoop
-// onto the wool-and-border ground.
-
-uniform sampler2D baseTone, baseLie, baseSheen, chalk1, chalk2;
-uniform sampler2DArray work;   // what each hoop's needle has laid so far
-layout(location = 0) out vec4 sewnTone;   // colour (its square root), how much is thread
-layout(location = 1) out vec4 sewnLie;    // the surface's own tilt, the fibre's angle, height
-layout(location = 2) out vec4 sewnSheen;  // gloss, metal id, nearest-thread AO, metallic amount
-
-vec2 facing1(float here, float left, float right, float down, float up) {
-  float a = right - here, b = here - left;
-  float nx = abs(a) < abs(b) ? b : a;
-  a = up - here;
-  b = here - down;
-  float ny = abs(a) < abs(b) ? b : a;
-  return vec2(nx, ny) * inversesqrt(nx * nx + ny * ny + 1e-18);
-}
-
-void main() {
-  look(cc);
-  fine = clamp(1.7 - THREADS * pix * 3.0, 0.0, 1.0);
-  ivec2 at = ivec2(gl_FragCoord.xy);
-
-  // Accumulate motif/hoop layers premultiplied, then composite once over ground at the end.
-  // Keeping baseTone/baseLie/baseSheen out of the motif branches cuts AGX GPRs by ~35.
-  albedo = vec3(0.0);
-  tilt = vec2(0.0);
-  alongA = 0.0;
-  gloss = 0.0;
-  height = 0.0;
-  raised = 0.0;
-  ore_ = 0.0;
-  oreId = 0.0;
-  fgAlpha = 0.0;
-  float near = 1e3;
-
-  // A panel is either sewn live by a hoop, or drawn from the chalked motif.
-  int hoop = hoopAt(cc);
+  // What the needle has laid on this panel lies over it all.
+  int hoop = hoopAt(c);
   if (hoop >= 0) {
-    vec3 uv = vec3(fract(cc / PANEL), float(hoop));
+    vec3 uv = vec3(fract(c / PANEL), float(hoop));
     vec4 ply = textureLod(work, uv, 0.0);
-    vec4 mat = textureLod(work, vec3(uv.xy, uv.z + 12.0), 0.0);
+    vec4 mat = textureLod(work, vec3(uv.xy, uv.z + ${HOOPS}.0), 0.0);
     vec2 axis = normalize(ply.rg * 255.0 - 128.0 + 0.001);
     float cover = smoothstep(0.0, 0.12, ply.a);
     float mw = max(mat.a, 1e-4);
     vec3 tint = mix(WHITE, LINEN, clamp(mat.r / mw, 0.0, 1.0));
     float ore = step(0.5, mat.g / mw) * address[hoop].w;
     float sheen = ply.b * mix(0.65, 0.9, clamp(mat.b / mw, 0.0, 1.0));
+    vec3 was = albedo * (1.0 - cover);
     thread(cover, tint * ply.b, axis, vec2(-axis.y, axis.x), 0.5, 0.0, 0.0, ply.a * 0.011, sheen, ore);
-    if (ore > 0.5) albedo *= mix(0.38, 1.15, ply.b);
-  } else {
-    vec4 meta = floor(texelFetch(chalk2, at, 0) * 255.0 + 0.5);
-    int mode = int(meta.r);
-    lay = mod(meta.g, 4.0);
-    float metal = mod(floor(meta.g / 4.0), 4.0);
-    float came = meta.b;
-    bool under = mod(came, 2.0) >= 1.0;
-    bool fill = mod(came, 4.0) >= 2.0;
-    bool edge = mod(came, 8.0) >= 4.0;
-    bool linen = mod(came, 16.0) >= 8.0;
-    bool third = came >= 16.0;
-    bool pearlThird = meta.a >= 0.5;
-
-    vec4 mot = texelFetch(chalk1, at, 0);
-    if (mode != 1 && mode != 3 && -mot.x >= SATIN ? fill : edge) near = min(near, mot.x);
-    if (linen) near = min(near, mot.y);
-    if (third) near = min(near, mot.z);
-
-    bool over = linen && mot.y < pix && (mot.y < 0.0 || mot.x > pix);
-    float dm = over ? mot.y : mot.x;
-    if (dm < pix) {
-      float l1 = over ? texelFetchOffset(chalk1, at, 0, ivec2(-1, 0)).y : texelFetchOffset(chalk1, at, 0, ivec2(-1, 0)).x;
-      float r1 = over ? texelFetchOffset(chalk1, at, 0, ivec2(1, 0)).y  : texelFetchOffset(chalk1, at, 0, ivec2(1, 0)).x;
-      float d1 = over ? texelFetchOffset(chalk1, at, 0, ivec2(0, -1)).y : texelFetchOffset(chalk1, at, 0, ivec2(0, -1)).x;
-      float u1 = over ? texelFetchOffset(chalk1, at, 0, ivec2(0, 1)).y  : texelFetchOffset(chalk1, at, 0, ivec2(0, 1)).x;
-      vec2 nm = facing1(dm, l1, r1, d1, u1);
-      vec4 deep = texture(chalk1, (gl_FragCoord.xy - nm * (SATIN + 0.018 + dm) / pix) / size);
-      inner = step((over ? deep.y : deep.x), -SATIN - 0.012);
-      embroider(dm, nm, over ? LINEN : WHITE, (mode == 4 || mode == 6) && !over ? metal : 0.0,
-                over && (mode == 2 || mode == 4 || mode == 5 || mode == 6) ? 0 : mode, over || fill, over || edge, !over && under);
-    }
-    if (third && mot.z < pix) {
-      inner = 0.0;
-      vec2 nz = facing1(mot.z, texelFetchOffset(chalk1, at, 0, ivec2(-1, 0)).z, texelFetchOffset(chalk1, at, 0, ivec2(1, 0)).z,
-                        texelFetchOffset(chalk1, at, 0, ivec2(0, -1)).z, texelFetchOffset(chalk1, at, 0, ivec2(0, 1)).z);
-      embroider(mot.z, nz, LINEN, metal, pearlThird ? 5 : 3, true, true, false);
-    }
-    sewLetters(mot.w, 0.0);
+    if (ore > 0.5) albedo = was + (albedo - was) * mix(0.38, 1.15, ply.b);
   }
-
-  // Exact associative Porter-Duff over onto the wool-and-border ground.
-  vec4 bt = texelFetch(baseTone, at, 0), bl = texelFetch(baseLie, at, 0), bs = texelFetch(baseSheen, at, 0);
-  float keep = 1.0 - fgAlpha;
-  albedo += (bt.rgb * bt.rgb) * keep;
-  tilt += bl.xy * keep;
-  alongA = fgAlpha > 0.5 ? alongA : bl.z;
-  height += bl.w * keep;
-  gloss += (bs.r * 2.0) * keep;
-  ore_ += bs.a * keep;
-  oreId = oreId > 0.5 ? oreId : floor(bs.g * 3.0 + 0.5);
-  near = min(bs.b * 0.016, near);
-  raised = max(bt.a, raised);
 
   sewnTone = vec4(sqrt(albedo), raised);
   sewnLie = vec4(tilt, alongA, height);
-  sewnSheen = vec4(gloss * 0.5, oreId / 3.0, clamp(near / 0.016, 0.0, 1.0), ore_);
+  sewnSheen = vec4(gloss * 0.5, oreId / 3.0, clamp(nearB / 0.016, 0.0, 1.0), ore_);
   if (probe > 0.5) { sewnTone = KNOWN; sewnLie = KNOWN; sewnSheen = KNOWN; }
 }`;
 
@@ -3572,8 +3783,8 @@ const MACHINE = `// ── the machine & hoop ───────────�
 
 uniform sampler2D scene;
 uniform vec2 candleXY;       // matches LIGHT candle so shadows pivot in lockstep
-uniform vec4 head[12];       // each hoop's last hole (xy) and needle (zw)
-uniform float headStyle[12]; // active stitch style: 0 silk, 1 linen, 2/3 metal
+uniform vec4 head[${HOOPS}];       // each hoop's last hole (xy) and needle (zw)
+uniform float headStyle[${HOOPS}]; // active stitch style: 0 silk, 1 linen, 2/3 metal
 out vec4 colour;
 
 const vec3 WHITE = vec3(0.78, 0.76, 0.71);
@@ -3803,9 +4014,8 @@ void main() {
 
 const PASSES = {
   borders: VIEW + WORDS_GLSL + BORDERS,
-  pattern: VIEW + WORDS_GLSL + PATTERN,
+  chalk: VIEW + WORDS_GLSL + CHALK,
   ground: VIEW + THREAD_GLSL + GROUND,
-  stitch: VIEW + THREAD_GLSL + STITCH,
   light: VIEW + LIGHT,
   machine: VIEW + MACHINE,
   bright: POST + BRIGHT,
@@ -3855,7 +4065,7 @@ function samplerPanel(seed) {
       ore = ORES[oreId - 1];
       silkTint = PALETTES[palId].silk;
       oreTint = PALETTES[palId].ore;
-      sew = hoop(curSeed);
+      sew = hoop(punchCross(curSeed));
     }
     const age = clock - cyc;
     const progress = override && override.manualProgress !== null
@@ -3988,14 +4198,13 @@ function glCloth(canvas, lost, insist, studio) {
   if (!gl) return null;
   if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) return null;
   if (gl.getParameter(gl.MAX_COLOR_ATTACHMENTS) < 3 || gl.getParameter(gl.MAX_DRAW_BUFFERS) < 3
-      || gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) < 15 || gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) < 24) {
+      || gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) < 15 || gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) < 2 * HOOPS) {
     return null;
   }
 
   // Each sampler has a unit of its own, so textures are bound once.
   const UNITS = {
-    atlas: 0, work: 1, chalk0: 2, chalk1: 3, chalk2: 4,
-    baseTone: 5, baseLie: 6, baseSheen: 7,
+    atlas: 0, work: 1, chalk0: 2,
     tone: 8, lie: 9, sheen: 10, scene: 11, glow: 12,
     drapeTex: 14,
   };
@@ -4066,14 +4275,13 @@ function glCloth(canvas, lost, insist, studio) {
   // a spare unit and are bound as they are read.
   const SPARE = 13;
   const borders = frame(sheet(UNITS.chalk0, HALF));
-  const chalk = frame(sheet(UNITS.chalk1, HALF), sheet(UNITS.chalk2, BYTE));
-  const base = frame(sheet(UNITS.baseTone, BYTE), sheet(UNITS.baseLie, HALF), sheet(UNITS.baseSheen, BYTE));
+  const board = frame(sheet(SPARE, BYTE), sheet(SPARE, BYTE));
   const sewn = frame(sheet(UNITS.tone, BYTE), sheet(UNITS.lie, HALF, true), sheet(UNITS.sheen, BYTE));
   const lit = frame(sheet(SPARE, HALF, true));
   const framed = frame(sheet(SPARE, HALF, true));
   const glows = [frame(sheet(SPARE, HALF, true)), frame(sheet(SPARE, HALF, true))];
   const assay = frame(sheet(SPARE, BYTE));
-  const ALL_FRAMES = [borders, chalk, base, sewn, lit, framed, ...glows, assay];
+  const ALL_FRAMES = [borders, board, sewn, lit, framed, ...glows, assay];
   for (const f of ALL_FRAMES) {
     cut(f, 4, 4);
     gl.bindFramebuffer(gl.FRAMEBUFFER, f.buffer);
@@ -4102,7 +4310,23 @@ function glCloth(canvas, lost, insist, studio) {
     return pass;
   };
 
-  const sew = embroidery(gl);
+  // A panel's design: chalked by the GPU and read back; what is returned punches it into a tape.
+  cut(board, 400, 600);
+  const chalkBytes = new Uint8Array(400 * 600 * 4), metaBytes = new Uint8Array(400 * 600 * 4);
+  const chalked = (x, y, cycle, part) => {
+    const pass = programs.chalk;
+    gl.useProgram(pass.program);
+    gl.uniform2f(pass.at('cell'), x, y);
+    gl.uniform1f(pass.at('cycle'), cycle);
+    gl.uniform1i(pass.at('part'), part);
+    run('chalk', board, 400, 600);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    gl.readPixels(0, 0, 400, 600, gl.RGBA, gl.UNSIGNED_BYTE, chalkBytes);
+    gl.readBuffer(gl.COLOR_ATTACHMENT1);
+    gl.readPixels(0, 0, 400, 600, gl.RGBA, gl.UNSIGNED_BYTE, metaBytes);
+    return () => punchChalk(chalkBytes, metaBytes);
+  };
+  const sew = embroidery(gl, chalked);
 
   // Live 80x56 anisotropic Verlet cloth physics solver uploaded to UNITS.drapeTex.
   // Models structural/shear/bending stiffness (higher on embroidered medallions,
@@ -4282,7 +4506,7 @@ function glCloth(canvas, lost, insist, studio) {
   stepCloth(7.0, false, null, 0, 0, 24);
 
   // The words are written with the page's Church Slavonic face onto a
-  // canvas, one to a row, and both borders and pattern read them from there.
+  // canvas, one to a row, and both borders and chalk read them from there.
   // Built before probing so the atlas sampler is valid during the self-test.
   const atlasWidth = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE));
   const atlasRow = atlasWidth / ATLAS_SPAN;
@@ -4316,7 +4540,7 @@ function glCloth(canvas, lost, insist, studio) {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, page);
     gl.generateMipmap(gl.TEXTURE_2D);
     const wArr = new Float32Array(widths);
-    for (const name of ['borders', 'pattern']) {
+    for (const name of ['borders', 'chalk']) {
       gl.useProgram(programs[name].program);
       gl.uniform1f(programs[name].at('rowpx'), atlasRow);
       gl.uniform1fv(programs[name].at('widths'), wArr);
@@ -4350,7 +4574,6 @@ function glCloth(canvas, lost, insist, studio) {
   const PIXELS = 2.5e6;
   let quality = 1;
   let part = 0;
-  let arrived = -10;
   let started = null;   // when the hoop was brought into view, or null
   let watchClock = 0;
   let lastDraw = performance.now();
@@ -4381,7 +4604,7 @@ function glCloth(canvas, lost, insist, studio) {
       canvas.width = width;
       canvas.height = height;
     }
-    for (const f of [borders, chalk, base, sewn, lit, framed]) cut(f, width, height);
+    for (const f of [borders, sewn, lit, framed]) cut(f, width, height);
     for (const f of glows) cut(f, Math.ceil(width / 4), Math.ceil(height / 4));
   };
 
@@ -4397,7 +4620,7 @@ function glCloth(canvas, lost, insist, studio) {
     const watching = started !== null;
     const speed = watching && studio ? (studio.speed || 1) : 1;
     if (watching && !(studio && studio.paused)) watchClock += dt * speed;
-    const hoops = sew(watching ? watchClock : seconds, part, watching, width / height, studio);
+    const hoops = sew(seconds, watchClock, part, watching, width / height, studio);
     if (watching && hoops.watchInfo && studio && studio.onStatus) studio.onStatus(hoops.watchInfo);
 
     // Multi-step macro loupe (1x -> 1.8x -> 3.0x) with free panning or live needle tracking.
@@ -4422,7 +4645,7 @@ function glCloth(canvas, lost, insist, studio) {
     loupeX += (tgtLx - loupeX) * kL;
     loupeY += (tgtLy - loupeY) * kL;
 
-    for (const name of ['borders', 'pattern', 'ground', 'stitch', 'light', 'machine']) {
+    for (const name of ['borders', 'ground', 'light', 'machine']) {
       const pass = programs[name];
       gl.useProgram(pass.program);
       gl.uniform1f(pass.at('time'), seconds);
@@ -4432,9 +4655,6 @@ function glCloth(canvas, lost, insist, studio) {
     }
     gl.useProgram(programs.borders.program);
     gl.uniform1i(programs.borders.at('part'), part);
-    gl.useProgram(programs.pattern.program);
-    gl.uniform1i(programs.pattern.at('part'), part);
-    gl.uniform1f(programs.pattern.at('arrival'), Math.min(1, (seconds - arrived) / 2.4));
     ptrX += (tgtX - ptrX) * 0.07;
     ptrY += (tgtY - ptrY) * 0.07;
     const asp = width / Math.max(height, 1);
@@ -4456,9 +4676,7 @@ function glCloth(canvas, lost, insist, studio) {
     gl.uniform1fv(programs.machine.at('headStyle'), hoops.styles);
 
     run('borders', borders, width, height);
-    run('pattern', chalk, width, height);
-    run('ground', base, width, height);
-    run('stitch', sewn, width, height);
+    run('ground', sewn, width, height);
     run('light', lit, width, height);
     run('machine', framed, width, height, lit);
     const [a, b] = glows;
@@ -4513,11 +4731,16 @@ function glCloth(canvas, lost, insist, studio) {
     document.fonts.load(face).then(() => {
       if (over) return;
       write();
+      sew.forget();
       once();
     });
     once();
   } else {
-    document.fonts.load(face).then(() => { if (!over) write(); });
+    document.fonts.load(face).then(() => {
+      if (over) return;
+      write();
+      sew.forget();
+    });
     let last = 0;
     let pace = 16;
     let counted = 0;
@@ -4546,7 +4769,6 @@ function glCloth(canvas, lost, insist, studio) {
   return {
     setPart(index) {
       part = index;
-      arrived = performance.now() / 1000;
       if (still) once();
     },
     setWatching(active) {
