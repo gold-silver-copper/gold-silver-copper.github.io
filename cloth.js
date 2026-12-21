@@ -1410,11 +1410,11 @@ const MORE_MOTIFS_B = [
       knot(196, 520, 3.4, 2);
       knot(300, 540, 3.4, 2);
     } },
-  { name: 'Six-Petal Sun Rosette', technique: 'satin petals, braid ring & pearls',
-    punch(s, seed) {
-      const { samples, bullionRing, splitStitch, braidRing, knot, pol, arc, ribbon, leaf } = s;
+  { name: 'Six-Petal Sun Rosette', details: 'braid ring & pearls',
+    shape(s, seed, { band, petal }) {
+      const { samples, bullionRing, splitStitch, braidRing, knot, pol, arc, leaf } = s;
       const R = 116;
-      ribbon(arc(200, 300, R + 9, 0, 2 * Math.PI, 72), 4.2, 0.92, 0);
+      band(arc(200, 300, R + 9, 0, 2 * Math.PI, 72), 4.2, 0.92);
       // The compass arcs between the petal tips.
       for (let i = 0; i < 6; i++) {
         const a = Math.PI / 2 + i * Math.PI / 3;
@@ -1422,7 +1422,7 @@ const MORE_MOTIFS_B = [
         knot(...pol(74, a + Math.PI / 6), 5.6, i % 2 ? 2 : 0);
         knot(...pol(48, a + Math.PI / 6), 3.6, 1);
       }
-      for (let i = 0; i < 6; i++) leaf([200, 300], pol(R, Math.PI / 2 + i * Math.PI / 3), 21, 0.97, 0);
+      for (let i = 0; i < 6; i++) petal([200, 300], pol(R, Math.PI / 2 + i * Math.PI / 3), 21, 0.97);
       for (let i = 0; i < 6; i++) splitStitch(samples(6, t => pol(14 + 78 * t, Math.PI / 2 + i * Math.PI / 3)), 2.3, 0.88, (seed & 2048) ? 2 : 1);
       bullionRing(200, 300, 11, 3);
       knot(200, 300, 5, 3);
@@ -1430,10 +1430,10 @@ const MORE_MOTIFS_B = [
       // Lesser suns above and below.
       for (const v of [-1, 1]) {
         const y = 300 + v * 204;
-        for (let i = 0; i < 6; i++) leaf([200, y], pol(38, Math.PI / 2 + i * Math.PI / 3, 200, y), 8, 0.95, 0);
+        for (let i = 0; i < 6; i++) petal([200, y], pol(38, Math.PI / 2 + i * Math.PI / 3, 200, y), 8, 0.95);
         knot(200, y, 4.6, 3);
         for (const q of [-1, 1]) {
-          for (let i = 0; i < 6; i++) leaf([200 + q * 96, y - v * 6], pol(24, i * Math.PI / 3, 200 + q * 96, y - v * 6), 5.5, 0.92, 0);
+          for (let i = 0; i < 6; i++) petal([200 + q * 96, y - v * 6], pol(24, i * Math.PI / 3, 200 + q * 96, y - v * 6), 5.5, 0.92);
           knot(200 + q * 96, y - v * 6, 3.6, 2);
           knot(200 + q * 50, y + v * 20, 3.6, 0);
           knot(200 + q * 140, y - v * 30, 3.6, 0);
@@ -1752,38 +1752,38 @@ const MORE_MOTIFS_B = [
       }
       bullion([184, by + 116], [216, by + 116], 3, 3);
     } },
-  { name: 'Byzantine Palmette', technique: 'satin fronds, volutes & couched calyx',
-    punch(s, seed) {
-      const { samples, couchedBar, splitStitch, knot, pol, ribbon, leaf } = s;
+  { name: 'Byzantine Palmette', details: 'volutes & couched calyx',
+    shape(s, seed, { band, petal }) {
+      const { samples, couchedBar, splitStitch, knot, pol } = s;
       const rich = (seed & 2048) !== 0;
       const b = [200, 204];
       // Fronds, the outer first.
       const lens = [322, 292, 226, 164, 134];
       for (const k of [4, -4, 3, -3, 2, -2, 1, -1, 0]) {
         const a = Math.PI / 2 - k * 0.31, L = lens[Math.abs(k)];
-        leaf(b, pol(L, a, b[0], b[1]), 14.5 - Math.abs(k), Math.abs(k) % 2 ? 0.9 : 0.97, 0, Math.sign(k) * 3 * Math.abs(k));
+        petal(b, pol(L, a, b[0], b[1]), 14.5 - Math.abs(k), Math.abs(k) % 2 ? 0.9 : 0.97, Math.sign(k) * 3 * Math.abs(k));
         knot(...pol(L + 8, a - Math.sign(k) * 0.03 * Math.abs(k), b[0], b[1]), 3.6, Math.abs(k) % 2 ? 0 : 2);
       }
       splitStitch(samples(14, t => [200, 224 + 250 * t]), 2.6, 0.9, rich ? 3 : 2);
       // Volutes springing from the calyx, and the pendant below.
-      leaf([200, 190], [200, 56], 14, 0.95, 0);
+      petal([200, 190], [200, 56], 14, 0.95);
       splitStitch(samples(6, t => [200, 172 - 96 * t]), 2.4, 0.86, 1);
       for (const q of [-1, 1]) {
         const cx = 200 + q * 70, cy = 134;
-        ribbon(samples(60, t => {
+        band(samples(60, t => {
           const r = 58 * (1 - 0.84 * t), a = (0.75 - 3.1 * t) * Math.PI;
           return [cx + q * r * Math.cos(a), cy + r * Math.sin(a)];
-        }), t => 7.5 - 3.5 * t, 0.96, 0);
+        }), t => 7.5 - 3.5 * t, 0.96);
         knot(cx, cy, 5, 2);
-        leaf([200 + q * 118, 84], [200 + q * 146, 58], 6, 0.92, 0);
+        petal([200 + q * 118, 84], [200 + q * 146, 58], 6, 0.92);
         knot(200 + q * 112, 66, 3.6, 0);
       }
       couchedBar([156, 198], [244, 198], 7, 0, 3, true);
       for (let i = -2; i <= 2; i++) knot(200 + i * 18, 182, 3.6, 0);
     } },
-  { name: 'Acanthus Scroll', technique: 'turning satin, leaflets & gilt rosettes',
-    punch(s, seed) {
-      const { samples, bullion, splitStitch, knot, ribbon, leaf, rosette } = s;
+  { name: 'Acanthus Scroll', details: 'leaflets & gilt rosettes',
+    shape(s, seed, { band, petal }) {
+      const { samples, bullion, splitStitch, knot, leaf, rosette } = s;
       const rich = (seed & 2048) !== 0;
       // Two counter-turning whorls joined in an S.
       for (const v of [-1, 1]) {
@@ -1797,25 +1797,25 @@ const MORE_MOTIFS_B = [
           const t = Math.sqrt(i / 31), p = at(t), q = at(t + 0.004);
           const dir = Math.atan2(q[1] - p[1], q[0] - p[0]);
           const L = 20 + 26 * t;
-          if (t < 0.9) leaf(p, [p[0] + L * Math.cos(dir - 0.78), p[1] + L * Math.sin(dir - 0.78)], 4.5 + 5 * t, i % 2 ? 0.9 : 0.97, 0, 5);
+          if (t < 0.9) petal(p, [p[0] + L * Math.cos(dir - 0.78), p[1] + L * Math.sin(dir - 0.78)], 4.5 + 5 * t, i % 2 ? 0.9 : 0.97, 5);
           if (i > 14 && i % 2 && t < 0.97) leaf(p, [p[0] + 15 * Math.cos(dir + 1.1), p[1] + 15 * Math.sin(dir + 1.1)], 4, 0.86, 1);
         }
-        ribbon(samples(90, at), t => 2.6 + 3.6 * t, 0.96, 0);
+        band(samples(90, at), t => 2.6 + 3.6 * t, 0.96);
         if (rich) splitStitch(samples(30, t => at(0.3 + 0.7 * t)), 2.2, 0.9, 2);
         rosette(200, cy, 15, 6, 0, 3);
       }
       bullion([188, 300], [212, 300], 4, 3);
       for (const q of [-1, 1]) { knot(200 - q * 128, 300 + q * 40, 4.4, 0); knot(200 - q * 112, 300 + q * 14, 3.6, 2); knot(200 - q * 140, 300 + q * 12, 3.4, 1); }
     } },
-  { name: 'Guilloche Interlace Roundel', technique: 'interlaced satin bands, pearls & couched bezel',
-    punch(s, seed) {
-      const { samples, bullionRing, ring, knot, pol, ribbon } = s;
+  { name: 'Guilloche Interlace Roundel', details: 'pearls & couched bezel',
+    shape(s, seed, { band }) {
+      const { samples, bullionRing, ring, knot, pol } = s;
       const guilloche = (R, A, n, w, pearl) => {
         const strand = (k, a0, a1, m) => samples(m, t => { const a = a0 + (a1 - a0) * t; return pol(R + A * Math.sin(n * a + k * Math.PI), a); });
-        ribbon(strand(0, 0, 2 * Math.PI, 16 * n), w, 0.97, 0);
-        ribbon(strand(1, 0, 2 * Math.PI, 16 * n), w, 0.9, 0);
+        band(strand(0, 0, 2 * Math.PI, 16 * n), w, 0.97);
+        band(strand(1, 0, 2 * Math.PI, 16 * n), w, 0.9);
         // Where the first band passes over, lay it again.
-        for (let j = 0; j < 2 * n; j += 2) ribbon(strand(0, (j - 0.3) * Math.PI / n, (j + 0.3) * Math.PI / n, 8), w, 0.97, 0);
+        for (let j = 0; j < 2 * n; j += 2) band(strand(0, (j - 0.3) * Math.PI / n, (j + 0.3) * Math.PI / n, 8), w, 0.97);
         for (let j = 0; j < 2 * n; j++) knot(...pol(R, (j + 0.5) * Math.PI / n), pearl, j % 2 ? 0 : 2);
       };
       ring(200, 300, 147, false, 2);
@@ -1827,8 +1827,8 @@ const MORE_MOTIFS_B = [
       // Looped knots above and below.
       for (const v of [-1, 1]) {
         const y = 300 + v * 196;
-        ribbon(samples(48, t => { const a = 2 * Math.PI * t; return [200 + 46 * Math.sin(a), y + 26 * Math.sin(2 * a)]; }), 4.2, 0.95, 0);
-        ribbon(samples(10, t => { const a = 2 * Math.PI * (0.94 + 0.12 * t); return [200 + 46 * Math.sin(a), y + 26 * Math.sin(2 * a)]; }), 4.2, 0.95, 0);
+        band(samples(48, t => { const a = 2 * Math.PI * t; return [200 + 46 * Math.sin(a), y + 26 * Math.sin(2 * a)]; }), 4.2, 0.95);
+        band(samples(10, t => { const a = 2 * Math.PI * (0.94 + 0.12 * t); return [200 + 46 * Math.sin(a), y + 26 * Math.sin(2 * a)]; }), 4.2, 0.95);
         for (const q of [-1, 1]) { knot(200 + q * 24, y, 4.2, 2); knot(200 + q * 78, y - v * 8, 4, 0); knot(200 + q * 118, y - v * 30, 4, 1); }
       }
     } },
@@ -1863,28 +1863,28 @@ const MORE_MOTIFS_B = [
       bullionRing(200, 346, 11, 3);
       knot(200, 346, 4.4, 3);
     } },
-  { name: 'Borjgali', technique: 'turning satin rays, braid ring & kanitel',
-    punch(s, seed) {
-      const { samples, bullionRing, splitStitch, ring, braidRing, knot, pol, arc, ribbon, leaf, disc } = s;
+  { name: 'Borjgali', details: 'braid ring & kanitel',
+    shape(s, seed, { band, petal }) {
+      const { samples, bullionRing, splitStitch, braidRing, knot, pol, arc, disc } = s;
       const cy = 340;
       // The tree of life the sun stands over.
-      ribbon([[200, 56], [200, 186]], 4.4, 0.94, 0);
+      band([[200, 56], [200, 186]], 4.4, 0.94);
       for (const q of [-1, 1]) {
         for (const [y, L] of [[76, 62], [112, 50], [146, 36]]) {
-          leaf([200, y], [200 + q * L, y + L * 0.5], 7.5, 0.94, 0, q * 5);
+          petal([200, y], [200 + q * L, y + L * 0.5], 7.5, 0.94, q * 5);
           knot(200 + q * (L + 8), y + L * 0.5 + 4, 3.4, y === 112 ? 2 : 0);
         }
         knot(200 + q * 100, 66, 3.6, 1);
         knot(200 + q * 128, 150, 3.6, 1);
       }
-      leaf([200, 150], [200, 190], 7, 0.96, 0);
+      petal([200, 150], [200, 190], 7, 0.96);
       // The ring of the heavens.
-      ribbon(arc(200, cy, 132, 0, 2 * Math.PI, 76), 3, 0.94, 0);
+      band(arc(200, cy, 132, 0, 2 * Math.PI, 76), 3, 0.94);
       braidRing(200, cy, 144, 2);
       // Seven turning rays, each a wing swelling from the hub.
       for (let i = 0; i < 7; i++) {
         const a0 = Math.PI / 2 + i * 2 * Math.PI / 7;
-        ribbon(samples(40, t => pol(20 + 104 * t, a0 - 1.25 * Math.pow(t, 1.25), 200, cy)), t => 2.2 + 19 * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.8)), 0.9) * (0.55 + 0.45 * t), 0.97, 0);
+        band(samples(40, t => pol(20 + 104 * t, a0 - 1.25 * Math.pow(t, 1.25), 200, cy)), t => 2.2 + 19 * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.8)), 0.9) * (0.55 + 0.45 * t), 0.97);
         splitStitch(samples(8, t => pol(34 + 76 * t, a0 - 1.25 * Math.pow((14 + 76 * t) / 104, 1.25), 200, cy)), 2.3, 0.86, (seed & 2048) ? 2 : 1);
       }
       disc(200, cy, 19, 0.97, 0);
@@ -1964,6 +1964,36 @@ const PALETTES = [
   { name: 'Athonite Silver', silk: [0.94, 0.98, 1.06], ore: [0.96, 1.02, 1.16] },
   { name: 'Lenten Crimson', silk: [1.0, 0.96, 0.93], ore: [1.25, 0.34, 0.36] },
 ];
+
+// A band has two coordinates: station i along its spine, and u across it
+// from -1 to 1. The fill chooses penetrations in that space, not the outline
+// or the thread. Each call to lay starts with a jump.
+const BAND_FILLS = [
+  { name: 'satin', sew(n, at, lay) {
+    lay(Array.from({ length: n + 1 }, (_, i) => at(i, i % 2 ? 1 : -1)));
+  } },
+  { name: 'fishbone', sew(n, at, lay) {
+    // Alternately reach from each edge past the midrib, leaning forward.
+    const path = [];
+    for (let i = 0; i <= n; i++) {
+      const side = i % 2 ? 1 : -1;
+      path.push(at(i, side), at(Math.min(n, i + 3), -0.12 * side));
+    }
+    lay(path);
+  } },
+  { name: 'long-and-short', sew(n, at, lay, radius) {
+    // Run along the grain instead of across it. Stagger the joins on
+    // neighbouring lanes, changing direction at each end.
+    const lanes = Math.max(1, Math.ceil(2 * radius / 3));
+    for (let k = 0; k <= lanes; k++) {
+      const u = 2 * k / lanes - 1, path = [at(0, u)];
+      for (let i = 1 + k % 4, j = k; i < n; i += j++ % 2 ? 3 : 5) path.push(at(i, u));
+      path.push(at(n, u));
+      lay(k % 2 ? path.reverse() : path);
+    }
+  } },
+];
+const BAND_THREADS = [{ name: 'white silk', style: 0 }, { name: 'linen', style: 1 }];
 
 // The one way to embroider: a tape of needle moves in a hoop 400 wide and
 // 600 tall, y upwards, and the stitches every design is punched in.
@@ -2226,25 +2256,33 @@ function stitcher() {
     }
     return out;
   };
-  // Satin along a spine, its half-width a number or a function of 0..1.
-  const ribbon = (spine, wf, silk = 0.95, style = 0) => {
+  // Resample once; the centre walk and both rails share the same stations.
+  const ribbon = (spine, wf, silk = 0.95, style = 0, fill = BAND_FILLS[0]) => {
     const pts = dense(spine), n = pts.length - 1;
     run(pts.filter((_, i) => i % 4 === 0 || i === n).reverse(), 2.6, 0.46, false, 1);
-    run(pts.map((p, i) => {
+    let radius = 0;
+    const rails = pts.map((_, i) => {
       const p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(n, i + 1)];
       const dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1;
-      const w = (i % 2 ? 1 : -1) * (typeof wf === 'function' ? wf(i / n) : wf);
-      return [p[0] - w * dy / l, p[1] + w * dx / l];
-    }), 3.7, silk, false, style);
+      const w = typeof wf === 'function' ? wf(i / n) : wf;
+      radius = Math.max(radius, w);
+      return [-w * dy / l, w * dx / l];
+    });
+    const at = (i, u) => [pts[i][0] + u * rails[i][0], pts[i][1] + u * rails[i][1]];
+    fill.sew(n, at, path => run(path, 3.7, silk, false, style), radius);
   };
-  // A pointed satin leaf from a to b, bowed sideways by bend.
-  const leaf = (a, b, w, silk = 0.95, style = 0, bend = 0) => {
+  // A pointed leaf from a to b, bowed sideways by bend.
+  const leaf = (a, b, w, silk = 0.95, style = 0, bend = 0, fill) => {
     const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
     ribbon(samples(12, t => {
       const c = bend * Math.sin(Math.PI * t);
       return [a[0] + dx * t - c * dy / l, a[1] + dy * t + c * dx / l];
-    }), t => 0.7 + w * Math.pow(Math.sin(Math.PI * t), 0.75), silk, style);
+    }), t => 0.7 + w * Math.pow(Math.sin(Math.PI * t), 0.75), silk, style, fill);
   };
+  const dress = (fill, thread) => ({
+    band: (path, width, silk) => ribbon(path, width, silk, thread.style, fill),
+    petal: (a, b, width, silk, bend) => leaf(a, b, width, silk, thread.style, bend, fill),
+  });
   // A satin ellipse, rx along the angle and ry across it.
   const oval = (x, y, rx, ry, ang = 0, silk = 0.95, style = 0) => {
     const c = Math.cos(ang), q = Math.sin(ang);
@@ -2282,7 +2320,7 @@ function stitcher() {
     }
   };
   return {
-    tape, at: () => last,
+    tape, dress, at: () => last,
     move, run, samples, column, curvedSatin, couchedBar, bullion, bullionRing, splitStitch, chainStitch, longShortRibbon,
     ring, braidRing, knot, glory, volute,
     pol, arc, spiral, curve, dense, ribbon, leaf, oval, disc, rosette, zig, ellipse, tatami,
@@ -2300,6 +2338,14 @@ function punchCross(seed) {
   const family = ((seed % N_FAM) + N_FAM) % N_FAM;
   const finish = (technique) => { tape.name = MOTIF_NAMES[family]; tape.technique = technique; return tape; };
   const more = MORE_MOTIFS[family - (N_FAM - MORE_MOTIFS.length)];
+  if (more?.shape) {
+    // A family fixes the seed modulo 102. Draw independently rather than
+    // taking another remainder (which would fix parity and thirds too).
+    const fill = BAND_FILLS[Math.floor(chance(seed, 0, 0, 17) * BAND_FILLS.length)];
+    const thread = BAND_THREADS[Math.floor(chance(seed, 0, 0, 18) * BAND_THREADS.length)];
+    more.shape(tools, seed, tools.dress(fill, thread));
+    return finish(`${fill.name} in ${thread.name}, ${more.details}`);
+  }
   if (more) {
     more.punch(tools, seed);
     return finish(more.technique);
