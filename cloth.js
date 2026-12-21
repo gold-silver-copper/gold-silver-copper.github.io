@@ -4,11 +4,11 @@
 // of the site, such as /ruthenian/, hang the same cloth.
 
 const still = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-import { GLYPHS } from './glyphs.js?v=9';
-import { chalkBoard } from './chalk.js?v=9';
-import { punchGrammar, TRADITION_NAMES } from './grammar.js?v=9';
-import { CORPUS } from './corpus.js?v=9';
-import { encodeDST } from './dst.js?v=9';
+import { GLYPHS } from './glyphs.js?v=10';
+import { chalkBoard } from './chalk.js?v=10';
+import { punchGrammar, TRADITION_NAMES } from './grammar.js?v=10';
+import { CORPUS } from './corpus.js?v=10';
+import { encodeDST } from './dst.js?v=10';
 
 // ═══════════════════════════════════════════════════════════════════════
 // The cloth: a stitch planner and a few fragment shaders that embroider an endless great-schema
@@ -48,12 +48,25 @@ const PRAYERS = [
   ['СЛАВА ВЪ ВЫШНИХЪ БОГУ', 'И НА ЗЕМЛИ МИРЪ', 'ВЪ ЧЕЛОВѢЦѢХЪ БЛАГОВОЛЕНІЕ', 'ХВАЛИМЪ ТѦ БЛАГОСЛОВИМЪ ТѦ'],
   ['ЦАРЮ НЕБЕСНЫЙ УТѢШИТЕЛЮ', 'ДУШЕ ИСТИНЫ ИЖЕ ВЕЗДѢ СЫЙ', 'И ВСѦ ИСПОЛНѦѦЙ', 'ПРІИДИ И ВСЕЛИСѦ ВЪ НЫ'],
 ];
-const SEWN_WORDS = [...WORDS, ...PRAYERS.flat()];
-const PRAYERS_INFO = {
-  count: PRAYERS.length,
-  at: PRAYERS.map((_, i) => WORDS.length + PRAYERS.slice(0, i).flat().length),
-  len: PRAYERS.map(p => p.length),
+let PRAYERS_CUR = PRAYERS;
+let SEWN_WORDS = [...WORDS, ...PRAYERS_CUR.flat()];
+let PRAYERS_INFO = {
+  count: PRAYERS_CUR.length,
+  at: PRAYERS_CUR.map((_, i) => WORDS.length + PRAYERS_CUR.slice(0, i).flat().length),
+  len: PRAYERS_CUR.map(p => p.length),
 };
+function applyPrayers(cycles) {
+  if (!Array.isArray(cycles) || !cycles.length) return;
+  const clean = cycles.map(c => (Array.isArray(c) ? c.map(String).filter(Boolean) : [String(c)])).filter(c => c.length);
+  if (!clean.length) return;
+  PRAYERS_CUR = clean;
+  SEWN_WORDS = [...WORDS, ...PRAYERS_CUR.flat()];
+  PRAYERS_INFO = {
+    count: PRAYERS_CUR.length,
+    at: PRAYERS_CUR.map((_, i) => WORDS.length + PRAYERS_CUR.slice(0, i).flat().length),
+    len: PRAYERS_CUR.map(p => p.length),
+  };
+}
 
 // The eye climbs the cloth this many of its units a second, so the cloth
 // goes down the screen. A panel is sewn as it comes into view at the top,
@@ -4484,7 +4497,7 @@ const MODES = [
 // the panel it belongs to and how that piece is worked. Each piece is sewn
 // as a digitiser would have it: the white with its underlay, fill and edge,
 // then the linen, the cord and the letters.
-function punchChalk(chalk, meta, words = []) {
+function punchChalk(chalk, meta, words = [], boardTitle = '') {
   const W = 400 + 2 * PAD, H = 600 + 2 * PAD, SATIN = 9.6, DEEP = SATIN - 1.2;
   const s = stitcher();
   const at = (d, x, y) => (x >= 0 && x < W && y >= 0 && y < H ? d[(y | 0) * W + (x | 0)] : 0);
@@ -4987,6 +5000,7 @@ function punchChalk(chalk, meta, words = []) {
       if (text) s.sewText(text, w.x, w.y, w.high, w.maxW, 0, 1.3, clip);
     }
   }
+  if (boardTitle) s.tape.name = boardTitle;
   s.tape.technique = MODES[pieces.find(Boolean)?.mode ?? 0];
   s.tape.ore = pieces.reduce((ore, p) => ore || (p ? p.metal : 0), 0);
   return placed(s.tape, 1, -PAD, -PAD);
@@ -5018,10 +5032,15 @@ function laidOut(x, y, part) {
   const bx = Math.floor(x / 2) * 2, by = Math.floor(y / 2) * 2;
   const zone = zoneOf(bx, by, part);
   const z4 = zone % 4;
-  const monP = z4 === 1 ? 0.28 : z4 === 2 ? 0.14 : z4 === 3 ? 0.17 : 0.16;
+  const monP = z4 === 1 ? 0.25 : z4 === 2 ? 0.13 : z4 === 3 ? 0.15 : 0.14;
+  const lintelP = z4 === 3 ? 0.20 : z4 === 0 ? 0.16 : 0.13;
   const cartP = z4 === 0 ? 0.44 : z4 === 3 ? 0.40 : z4 === 1 ? 0.30 : 0.24;
-  if (chance(bx, by, part, 29) < monP) {
+  const rBlock = chance(bx, by, part, 29);
+  if (rBlock < monP) {
     span = 3 + (x !== bx ? 1 : 0) + (y !== by ? 2 : 0);
+  } else if (rBlock < monP + lintelP) {
+    // Disjoint 2x1 horizontal choir lintel on row `by` (7 = left, 8 = right).
+    if (y === by) span = x === bx ? 7 : 8;
   } else if (!(x & 1) && chance(x, by, part, 1) < cartP) {
     span = y === by ? 1 : 2;
   }
@@ -5036,8 +5055,8 @@ function laidOut(x, y, part) {
 function prayerRow(x, y, part) {
   const z = zoneOf(0, y, part);
   if (chance(0, y, part, 4) >= (z === 3 || z === 7 ? 0.76 : 0.55)) return null;
-  const i = Math.floor(chance(0, y, part, 6) * PRAYERS.length), n = PRAYERS[i].length;
-  return WORDS.length + PRAYERS.slice(0, i).flat().length + ((x % n) + n) % n;
+  const i = Math.floor(chance(0, y, part, 6) * PRAYERS_CUR.length), n = PRAYERS_CUR[i].length;
+  return WORDS.length + PRAYERS_CUR.slice(0, i).flat().length + ((x % n) + n) % n;
 }
 
 // Punch what goes round the panel at (x, y), stitch by stitch: the band
@@ -5425,13 +5444,15 @@ function punchBorders(x, y, part, whole = false) {
     }
   }
 
-  // What the frame is trimmed with. Spanning compositions (1x2 cartouches
-  // and 2x2 monuments) live in multiple hoops and must agree in trim and metal,
-  // so theirs is asked of the anchor corner before anything else is.
+  // What the frame is trimmed with. Spanning compositions (1x2 cartouches,
+  // 2x1 lintels and 2x2 monuments) live in multiple hoops and must agree in
+  // trim and metal, so theirs is asked of the anchor corner first.
   const bx = Math.floor(x / 2) * 2, by = Math.floor(y / 2) * 2;
   let trimOre = 0;
   const trimmed = () => {
-    const [, line] = metals(chance(span >= 3 ? bx : x, span ? by : y, part, 12), span ? 0.42 : 0.18, 0);
+    const ax = span >= 3 ? bx : x;
+    const ay = (span >= 1 && span <= 6) ? by : y;
+    const [, line] = metals(chance(ax, ay, part, 12), span ? 0.42 : 0.18, 0);
     trimOre = ore;
     return line;
   };
@@ -5565,10 +5586,10 @@ function punchBorders(x, y, part, whole = false) {
   }
 
   // The ribbon on the panel's left, from its clasp to the next one up.
-  // Omitted across the interior vertical seam of a 2x2 monument (span 4, 6).
+  // Omitted across the interior vertical seam of 2x2 monuments (4, 6) and 2x1 lintels (8).
   // Every 6th column can carry a continuous golden liturgical orphrey band;
   // Vazon & Kyivan Baroque zones favour continuous climbing vines.
-  if (span !== 4 && span !== 6) {
+  if (span !== 4 && span !== 6 && span !== 8) {
     const z = zoneOf(x, y, part);
     const zx = Math.floor(x / 6), zy = Math.floor(y / 6);
     const orphrey = ((x % 6) + 6) % 6 === 0 && chance(zx, zy, part, 59) < 0.72;
@@ -5595,7 +5616,29 @@ function punchBorders(x, y, part, whole = false) {
   // The frame.
   trim ??= trimmed();
   const gem = trim === 2 ? 3 : 0;
-  if (span >= 3) {
+  if (span === 7 || span === 8) {
+    // One half of a 2x1 horizontal choir lintel: continuous bitten-out outer
+    // frame + inner cord + outer corner pearls + top/bottom waist pearls.
+    const right = span === 8, sx = right ? 1 : -1;
+    const outX = CX + sx * FX, seamX = right ? 0 : 400;
+    for (const [inset, sew] of [[0, (p) => satin(p, 3.6)], [9.6, (p) => cord(p, trim, 3.0)]]) {
+      const fy = FY - inset, r = 21.6 + inset, lean = Math.asin(inset / r);
+      const bH = Math.atan2(Math.sin(lean), -sx * Math.cos(lean));
+      const bV = Math.atan2(Math.cos(lean), -sx * Math.sin(lean));
+      const tV = Math.atan2(-Math.cos(lean), -sx * Math.sin(lean));
+      const tH = Math.atan2(-Math.sin(lean), -sx * Math.cos(lean));
+      sew([
+        [seamX, CY - fy],
+        ...arc(outX, CY - FY, r, r, bH, bV),
+        ...arc(outX, CY + FY, r, r, tV, tH),
+        [seamX, CY + fy],
+      ]);
+    }
+    for (const sy of [-1, 1]) {
+      s.knot(outX - sx * 5.6, CY + sy * (FY - 5.6), 5.2, gem);
+      if (right) s.knot(CX - 200, CY + sy * FY, 5.4, gem);
+    }
+  } else if (span >= 3) {
     // One quadrant of a 2x2 monumental spanning icon: continuous bitten-out
     // outer frame, twin inner cord, corner pearl and midpoint waist pearls.
     const right = span === 4 || span === 6, top = span === 5 || span === 6;
@@ -5802,13 +5845,13 @@ function punchBorders(x, y, part, whole = false) {
     s.knot(tip[0], tip[1], 3.1, st === 2 ? 3 : 0);
   };
   // Shared vertical borders: left edge of (x, y) matches right edge of (x - 1, y).
-  if (span !== 4 && span !== 6 && chance(x, y, part, 71) < 0.28) {
+  if (span !== 4 && span !== 6 && span !== 8 && chance(x, y, part, 71) < 0.28) {
     const py = 185 + chance(x, y, part, 72) * 230;
     const st = chance(x, y, part, 75) < 0.4 ? 2 : 0;
     bridgeScroll(2, py, 1, 0, 1, st);
     bridgeScroll(2, py, 1, 0, -1, st === 2 ? 0 : 1);
   }
-  if (span !== 3 && span !== 5 && chance(x + 1, y, part, 71) < 0.28) {
+  if (span !== 3 && span !== 5 && span !== 7 && chance(x + 1, y, part, 71) < 0.28) {
     const py = 185 + chance(x + 1, y, part, 72) * 230;
     const st = chance(x + 1, y, part, 75) < 0.4 ? 2 : 0;
     bridgeScroll(398, py, -1, 0, -1, st);
@@ -6070,14 +6113,16 @@ function digitise({ x, y, part, whole = false }) {
   const density = new Uint8Array(96);
   for (let k = 0; k < 96; k++) density[k] = Math.min(255, Math.round(densAcc[k] / 36));
   const ax = plan.span >= 3 ? Math.floor(x / 2) * 2 : x;
-  const ay = plan.span ? Math.floor(y / 2) * 2 : y;
+  const ay = (plan.span >= 1 && plan.span <= 6) ? Math.floor(y / 2) * 2 : y;
   const aSeed = (Math.imul(ax, 73856093) ^ Math.imul(ay, 19349663) ^ Math.imul(part, 83492791)) >>> 0;
   const ore = design.ore || (plan.span ? borders.trimOre : borders.ore) || 1 + ((aSeed >>> 10) % 3);
-  const layout = plan.span >= 3 ? '2×2 Monumental Icon'
-    : plan.span > 0 ? '1×2 Calvary Cartouche'
+  const layout = (plan.span === 7 || plan.span === 8) ? '2×1 Choir Lintel'
+    : plan.span >= 3 ? '2×2 Monumental Icon'
+    : plan.span > 0 ? '1×2 Spanning Cartouche'
     : (!plan.motif && plan.cut < 0.2) ? 'Quartered Panel'
     : (!plan.motif && plan.cut < 0.42) ? 'Halved Panel' : 'Single Panel';
-  const name = design.name || (plan.span >= 3 ? 'Monumental Spanning Icon'
+  const name = design.name || ((plan.span === 7 || plan.span === 8) ? 'Choir Sanctuary Lintel'
+    : plan.span >= 3 ? 'Monumental Spanning Icon'
     : plan.span > 0 ? 'Great Schema Calvary' : 'Great Schema Chalked Medallion');
   const meta = {
     name,
@@ -6353,13 +6398,20 @@ function embroidery(press, wake) {
     return { addresses, heads, styles, heard, ready };
   };
   sew.stop = stop;
+  sew.setPrayers = (cycles) => {
+    applyPrayers(cycles);
+    worker?.postMessage({ kind: 'prayers', cycles });
+    slots.length = 0;
+  };
   sew.replay = (px, py, part, nowSec) => {
     const plan = laidOut(px, py, part);
-    const coords = plan.span >= 3
-      ? (() => { const bx = Math.floor(px / 2) * 2, by = Math.floor(py / 2) * 2; return [[bx, by], [bx + 1, by], [bx, by + 1], [bx + 1, by + 1]]; })()
-      : plan.span > 0
-        ? (() => { const by = Math.floor(py / 2) * 2; return [[px, by], [px, by + 1]]; })()
-        : [[px, py]];
+    const coords = (plan.span === 7 || plan.span === 8)
+      ? (() => { const bx = Math.floor(px / 2) * 2; return [[bx, py], [bx + 1, py]]; })()
+      : plan.span >= 3
+        ? (() => { const bx = Math.floor(px / 2) * 2, by = Math.floor(py / 2) * 2; return [[bx, by], [bx + 1, by], [bx, by + 1], [bx + 1, by + 1]]; })()
+        : plan.span > 0
+          ? (() => { const by = Math.floor(py / 2) * 2; return [[px, by], [px, by + 1]]; })()
+          : [[px, py]];
     for (const [cx, cy] of coords) {
       if (cx < -HALF_COL || cx > HALF_COL) continue;
       const idx = ((cy % ROWS + ROWS) % ROWS) * COLUMNS + cx + HALF_COL;
@@ -7093,6 +7145,7 @@ function digitiser() {
 }
 if (typeof window === 'undefined' && typeof self !== 'undefined') {
   self.onmessage = ({ data }) => {
+    if (data?.kind === 'prayers') { applyPrayers(data.cycles); return; }
     const tape = digitise(data);
     self.postMessage(tape, [tape.moves.buffer, tape.clock.buffer, tape.density.buffer]);
   };
@@ -7736,16 +7789,36 @@ function glCloth(canvas, lost, insist, look) {
     panelTape(px, py) { return sew.tapeAt(px, py, part); },
     replay(px, py) { return sew.replay(px, py, part, clothSec); },
     injectCustom(px, py, tape) { return sew.inject(px, py, part, tape, clothSec); },
+    setPrayers(cycles) { sew.setPrayers(cycles); },
     centerPanel() { return this.panelAt(0, 0); },
   };
 }
 
 // Export any panel's stitch tape as a spec-compliant Tajima .dst binary.
-// When `wholeSpan` is true (default), 1x2 Calvary cartouches and 2x2 monumental
-// spanning icons are assembled across all their hoops into one complete .dst file.
+// When `wholeSpan` is true (default), 1x2 cartouches, 2x1 choir lintels and 2x2
+// monumental spanning icons are assembled across all their hoops into one .dst file.
 export function exportPanelDST(x, y, part = 0, wholeSpan = true, customTape = null) {
   if (customTape) return encodeDST(customTape, `GS_GRIFT_${x}_${y}`);
   const plan = wholeSpan ? laidOut(x, y, part) : { span: 0 };
+  if (plan.span === 7 || plan.span === 8) {
+    const bx = Math.floor(x / 2) * 2;
+    const m0 = digitise({ x: bx, y, part }).moves;
+    const m1 = digitise({ x: bx + 1, y, part }).moves;
+    const moves = new Float32Array(m0.length + m1.length);
+    let off = 0;
+    for (const [m, ox] of [[m0, 0], [m1, 400]]) {
+      for (let i = 0; i < m.length; i += 7) {
+        moves[off++] = (m[i] + ox) * 0.5;
+        moves[off++] = m[i + 1] * 0.5 + 150;
+        moves[off++] = (m[i + 2] + ox) * 0.5;
+        moves[off++] = m[i + 3] * 0.5 + 150;
+        moves[off++] = m[i + 4] * 0.5;
+        moves[off++] = m[i + 5];
+        moves[off++] = m[i + 6];
+      }
+    }
+    return encodeDST({ moves }, `GS_2X1_${bx}_${y}`);
+  }
   if (plan.span >= 3) {
     const bx = Math.floor(x / 2) * 2, by = Math.floor(y / 2) * 2;
     const parts = [];
@@ -7912,6 +7985,7 @@ export function startCloth(foley) {
     btn.type = 'button';
     btn.className = 'insp-dst';
     btn.textContent = m.layout.startsWith('2×2') ? 'Download Whole 2×2 .dst'
+      : m.layout.startsWith('2×1') ? 'Download Whole 2×1 .dst'
       : m.layout.startsWith('1×2') ? 'Download Whole 1×2 .dst' : 'Download Tajima .dst';
     btn.addEventListener('click', () => downloadDST(px, py));
     actions.append(btn);
@@ -7974,16 +8048,16 @@ export function startCloth(foley) {
   if (!cloth) fallBack();
   else cloth.setPart(effectivePart());
 
-  // Pan within the original view when zoomed in; allow zooming out to 0.4x
-  // (bounded by viewport aspect so the 5x9 hoop grid stays completely filled).
-  let drag = null;
+  // Pan & pinch-to-zoom (desktop wheel/drag + mobile two-finger pinch & double-tap).
+  let drag = null, downPos = null, lastTap = 0, pinchDist = 0;
+  const touches = new Map();
   const minZoom = () => {
     const asp = Math.max(0.5, innerWidth / Math.max(innerHeight, 1));
     const field = Math.min(1.55, 6 / asp);
     return Math.max(0.4, field * asp / (COLUMNS - 1.6));
   };
   const focus = (zoom, x, y) => {
-    const edge = Math.max(0, (1 - 1 / zoom) / 2);
+    const edge = Math.max(0.18, (1 - 1 / zoom) / 2);
     look.zoom = zoom;
     look.panX = Math.max(-edge, Math.min(edge, x));
     look.panY = Math.max(-edge, Math.min(edge, y));
@@ -8009,29 +8083,60 @@ export function startCloth(foley) {
     e.preventDefault();
     magnify(Math.exp(-e.deltaY * (e.deltaMode ? 0.06 : 0.002)), e.clientX / innerWidth - 0.5, e.clientY / innerHeight - 0.5);
   }, { passive: false });
-  let downPos = null;
   window.addEventListener('pointerdown', e => {
     if (!look.watching || e.button || e.target.closest?.('button,a,#cloth-inspect')) return;
+    if (e.pointerType === 'touch') {
+      touches.set(e.pointerId, [e.clientX, e.clientY]);
+      if (touches.size === 2) {
+        const [a, b] = [...touches.values()];
+        pinchDist = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        drag = null; downPos = null;
+        return;
+      }
+    }
     downPos = [e.clientX, e.clientY, e.pointerId];
-    if (look.zoom > 1) drag = e;
+    drag = e;
   });
   window.addEventListener('pointermove', e => {
+    if (e.pointerType === 'touch' && touches.has(e.pointerId)) {
+      touches.set(e.pointerId, [e.clientX, e.clientY]);
+      if (touches.size === 2) {
+        const [a, b] = [...touches.values()];
+        const dist = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        if (pinchDist > 8 && dist > 8) {
+          const midX = (a[0] + b[0]) * 0.5 / innerWidth - 0.5;
+          const midY = (a[1] + b[1]) * 0.5 / innerHeight - 0.5;
+          magnify(dist / pinchDist, midX, midY);
+        }
+        pinchDist = dist;
+        return;
+      }
+    }
     if (drag?.pointerId !== e.pointerId) return;
-    if (!e.buttons) { drag = null; return; }
+    if (e.pointerType !== 'touch' && !e.buttons) { drag = null; return; }
     focus(look.zoom, look.panX + (drag.clientX - e.clientX) / innerWidth / look.zoom,
       look.panY + (drag.clientY - e.clientY) / innerHeight / look.zoom);
     drag = e;
   });
   window.addEventListener('pointerup', e => {
+    if (e.pointerType === 'touch') { touches.delete(e.pointerId); if (touches.size < 2) pinchDist = 0; }
     if (look.watching && downPos && downPos[2] === e.pointerId
         && Math.hypot(e.clientX - downPos[0], e.clientY - downPos[1]) < 6) {
-      const [px, py] = cloth.panelAt(e.clientX / innerWidth - 0.5, e.clientY / innerHeight - 0.5);
-      openInspect(px, py);
+      const now = performance.now();
+      if (e.pointerType === 'touch' && now - lastTap < 310) {
+        lastTap = 0;
+        if (look.zoom > 1.3) focus(1, 0, 0);
+        else magnify(2.2, e.clientX / innerWidth - 0.5, e.clientY / innerHeight - 0.5);
+      } else {
+        lastTap = now;
+        const [px, py] = cloth.panelAt(e.clientX / innerWidth - 0.5, e.clientY / innerHeight - 0.5);
+        openInspect(px, py);
+      }
     }
     drag = null;
     downPos = null;
   });
-  const release = () => { drag = null; downPos = null; };
+  const release = () => { drag = null; downPos = null; touches.clear(); pinchDist = 0; };
   for (const event of ['pointercancel', 'blur']) window.addEventListener(event, release);
   if (still) {
     const resume = () => { if (!canvas.hidden && !document.hidden) cloth.redraw(); };
@@ -8129,7 +8234,8 @@ export function startCloth(foley) {
     cloth.setPart(effectivePart());
   };
   // Homoiconic Grift Lisp-to-Embroidery bridge: sew any S-expression ("embroidery" ...)
-  // directly into the centered hoop behind the page!
+  // directly into the centered hoop behind the page, returning its stitch tape
+  // and one-click watch/download hooks for the inline REPL embroidery preview!
   api.sewSexpr = (text) => {
     const expr = parseSexpr(text);
     if (!expr || !Array.isArray(expr) || String(expr[0]).toLowerCase() !== 'embroidery') return null;
@@ -8140,7 +8246,20 @@ export function startCloth(foley) {
     look.paused = false;
     cloth.redraw();
     if (look.watching) openInspect(px, py);
-    return tape.meta;
+    return {
+      ...tape.meta,
+      moves: tape.moves,
+      ore: tape.ore,
+      px, py,
+      watch: () => { setView(true); cloth.replay?.(px, py); focus(1.35, 0, 0); openInspect(px, py); },
+      download: () => downloadDST(px, py),
+    };
+  };
+  // Hook for external Ruthenian AST hymns & Psalter cycles to feed directly onto the cloth.
+  api.setPrayers = (cycles) => {
+    applyPrayers(cycles);
+    cloth.setPrayers?.(cycles);
+    cloth.setPart(effectivePart());
   };
   return api;
 }

@@ -210,6 +210,22 @@ input, textarea {
     & .err { color: var(--copper); }
     & .note { color: var(--dust); font-style: italic; }
   }
+  & .sew-card {
+    display: flex; align-items: center; gap: 12px; margin: 8px 0; padding: 8px;
+    background: var(--black); border: 1px solid var(--iron);
+    & .sew-preview { width: 88px; height: 132px; border: 1px solid var(--iron); flex-shrink: 0; }
+    & .sew-info { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+    & .sew-meta { color: var(--gold); font-size: 12px; }
+    & .sew-acts {
+      display: flex; flex-wrap: wrap; gap: 6px;
+      & button {
+        font: 700 11px/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase;
+        color: var(--bone); background: var(--soot); border: 1px solid var(--dust);
+        padding: 5px 8px; cursor: pointer;
+        &:hover { border-color: var(--gold); color: var(--gold); }
+      }
+    }
+  }
   & .repl-line {
     display: flex; align-items: stretch; border-top: 1px solid var(--iron);
     & .prompt { padding: 7px 0 0 12px; color: var(--bone); font-weight: 700; }
@@ -269,3 +285,18 @@ body.watching { overflow: hidden; }
     &:hover { border-color: var(--gold); color: var(--gold); }
   }
 }
+
+/* ── Ruthenian AST morphology gloss popover ─────────────────────────── */
+
+#gloss-pop {
+  position: fixed; z-index: 20; max-width: 250px; padding: 7px 10px;
+  font: 12px/1.45 var(--mono); color: var(--ash); background: rgba(10, 9, 9, 0.95);
+  border: 1px solid var(--gold); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.8);
+  opacity: 0; pointer-events: none; transition: opacity 0.16s;
+  &.show { opacity: 1; pointer-events: auto; }
+  & strong { color: var(--bone); display: block; margin-bottom: 2px; }
+  & .gp-m { color: var(--gold); font-size: 11px; }
+  & .gp-g { color: var(--ash); margin: 3px 0; }
+  & a { display: inline-block; margin-top: 3px; font-size: 11px; color: var(--gold); }
+}
+.ast-w { border-bottom: 1px dotted rgba(207, 181, 59, 0.45); cursor: pointer; &:hover { color: var(--gold); } }

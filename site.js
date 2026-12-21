@@ -2,7 +2,7 @@
 // audio + sewing Foley. The embroidered cloth behind them is cloth.js.
 // The Ruthenian tab is a site of its own, Slovnik, at ./ruthenian/.
 
-import { startCloth } from './cloth.js?v=9';
+import { startCloth } from './cloth.js?v=10';
 
 const TABS = ['home', 'grift', 'linguistics', 'ratatui'];
 const CLOTH = { home: 0, grift: 1, linguistics: 3, ratatui: 4 };
@@ -115,6 +115,7 @@ function startRepl(onResult) {
   const next = () => {
     if (waiting || !queue.length || !worker) return;
     const source = queue.shift(), id = ++asked;
+    waitingSource = source;
     const timer = setTimeout(() => {
       say('err', `interrupted: no answer in ${PATIENCE / 1000} s. Session restarted.`);
       worker.terminate(); waiting = null; queue.length = 0; begin();
@@ -131,13 +132,14 @@ function startRepl(onResult) {
       if (!waiting || data.id !== waiting.id) return;
       clearTimeout(waiting.timer); waiting = null;
       say(data.ok ? 'out' : 'err', data.text);
-      if (data.ok && onResult) onResult(data.text, say);
+      if (data.ok && onResult) onResult(data.text, say, waitingSource);
       next();
     };
     worker.onerror = (e) => say('err', `grift could not start: ${e.message || 'the worker failed'}`);
     next();
   };
 
+  let waitingSource = '';
   const evaluate = (source) => {
     const text = source.trim();
     if (!text) return;
@@ -327,11 +329,155 @@ function startIson() {
   };
 }
 
+// ── Inline stitched mini-preview card for Grift ("embroidery" ...) ─────
+function renderStitchCard(sewn, expr) {
+  const card = document.createElement('div');
+  card.className = 'sew-card';
+  const cv = document.createElement('canvas');
+  cv.width = 160; cv.height = 240;
+  cv.className = 'sew-preview';
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#090808';
+  ctx.fillRect(0, 0, 160, 240);
+  const oreCol = ['#e0ba58', '#d4d8df', '#d47c4a'][(sewn.ore || 1) - 1] || '#e0ba58';
+  const m = sewn.moves;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < m.length; i += 7) {
+    const w = m[i + 4];
+    if (w <= 0) continue;
+    const st = m[i + 6];
+    ctx.strokeStyle = (st === 2 || st === 3) ? oreCol : st === 1 ? '#9d9588' : '#ece6d8';
+    ctx.lineWidth = Math.max(0.7, w * 0.40);
+    ctx.beginPath();
+    ctx.moveTo(m[i] * 0.4, 240 - m[i + 1] * 0.4);
+    ctx.lineTo(m[i + 2] * 0.4, 240 - m[i + 3] * 0.4);
+    ctx.stroke();
+  }
+  const info = document.createElement('div');
+  info.className = 'sew-info';
+  const title = document.createElement('div');
+  title.className = 'sew-meta';
+  title.textContent = `Sewn onto the live robe — ${sewn.stitches.toLocaleString()} stitches (${sewn.technique})`;
+  const acts = document.createElement('div');
+  acts.className = 'sew-acts';
+  const mk = (label, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.addEventListener('click', fn); return b; };
+  acts.append(
+    mk('Watch on robe', () => sewn.watch()),
+    mk('Download .dst', () => sewn.download()),
+    mk('Copy share link', (e) => {
+      const url = `${location.origin}${location.pathname}#grift?expr=${encodeURIComponent(expr)}`;
+      navigator.clipboard?.writeText(url).then(() => {
+        e.target.textContent = 'Copied link';
+        setTimeout(() => { e.target.textContent = 'Copy share link'; }, 1200);
+      });
+    }),
+  );
+  info.append(title, acts);
+  card.append(cv, info);
+  const log = $('#repl-log');
+  log.append(card);
+  log.scrollTop = log.scrollHeight;
+}
+
+// ── Ruthenian AST localization & live Slovnik morphology gloss bridge ──
+function createLangBridge(setPart) {
+  const slots = new Map();
+  for (const el of $$('[data-t]')) slots.set(el.dataset.t, el.textContent);
+  const bundles = new Map();
+  let current = 'en', toggleBtn = null;
+
+  const pop = document.createElement('div');
+  pop.id = 'gloss-pop';
+  document.body.append(pop);
+  const hidePop = () => pop.classList.remove('show');
+  document.addEventListener('pointerdown', (e) => { if (!e.target.closest?.('.ast-w,#gloss-pop')) hidePop(); });
+
+  const showPop = (el) => {
+    const d = el.dataset;
+    pop.textContent = '';
+    const head = document.createElement('strong');
+    head.textContent = d.lemma ? `${el.textContent} ← ${d.lemma}` : el.textContent;
+    pop.append(head);
+    if (d.pos || d.morph) {
+      const m = document.createElement('div');
+      m.className = 'gp-m';
+      m.textContent = [d.pos, d.morph].filter(Boolean).join(' · ');
+      pop.append(m);
+    }
+    if (d.gloss) {
+      const g = document.createElement('div');
+      g.className = 'gp-g';
+      g.textContent = d.gloss;
+      pop.append(g);
+    }
+    if (d.slug) {
+      const a = document.createElement('a');
+      a.href = `./ruthenian/#${encodeURIComponent(d.slug)}`;
+      a.textContent = 'Open in Slovnik →';
+      pop.append(a);
+    }
+    const r = el.getBoundingClientRect();
+    pop.style.left = `${Math.max(10, Math.min(innerWidth - 260, r.left))}px`;
+    pop.style.top = `${Math.max(10, r.bottom + 6)}px`;
+    pop.classList.add('show');
+  };
+
+  document.addEventListener('pointerover', (e) => { const w = e.target.closest?.('.ast-w'); if (w) showPop(w); });
+  document.addEventListener('click', (e) => { const w = e.target.closest?.('.ast-w'); if (w) showPop(w); });
+
+  const renderLang = (code) => {
+    current = code;
+    hidePop();
+    const b = bundles.get(code);
+    for (const [key, fallback] of slots) {
+      const el = $(`[data-t="${key}"]`);
+      if (!el) continue;
+      const val = b?.blocks?.[key];
+      if (!val) { el.textContent = fallback; continue; }
+      if (typeof val === 'string') { el.textContent = val; continue; }
+      el.textContent = '';
+      for (const tok of val) {
+        if (typeof tok === 'string') { el.append(tok); continue; }
+        const sp = document.createElement('span');
+        sp.className = 'ast-w';
+        sp.textContent = tok.s ?? tok.surface ?? '';
+        if (tok.lemma) sp.dataset.lemma = tok.lemma;
+        if (tok.pos) sp.dataset.pos = tok.pos;
+        if (tok.morph) sp.dataset.morph = tok.morph;
+        if (tok.gloss) sp.dataset.gloss = tok.gloss;
+        if (tok.slug) sp.dataset.slug = tok.slug;
+        el.append(sp, tok.sep ?? ' ');
+      }
+    }
+    if (b?.prayers) setPart.setPrayers?.(b.prayers);
+    if (toggleBtn) toggleBtn.textContent = current === 'en' ? (b?.label || 'Ruthenian') : 'English';
+  };
+
+  const api = {
+    load(bundle) {
+      if (!bundle?.lang) return;
+      bundles.set(bundle.lang, bundle);
+      if (!toggleBtn) {
+        toggleBtn = document.createElement('button');
+        toggleBtn.type = 'button';
+        toggleBtn.id = 'lang-toggle';
+        toggleBtn.textContent = bundle.label || bundle.lang.toUpperCase();
+        toggleBtn.addEventListener('click', () => renderLang(current === 'en' ? bundle.lang : 'en'));
+        $('nav')?.append(toggleBtn);
+      }
+      if (bundle.default) renderLang(bundle.lang);
+    },
+    setLang: renderLang,
+    setPrayers: (cycles) => setPart.setPrayers?.(cycles),
+  };
+  return api;
+}
+
 // ── Boot ───────────────────────────────────────────────────────────────
 onFirstOpen.home = wireAnalav;
-onFirstOpen.grift = () => startRepl((text, say) => {
+onFirstOpen.grift = () => startRepl((text, _say, expr) => {
   const sewn = setPart.sewSexpr?.(text);
-  if (sewn) say('note', `sewn onto the robe (${sewn.stitches.toLocaleString()} stitches) — click Embroidery to watch or download .dst.`);
+  if (sewn) renderStitchCard(sewn, expr);
 });
 onFirstOpen.linguistics = wireCopyBlocks;
 onFirstOpen.ratatui = () => { const t = $('#tui'); t.src = t.dataset.src; };
@@ -341,6 +487,7 @@ $$('.logo span').forEach((s, i) => s.style.setProperty('--i', i));
 
 const foley = startIson();
 const setPart = startCloth(foley);
+window.griftLang = createLangBridge(setPart);
 startTabs(setPart);
 
 // Unregister legacy service worker and caches from the old site.

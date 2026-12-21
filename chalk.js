@@ -9,6 +9,7 @@ const H = 600 + 2 * PAD;
 const COUNT = 40;
 const PANEL_FB = [0.408, 0.654];
 const CARTOUCHE_FB = [0.408, 1.404];
+const LINTEL_FB = [0.908, 0.654];
 const MONUMENT_FB = [0.908, 1.404];
 
 // Exact GLSL-matching primitives.
@@ -673,7 +674,7 @@ function makeCalvary(hx, hy) {
       out[0] = white; out[1] = linen; out[2] = cord;
     };
     const words = [[0, -0.24, 1.18, 0.074], [1, 0.24, 1.18, 0.074], [2, -0.24, -1.24, 0.070], [3, 0.24, -1.24, 0.070]];
-    return { evalFn, words };
+    return { evalFn, words, title: 'Tree of Life Pillar' };
   }
   if (cKind === 2) {
     // Tall 1x2 Seven-Branch Sanctuary Candelabrum (Semisvechnik)
@@ -697,7 +698,7 @@ function makeCalvary(hx, hy) {
       out[0] = white; out[1] = linen; out[2] = cord;
     };
     const words = [[12, -0.25, 1.20, 0.072], [13, 0.25, 1.20, 0.072], [15, -0.26, -0.82, 0.078], [16, 0.26, -0.82, 0.078]];
-    return { evalFn, words };
+    return { evalFn, words, title: 'Seven-Branch Semisvechnik' };
   }
   if (cKind === 3) {
     // Tall 1x2 Cathedral Belfry & Kokoshnik Cupola Tower
@@ -722,7 +723,7 @@ function makeCalvary(hx, hy) {
       out[0] = white; out[1] = linen; out[2] = cord;
     };
     const words = [[4, -0.22, 1.24, 0.068], [5, 0.22, 1.24, 0.068], [0, -0.20, -0.84, 0.074], [1, 0.20, -0.84, 0.074]];
-    return { evalFn, words };
+    return { evalFn, words, title: 'Cathedral Belfry Tower' };
   }
   const seraphEval = makeSeraph(hx);
   const serOut = [1e3, 1e3, 1e3];
@@ -773,7 +774,122 @@ function makeCalvary(hx, hy) {
     [10, -0.22, -0.99, 0.066], [10, 0.22, -0.99, 0.066],
     [11, 0, -1.27, 0.066],
   ];
-  return { evalFn, words };
+  return { evalFn, words, title: 'Great Schema Golgotha Calvary' };
+}
+
+// Horizontal 2x1 Choir & Sanctuary Lintels spanning two side-by-side panels
+// seamlessly (m in [-0.91..0.91] x [-0.65..0.65]).
+function makeLintel(hx, hy, hz, prayersInfo) {
+  const kind = Math.floor(hx * 3);
+  const seraphEval = makeSeraph(hy);
+  const tmp = [1e3, 1e3, 1e3];
+
+  if (kind === 0) {
+    // 1. Cherubic Choir Lintel: central inscribed plaque flanked by twin Seraphim.
+    const evalFn = (mx, my, out) => {
+      const ax = Math.abs(mx);
+      // Central stepped liturgical cartouche plaque
+      let white = Math.abs(box(mx, my, 0.36, 0.42)) - 0.018;
+      white = Math.min(white, box(mx, my - 0.46, 0.020, 0.10), box(mx, my - 0.49, 0.08, 0.020));
+      let linen = Math.abs(box(mx, my, 0.30, 0.36)) - 0.010;
+      let cord = Math.min(
+        hypot(ax - 0.36, Math.abs(my) - 0.42) - 0.028,
+        Math.abs(box(mx, my, 0.84, 0.56)) - 0.010
+      );
+      // Twin outstretched Six-Winged Seraphim left & right
+      const sx = ax - 0.60;
+      if (Math.abs(sx) < 0.28) {
+        seraphEval(sx / 0.58, my / 0.58, tmp);
+        white = Math.min(white, tmp[0] * 0.58);
+        linen = Math.min(linen, tmp[1] * 0.58);
+        cord = Math.min(cord, tmp[2] * 0.58);
+      }
+      out[0] = white; out[1] = linen; out[2] = cord;
+    };
+    const pIdx = prayersInfo ? Math.floor(hz * prayersInfo.count) : 0;
+    const pAt = prayersInfo ? prayersInfo.at[pIdx] : 17;
+    const pLen = prayersInfo ? prayersInfo.len[pIdx] : 2;
+    const words = [
+      [pAt, 0, 0.14, 0.068, 0.56],
+      [pAt + (1 % pLen), 0, -0.14, 0.068, 0.56],
+      [0, -0.60, 0.44, 0.072], [1, 0.60, 0.44, 0.072],
+    ];
+    return { evalFn, words, title: 'Cherubic Choir Lintel' };
+  }
+
+  if (kind === 1) {
+    // 2. Twin-Medallion Trisagion Lintel: central radiant cross-mandorla + twin side roundels.
+    const evalFn = (mx, my, out) => {
+      const ax = Math.abs(mx), ay = Math.abs(my);
+      const r0 = hypot(mx, my);
+      // Central cross inside braided mandorla
+      let white = Math.min(box(mx, my, 0.032, 0.34), box(mx, my, 0.28, 0.032));
+      white = Math.min(white, Math.abs(r0 - 0.38) - 0.020);
+      // Twin flanking roundels with 8-point rosettes
+      const dx = ax - 0.58, r1 = hypot(dx, my);
+      white = Math.min(white, Math.abs(r1 - 0.24) - 0.018);
+      const rot = Math.min(box(dx, my, 0.020, 0.16), box(dx, my, 0.16, 0.020));
+      white = Math.min(white, rot);
+      let linen = Math.min(
+        Math.abs(r0 - 0.44) - 0.012,
+        Math.abs(r1 - 0.18) - 0.010,
+        seg(ax, ay, 0.36, 0.16, 0.46, 0.42, 0.012)
+      );
+      let cord = Math.min(
+        Math.abs(r0 - 0.24) - 0.008,
+        hypot(dx, ay - 0.36) - 0.032,
+        hypot(ax - 0.36, my) - 0.030,
+        Math.abs(r1 - 0.28) - 0.008
+      );
+      out[0] = white; out[1] = linen; out[2] = cord;
+    };
+    const words = [
+      [4, -0.58, 0.44, 0.074], [5, 0.58, 0.44, 0.074],
+      [0, -0.18, 0.18, 0.082], [1, 0.18, 0.18, 0.082],
+      [2, -0.18, -0.18, 0.082], [3, 0.18, -0.18, 0.082],
+      [15, -0.58, -0.44, 0.078], [16, 0.58, -0.44, 0.078],
+    ];
+    return { evalFn, words, title: 'Twin-Medallion Trisagion Lintel' };
+  }
+
+  // 3. Paschal Braided Arcade Lintel: triple sanctuary ogee arches with central cross & twin chalices.
+  const evalFn = (mx, my, out) => {
+    const ax = Math.abs(mx);
+    // Horizontal architrave + 4 sanctuary columns + triple ogee arches
+    let white = Math.min(
+      box(mx, my + 0.46, 0.82, 0.030),
+      box(ax - 0.76, my + 0.04, 0.026, 0.42),
+      box(ax - 0.26, my + 0.04, 0.024, 0.42)
+    );
+    // Central arch + flanking arches
+    const archC = Math.max(Math.abs(ell(mx, my - 0.18, 0.26, 0.30)) - 0.020, -(my - 0.16));
+    const archS = Math.max(Math.abs(ell(ax - 0.51, my - 0.14, 0.25, 0.26)) - 0.018, -(my - 0.12));
+    white = Math.min(white, archC, archS);
+    // Central flowering cross + flanking sanctuary chalices
+    white = Math.min(white, box(mx, my + 0.06, 0.024, 0.26), box(mx, my - 0.04, 0.16, 0.024));
+    const cx = ax - 0.51;
+    white = Math.min(white,
+      box(cx, my + 0.34, 0.09, 0.018),
+      box(cx, my + 0.24, 0.022, 0.10),
+      Math.max(ell(cx, my + 0.08, 0.11, 0.10), my + 0.06)
+    );
+    let linen = Math.min(
+      Math.abs(ell(mx, my - 0.18, 0.21, 0.24)) - 0.010,
+      Math.abs(ell(cx, my - 0.14, 0.20, 0.20)) - 0.010
+    );
+    let cord = Math.min(
+      hypot(mx, my - 0.48) - 0.034,
+      hypot(cx, my - 0.40) - 0.028,
+      hypot(cx, my + 0.02) - 0.032,
+      Math.abs(hypot(mx, my - 0.04) - 0.12) - 0.008
+    );
+    out[0] = white; out[1] = linen; out[2] = cord;
+  };
+  const words = [
+    [0, -0.14, 0.24, 0.070], [1, 0.14, 0.24, 0.070],
+    [15, -0.51, 0.22, 0.074], [16, 0.51, 0.22, 0.074],
+  ];
+  return { evalFn, words, title: 'Paschal Sanctuary Arcade Lintel' };
 }
 
 // Stage 3+: Monumental 2x2 icons spanning 4 panels seamlessly (6 grand families).
@@ -835,7 +951,7 @@ function makeMonument(hx, hy, hz) {
       [6, -0.66, -1.04, 0.095], [7, 0.66, -1.04, 0.095],
       [11, 0, -1.36, 0.088],
     ];
-    return { evalFn, words };
+    return { evalFn, words, title: 'Grand Calvary & Four Seraphim' };
   }
 
   if (kind === 1) {
@@ -871,7 +987,7 @@ function makeMonument(hx, hy, hz) {
       [15, -0.58, 0, 0.12], [16, 0.58, 0, 0.12],
       [4, -0.26, 1.30, 0.095], [5, 0.26, 1.30, 0.095],
     ];
-    return { evalFn, words };
+    return { evalFn, words, title: 'Grand Burning Bush Mandorla' };
   }
 
   if (kind === 2) {
@@ -900,7 +1016,7 @@ function makeMonument(hx, hy, hz) {
       [0, -0.46, 1.12, 0.095], [1, 0.46, 1.12, 0.095],
       [2, -0.46, -1.12, 0.095], [3, 0.46, -1.12, 0.095],
     ];
-    return { evalFn, words };
+    return { evalFn, words, title: 'Grand Quincunx & Chi-Rho Seal' };
   }
 
   if (kind === 3) {
@@ -930,7 +1046,7 @@ function makeMonument(hx, hy, hz) {
       [2, -0.54, -1.04, 0.090], [3, 0.54, -1.04, 0.090],
       [15, -0.22, 0.22, 0.095], [16, 0.22, 0.22, 0.095],
     ];
-    return { evalFn, words };
+    return { evalFn, words, title: 'Twelve-Fold Cathedral Rose Window' };
   }
 
   if (kind === 4) {
@@ -968,7 +1084,7 @@ function makeMonument(hx, hy, hz) {
       [0, -0.36, -0.68, 0.105], [1, 0.36, -0.68, 0.105],
       [4, -0.44, 1.18, 0.095], [5, 0.44, 1.18, 0.095],
     ];
-    return { evalFn, words };
+    return { evalFn, words, title: 'Grand Kokoshnik Iconostasis' };
   }
 
   // 6. Grand Tree of Jesse & Radiant Pantocrator Cross.
@@ -999,7 +1115,7 @@ function makeMonument(hx, hy, hz) {
     [0, -0.34, 1.18, 0.105], [1, 0.34, 1.18, 0.105],
     [2, -0.52, -1.04, 0.095], [3, 0.52, -1.04, 0.095],
   ];
-  return { evalFn, words };
+  return { evalFn, words, title: 'Grand Tree of Jesse' };
 }
 
 // Compute the full chalk + meta buffers + vector word placements for one panel
@@ -1013,6 +1129,7 @@ export function chalkBoard(x, y, part, plan, prayersInfo) {
   const sp = plan.span | 0;
   let spanIdX = x, spanIdY = y;
   if (sp === 1 || sp === 2) spanIdY = Math.floor(y / 2) * 2;
+  else if (sp === 7 || sp === 8) spanIdX = Math.floor(x / 2) * 2;
   else if (sp >= 3) {
     spanIdX = Math.floor(x / 2) * 2;
     spanIdY = Math.floor(y / 2) * 2;
@@ -1032,6 +1149,13 @@ export function chalkBoard(x, y, part, plan, prayersInfo) {
       piece: 0, offX: 0, offY: sp === 1 ? 0.75 : -0.75,
       reachX: CARTOUCHE_FB[0], reachY: CARTOUCHE_FB[1],
       k: 1, wide: false, sidX: spanIdX * 4, sidY: spanIdY * 4,
+      i0: 0, j0: 0, i1: W, j1: H,
+    });
+  } else if (sp === 7 || sp === 8) {
+    pieceSpecs.push({
+      piece: 0, offX: sp === 8 ? -0.5 : 0.5, offY: 0,
+      reachX: LINTEL_FB[0], reachY: LINTEL_FB[1],
+      k: 1, wide: true, sidX: spanIdX * 4, sidY: spanIdY * 4,
       i0: 0, j0: 0, i1: W, j1: H,
     });
   } else if (sp >= 3) {
@@ -1087,6 +1211,7 @@ export function chalkBoard(x, y, part, plan, prayersInfo) {
   };
   const counted = mode === 3;
 
+  let boardTitle = '';
   for (const ps of pieceSpecs) {
     const keyX = ps.sidX + part * 17, keyY = ps.sidY + part * 5;
     const rare = hash2(keyX * 2.3 + 1.7, keyY * 2.3 + 1.7);
@@ -1138,12 +1263,15 @@ export function chalkBoard(x, y, part, plan, prayersInfo) {
     const hy = hash2(keyX * 0.63 + 2.9, keyY * 0.63 + 2.9);
     const hz = hash2(keyX * 1.93 + 7.1, keyY * 1.93 + 7.1);
 
-    const built = sp >= 3
-      ? makeMonument(hx, hy, hz)
-      : sp > 0
-        ? makeCalvary(hx, hy)
-        : makeMotif(kind, hx, hy, hz, ps.wide, lines, prayersInfo);
+    const built = (sp === 7 || sp === 8)
+      ? makeLintel(hx, hy, hz, prayersInfo)
+      : sp >= 3
+        ? makeMonument(hx, hy, hz)
+        : sp > 0
+          ? makeCalvary(hx, hy)
+          : makeMotif(kind, hx, hy, hz, ps.wide, lines, prayersInfo);
 
+    if (built.title) boardTitle = built.title;
     const { evalFn, words } = built;
 
     // Collect vector word placements in board coordinates (skip for counted cross-stitch).
@@ -1282,5 +1410,5 @@ export function chalkBoard(x, y, part, plan, prayersInfo) {
     }
   }
 
-  return [chalk, meta, wordsOut];
+  return [chalk, meta, wordsOut, boardTitle];
 }

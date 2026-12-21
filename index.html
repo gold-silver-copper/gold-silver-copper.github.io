@@ -11,7 +11,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <link rel="stylesheet" href="./site.css?v=10" />
+    <link rel="stylesheet" href="./site.css?v=11" />
     <title>GRIFT.RS – gold silver copper</title>
   </head>
   <body>
@@ -67,27 +67,27 @@
         </svg>
         <div class="rope" aria-hidden="true">─•─•─•─•─╬─•─•─•─•─</div>
 
-        <h2>Greetings !</h2>
-        <p>
+        <h2 data-t="home.greetings.h">Greetings !</h2>
+        <p data-t="home.greetings.p">
           I am glad you have found my website. Here you can find information about my current and
           past projects, as well as links to things I find interesting. Use the tabs at the top of
           the screen to explore the site. Thank you and have a nice day.
         </p>
 
-        <h2>What is here</h2>
+        <h2 data-t="home.rooms.h">What is here</h2>
         <dl class="rooms">
           <dt><a href="#grift">Grift</a></dt>
-          <dd>a Lisp built entirely on fexprs, with a REPL that runs in this page</dd>
+          <dd data-t="home.rooms.grift">a Lisp built entirely on fexprs, with a REPL that runs in this page</dd>
           <dt><a href="./ruthenian/">Ruthenian</a></dt>
-          <dd>a Latin-script East Slavic literary language, and Slovnik, its dictionary, written in it</dd>
+          <dd data-t="home.rooms.ruthenian">a Latin-script East Slavic literary language, and Slovnik, its dictionary, written in it</dd>
           <dt><a href="#linguistics">Linguistics</a></dt>
-          <dd>grammars learned from Wiktionary, sound laws, Church Slavonic, readable language models</dd>
+          <dd data-t="home.rooms.linguistics">grammars learned from Wiktionary, sound laws, Church Slavonic, readable language models</dd>
           <dt><a href="#ratatui">Ratatui</a></dt>
-          <dd>terminal interfaces; that tab is itself a terminal</dd>
+          <dd data-t="home.rooms.ratatui">terminal interfaces; that tab is itself a terminal</dd>
         </dl>
 
-        <h2>The cross above</h2>
-        <p>
+        <h2 data-t="home.cross.h">The cross above</h2>
+        <p data-t="home.cross.p">
           It is the analav, the apron of the great schema, the last degree of Orthodox monasticism.
           The letters sewn around the cross are abbreviations:
         </p>
@@ -110,8 +110,8 @@
           <li><a href="https://github.com/gold-silver-copper/bevy_noodle">bevy_noodle</a> A generic, typed node graph editor for Bevy UI.</li>
         </ul>
 
-        <h2>This site</h2>
-        <p>
+        <h2 data-t="home.site.h">This site</h2>
+        <p data-t="home.site.p">
           Plain HTML, one stylesheet and one script. The cloth behind the text is an endless
           great-schema robe of black wool twill, embroidered in white silk with a little gold,
           silver or copper. Choose Embroidery to see it without the page in front. Every panel
@@ -127,8 +127,8 @@
 
       <!-- ─────────────────────────────── GRIFT ─────────────────────────────── -->
       <section id="grift" class="panel" hidden>
-        <h2>Grift</h2>
-        <p>
+        <h2 data-t="grift.h">Grift</h2>
+        <p data-t="grift.p1">
           grift is a Lisp built entirely on fexprs: <code>vau!</code> is its one primitive operative,
           and there are no macros and no other special forms. Everything else, <code>if!</code>
           included, is a grift definition you can read and redefine. It is both an extension language
@@ -273,6 +273,6 @@ for c in Noun::new("бокр").candidates((Case::Accusative, Number::Singular)) 
       </section>
     </main>
 
-    <script type="module" src="./site.js?v=10"></script>
+    <script type="module" src="./site.js?v=11"></script>
   </body>
 </html>
