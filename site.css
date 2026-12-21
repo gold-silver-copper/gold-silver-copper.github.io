@@ -423,7 +423,13 @@ body.watching { overflow: hidden; }
   cursor: pointer;
 }
 #cloth-inspect .insp-x:hover { color: var(--bone); }
-#cloth-inspect .insp-dst {
+#cloth-inspect .insp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#cloth-inspect .insp-dst,
+#cloth-inspect .insp-replay {
   font: 700 11px/1 var(--mono);
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -433,4 +439,5 @@ body.watching { overflow: hidden; }
   padding: 5px 9px;
   cursor: pointer;
 }
-#cloth-inspect .insp-dst:hover { border-color: var(--gold); color: var(--gold); }
+#cloth-inspect .insp-dst:hover,
+#cloth-inspect .insp-replay:hover { border-color: var(--gold); color: var(--gold); }

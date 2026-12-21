@@ -11,7 +11,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <link rel="stylesheet" href="./site.css?v=5" />
+    <link rel="stylesheet" href="./site.css?v=6" />
     <title>GRIFT.RS – gold silver copper</title>
   </head>
   <body>
@@ -179,6 +179,8 @@
           <button type="button">(sort (list 3 1 2) less-than?)</button>
           <button type="button">(catch! (first 1) e (evaluate-in! kind e))</button>
           <button type="button">built-in-names</button>
+          <button type="button">(list "embroidery" (list "braid" 200 300 124 2) (list "interlace" 200 300 84 4 0) (list "cross" 200 300 66 11 0) (list "knot" 200 300 8 3) (list "text" "ІС ХС" 200 458 28))</button>
+          <button type="button">(cons "embroidery" (map (lambda! (k) (list "star" 200 (add 165 (multiply k 68)) 44 8 2)) (list 0 1 2 3 4)))</button>
         </div>
 
         <h2>Operands arrive unevaluated</h2>
@@ -291,6 +293,6 @@ for c in Noun::new("бокр").candidates((Case::Accusative, Number::Singular)) 
       </section>
     </main>
 
-    <script type="module" src="./site.js?v=5"></script>
+    <script type="module" src="./site.js?v=6"></script>
   </body>
 </html>

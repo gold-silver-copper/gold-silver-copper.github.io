@@ -4,11 +4,11 @@
 // of the site, such as /ruthenian/, hang the same cloth.
 
 const still = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-import { GLYPHS } from './glyphs.js?v=5';
-import { chalkBoard } from './chalk.js?v=5';
-import { punchGrammar, TRADITION_NAMES } from './grammar.js?v=5';
-import { CORPUS } from './corpus.js?v=5';
-import { encodeDST } from './dst.js?v=5';
+import { GLYPHS } from './glyphs.js?v=6';
+import { chalkBoard } from './chalk.js?v=6';
+import { punchGrammar, TRADITION_NAMES } from './grammar.js?v=6';
+import { CORPUS } from './corpus.js?v=6';
+import { encodeDST } from './dst.js?v=6';
 
 // ═══════════════════════════════════════════════════════════════════════
 // The cloth: a stitch planner and a few fragment shaders that embroider an endless great-schema
@@ -2517,10 +2517,136 @@ function stitcher(dressing = null) {
       row.forEach((p, k) => move(p, k || i ? 3.6 : 0, silk, style));
     }
   };
+  // True topological over/under interlace crossing solver (pletenie / Celtic knotwork).
+  // Finds all geometric strand intersections, 2-colors crossings by BFS along
+  // each strand for strictly alternating over/under parity, carves shadowed
+  // tuck gaps in every under-strand, and sews over-bridges cleanly on top.
+  const interlace = (rawLoops, width = 7.5, silk = 0.96, style = 0, gap = width * 1.15) => {
+    const paths = rawLoops.map(p => dense(p, 4.2)).filter(p => p.length >= 3);
+    const arcS = paths.map(pts => {
+      const s = [0];
+      for (let i = 1; i < pts.length; i++) s.push(s[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+      return s;
+    });
+    const closed = paths.map(pts => Math.hypot(pts[0][0] - pts.at(-1)[0], pts[0][1] - pts.at(-1)[1]) < 6);
+    const crossings = [];
+    for (let a = 0; a < paths.length; a++) {
+      const pa = paths[a], na = pa.length - 1;
+      for (let b = a; b < paths.length; b++) {
+        const pb = paths[b], nb = pb.length - 1;
+        for (let i = 0; i < na; i++) {
+          const [x1, y1] = pa[i], [x2, y2] = pa[i + 1];
+          const jStart = a === b ? i + 4 : 0;
+          for (let j = jStart; j < nb; j++) {
+            if (a === b && closed[a] && i < 3 && j > na - 4) continue;
+            const [x3, y3] = pb[j], [x4, y4] = pb[j + 1];
+            const denom = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
+            if (Math.abs(denom) < 1e-6) continue;
+            const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / denom;
+            const u = -((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / denom;
+            if (t >= 0 && t <= 1 && u >= 0 && u <= 1) {
+              const sA = arcS[a][i] + t * (arcS[a][i + 1] - arcS[a][i]);
+              const sB = arcS[b][j] + u * (arcS[b][j + 1] - arcS[b][j]);
+              const near = crossings.some(c =>
+                (c.a === a && Math.abs(c.sA - sA) < 5) || (c.b === b && Math.abs(c.sB - sB) < 5));
+              if (!near) crossings.push({ a, b, sA, sB, overA: -1 });
+            }
+          }
+        }
+      }
+    }
+    if (!crossings.length) { for (const p of paths) ribbon(p, width, silk, style); return; }
+    const onPath = paths.map(() => []);
+    crossings.forEach((c, ci) => {
+      onPath[c.a].push({ ci, s: c.sA, side: 0 });
+      onPath[c.b].push({ ci, s: c.sB, side: 1 });
+    });
+    for (const list of onPath) list.sort((u, v) => u.s - v.s);
+    const adj = crossings.map(() => []);
+    for (let p = 0; p < paths.length; p++) {
+      const list = onPath[p], m = list.length;
+      for (let k = 0; k < m; k++) {
+        const nxt = k + 1 < m ? k + 1 : (closed[p] && m > 1 ? 0 : -1);
+        if (nxt < 0) continue;
+        const u = list[k], v = list[nxt];
+        // u and v must have opposite over/under status on strand p.
+        const sameRel = u.side === v.side ? 1 : 0; // 1 => overA[v] = 1 - overA[u], 0 => overA[v] = overA[u]
+        adj[u.ci].push([v.ci, sameRel]);
+        adj[v.ci].push([u.ci, sameRel]);
+      }
+    }
+    for (let ci = 0; ci < crossings.length; ci++) {
+      if (crossings[ci].overA >= 0) continue;
+      crossings[ci].overA = 1;
+      const q = [ci];
+      while (q.length) {
+        const cur = q.shift(), val = crossings[cur].overA;
+        for (const [nb, flip] of adj[cur]) {
+          if (crossings[nb].overA < 0) {
+            crossings[nb].overA = flip ? 1 - val : val;
+            q.push(nb);
+          }
+        }
+      }
+    }
+    const sampleArc = (pts, ss, a0, a1) => {
+      const out = [];
+      const L = ss.at(-1);
+      const clampS = (v) => Math.max(0, Math.min(L, v));
+      const interp = (sv) => {
+        sv = clampS(sv);
+        let lo = 0, hi = ss.length - 1;
+        while (lo + 1 < hi) { const mid = (lo + hi) >> 1; if (ss[mid] <= sv) lo = mid; else hi = mid; }
+        const span = ss[lo + 1] - ss[lo] || 1, u = (sv - ss[lo]) / span;
+        return [pts[lo][0] + u * (pts[lo + 1][0] - pts[lo][0]), pts[lo][1] + u * (pts[lo + 1][1] - pts[lo][1])];
+      };
+      const steps = Math.max(3, Math.ceil((a1 - a0) / 3.8));
+      for (let k = 0; k <= steps; k++) out.push(interp(a0 + (a1 - a0) * k / steps));
+      return out;
+    };
+    const overBridges = [];
+    for (let p = 0; p < paths.length; p++) {
+      const L = arcS[p].at(-1), cuts = [];
+      for (const item of onPath[p]) {
+        const c = crossings[item.ci];
+        const isOver = item.side === 0 ? c.overA === 1 : c.overA === 0;
+        if (!isOver) {
+          const lo = item.s - gap, hi = item.s + gap;
+          if (closed[p] && lo < 0) { cuts.push([0, hi], [L + lo, L]); }
+          else if (closed[p] && hi > L) { cuts.push([lo, L], [0, hi - L]); }
+          else cuts.push([Math.max(0, lo), Math.min(L, hi)]);
+        } else {
+          const lo = Math.max(0, item.s - gap * 1.2), hi = Math.min(L, item.s + gap * 1.2);
+          if (hi - lo > 4) overBridges.push(sampleArc(paths[p], arcS[p], lo, hi));
+        }
+      }
+      cuts.sort((u, v) => u[0] - v[0]);
+      const merged = [];
+      for (const iv of cuts) {
+        if (!merged.length || iv[0] > merged.at(-1)[1]) merged.push([...iv]);
+        else merged.at(-1)[1] = Math.max(merged.at(-1)[1], iv[1]);
+      }
+      let cur = 0;
+      for (const [lo, hi] of merged) {
+        if (lo - cur > 4.5) {
+          const seg = sampleArc(paths[p], arcS[p], cur, lo);
+          ribbon(seg, width, silk, style);
+          if (seg.length >= 2) run([seg.at(-2), seg.at(-1)], 2.4, 0.52, false, 1);
+        }
+        cur = Math.max(cur, hi);
+      }
+      if (L - cur > 4.5) {
+        const seg = sampleArc(paths[p], arcS[p], cur, L);
+        ribbon(seg, width, silk, style);
+      }
+    }
+    // Sew over-bridges strictly AFTER all under-strands so GPU relief & .dst order match.
+    for (const br of overBridges) ribbon(br, width, silk, style);
+  };
   return {
     tape, dress, sewText, at: () => last,
     move, run, samples, column, curvedSatin, couchedBar, bullion, bullionRing, splitStitch, chainStitch, longShortRibbon,
-    ring, braidRing, knot, glory, volute,
+    ring, braidRing, knot, glory, volute, interlace,
     pol, arc, spiral, curve, dense, ribbon, leaf, oval, disc, rosette, zig, ellipse, tatami,
   };
 }
@@ -2551,6 +2677,133 @@ const ZONE_TRADITIONS = [
 ];
 function zoneOf(x, y, part) {
   return Math.floor(chance(Math.floor(x / 6), Math.floor(y / 6), part, 53) * 4);
+}
+
+// Parse a printed Grift S-expression string into nested JS arrays/strings/numbers.
+function parseSexpr(src) {
+  const toks = src.match(/"(?:\\.|[^"\\])*"|\(|\)|[^\s()]+/g);
+  if (!toks) return null;
+  let pos = 0;
+  const read = () => {
+    if (pos >= toks.length) return null;
+    const t = toks[pos++];
+    if (t === '(') {
+      const list = [];
+      while (pos < toks.length && toks[pos] !== ')') list.push(read());
+      if (toks[pos] === ')') pos++;
+      return list;
+    }
+    if (t.startsWith('"')) { try { return JSON.parse(t); } catch { return t.slice(1, -1); } }
+    const n = Number(t);
+    return Number.isFinite(n) && t !== '' ? n : t;
+  };
+  return read();
+}
+
+// Compile a homoiconic Grift embroidery S-expression ("embroidery" (cmd ...) ...)
+// into a real stitch tape with full silk/linen/metal shading and Tajima .dst export.
+function punchSexpr(expr, x, y, part) {
+  if (!Array.isArray(expr) || String(expr[0]).toLowerCase() !== 'embroidery') return null;
+  const tools = stitcher();
+  const { column, ring, braidRing, leaf, knot, ribbon, interlace, pol, arc, samples, sewText } = tools;
+  const num = (v, d) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  let cmds = 0;
+  for (let i = 1; i < expr.length && i < 64; i++) {
+    const item = expr[i];
+    if (!Array.isArray(item) || !item.length) continue;
+    const op = String(item[0]).toLowerCase();
+    const st = clamp(Math.round(num(item.at(-1), 0)), 0, 3);
+    if (op === 'cross') {
+      const cx = clamp(num(item[1], 200), 60, 340), cy = clamp(num(item[2], 300), 80, 520);
+      const len = clamp(num(item[3], 92), 18, 155), w = clamp(num(item[4], 11), 3, 22);
+      const s = clamp(Math.round(num(item[5], 0)), 0, 3);
+      column([cx, cy - len], [cx, cy + len], w, 0, 0.97, s);
+      column([cx - len * 0.78, cy], [cx + len * 0.78, cy], w, 0, 0.97, s);
+      knot(cx, cy, Math.max(4, w * 0.55), s >= 2 ? 3 : 2);
+      cmds++;
+    } else if (op === 'ring') {
+      ring(clamp(num(item[1], 200), 50, 350), clamp(num(item[2], 300), 60, 540), clamp(num(item[3], 100), 12, 165), false, clamp(Math.round(num(item[4], 2)), 0, 3));
+      cmds++;
+    } else if (op === 'braid') {
+      braidRing(clamp(num(item[1], 200), 50, 350), clamp(num(item[2], 300), 60, 540), clamp(num(item[3], 115), 24, 165), clamp(Math.round(num(item[4], 2)), 0, 3));
+      cmds++;
+    } else if (op === 'star') {
+      const cx = clamp(num(item[1], 200), 60, 340), cy = clamp(num(item[2], 300), 80, 520);
+      const r = clamp(num(item[3], 82), 16, 155), pts = clamp(Math.round(num(item[4], 8)), 3, 16);
+      const s = clamp(Math.round(num(item[5], 0)), 0, 3);
+      for (let k = 0; k < pts; k++) {
+        const a = Math.PI / 2 + k * 2 * Math.PI / pts;
+        leaf([cx, cy], [cx + r * Math.cos(a), cy + r * Math.sin(a)], Math.max(5, r * 0.16), 0.96, s);
+      }
+      knot(cx, cy, 5.5, 3);
+      cmds++;
+    } else if (op === 'interlace') {
+      const cx = clamp(num(item[1], 200), 70, 330), cy = clamp(num(item[2], 300), 90, 510);
+      const r = clamp(num(item[3], 76), 24, 130), lobes = clamp(Math.round(num(item[4], 4)), 3, 6);
+      const s = clamp(Math.round(num(item[5], 0)), 0, 3);
+      const loops = [];
+      for (let k = 0; k < lobes; k++) {
+        const a = Math.PI / 2 + k * 2 * Math.PI / lobes;
+        loops.push(arc(cx + r * 0.56 * Math.cos(a), cy + r * 0.56 * Math.sin(a), r * 0.68, 0, 2 * Math.PI, 44));
+      }
+      interlace(loops, 7.2, 0.96, s);
+      cmds++;
+    } else if (op === 'leaf') {
+      leaf([clamp(num(item[1], 200), 30, 370), clamp(num(item[2], 240), 40, 560)],
+           [clamp(num(item[3], 200), 30, 370), clamp(num(item[4], 360), 40, 560)],
+           clamp(num(item[5], 10), 3, 24), 0.96, clamp(Math.round(num(item[6], 0)), 0, 3));
+      cmds++;
+    } else if (op === 'column') {
+      column([clamp(num(item[1], 140), 30, 370), clamp(num(item[2], 300), 40, 560)],
+             [clamp(num(item[3], 260), 30, 370), clamp(num(item[4], 300), 40, 560)],
+             clamp(num(item[5], 9), 3, 20), 0, 0.96, clamp(Math.round(num(item[6], 0)), 0, 3));
+      cmds++;
+    } else if (op === 'knot') {
+      knot(clamp(num(item[1], 200), 30, 370), clamp(num(item[2], 300), 40, 560), clamp(num(item[3], 6), 2.5, 16), clamp(Math.round(num(item[4], 3)), 0, 3));
+      cmds++;
+    } else if (op === 'pol') {
+      const cx = clamp(num(item[1], 200), 60, 340), cy = clamp(num(item[2], 300), 80, 520);
+      const r = clamp(num(item[3], 90), 16, 155), sides = clamp(Math.round(num(item[4], 6)), 3, 12);
+      ribbon(samples(sides, t => pol(r, Math.PI / 2 + t * 2 * Math.PI, cx, cy)), 6.5, 0.96, st);
+      cmds++;
+    } else if (op === 'text' && typeof item[1] === 'string') {
+      sewText(item[1].toUpperCase(), clamp(num(item[2], 200), 60, 340), clamp(num(item[3], 455), 70, 540), clamp(num(item[4], 28), 14, 52), 280, clamp(Math.round(num(item[5], 0)), 0, 3), 1.25);
+      cmds++;
+    }
+  }
+  if (!cmds) return null;
+  const borders = punchBorders(x, y, part, true);
+  const design = placed(tools.tape, 0.86, EDGE + 28, EDGE + 42);
+  if (borders.length && design.length && !design[0].width) design[0].from = borders.at(-1).to;
+  const count = borders.length + design.length;
+  const moves = new Float32Array(7 * count), clock = new Float64Array(count + 1);
+  const densAcc = new Float32Array(96);
+  let i = 0, sewnCount = 0;
+  for (const tape of [borders, design]) for (const s of tape) {
+    const [x0, y0] = s.from, [x1, y1] = s.to, w = s.width, st = s.style || 0;
+    moves.set([x0, y0, x1, y1, w, s.silk, st], i * 7);
+    clock[i + 1] = clock[i] + s.beats;
+    if (w > 0) {
+      sewnCount++;
+      const gx = Math.floor(((x0 + x1) * 0.5) / 50), gy = Math.floor(((y0 + y1) * 0.5) / 50);
+      if (gx >= 0 && gx < 8 && gy >= 0 && gy < 12) densAcc[gy * 8 + gx] += Math.hypot(x1 - x0, y1 - y0) * w * (st >= 2 ? 1.8 : 1.0);
+    }
+    i++;
+  }
+  const density = new Uint8Array(96);
+  for (let k = 0; k < 96; k++) density[k] = Math.min(255, Math.round(densAcc[k] / 36));
+  return {
+    moves, clock, ore: 1, density,
+    meta: {
+      name: 'Grift Lisp Embroidery',
+      technique: `${cmds} homoiconic S-expr forms`,
+      layout: 'Custom REPL Panel',
+      zone: 'Grift',
+      oreName: 'gold',
+      stitches: sewnCount,
+    },
+  };
 }
 
 // Punch one of the MAP-Elites curated vestment motifs from the compiled corpus,
@@ -5122,7 +5375,10 @@ function embroidery(press, wake) {
       }
       if (!slot.tape) { ready = false; continue; }
       slot.sew ??= hoop(slot.tape, press(index, slot.tape));
-      const needle = slot.sew(sewn(seconds, since, x, y, half));
+      const prog = slot.replayStart !== undefined
+        ? (still ? 1 : Math.max(0, Math.min(1, (seconds - slot.replayStart) / 18)))
+        : sewn(seconds, since, x, y, half);
+      const needle = slot.sew(prog);
       addresses.set([x, y, needle ? needle.lift : -1, slot.tape.ore], k);
       if (needle) {
         heads.set([...needle.anchor, ...needle.tip], k);
@@ -5135,6 +5391,37 @@ function embroidery(press, wake) {
     return { addresses, heads, styles, heard, ready };
   };
   sew.stop = stop;
+  sew.replay = (px, py, part, nowSec) => {
+    const plan = laidOut(px, py, part);
+    const coords = plan.span >= 3
+      ? (() => { const bx = Math.floor(px / 2) * 2, by = Math.floor(py / 2) * 2; return [[bx, by], [bx + 1, by], [bx, by + 1], [bx + 1, by + 1]]; })()
+      : plan.span > 0
+        ? (() => { const by = Math.floor(py / 2) * 2; return [[px, by], [px, by + 1]]; })()
+        : [[px, py]];
+    for (const [cx, cy] of coords) {
+      if (cx < -HALF_COL || cx > HALF_COL) continue;
+      const idx = ((cy % ROWS + ROWS) % ROWS) * COLUMNS + cx + HALF_COL;
+      const slot = slots[idx];
+      if (slot && slot.x === cx && slot.y === cy && slot.part === part && slot.tape) {
+        slot.sew = null;
+        slot.replayStart = nowSec;
+      }
+    }
+    return plan.span;
+  };
+  sew.inject = (px, py, part, tape, nowSec) => {
+    if (px < -HALF_COL || px > HALF_COL) return false;
+    const idx = ((py % ROWS + ROWS) % ROWS) * COLUMNS + px + HALF_COL;
+    slots[idx] = { index: idx, x: px, y: py, part, tape, sew: null, replayStart: nowSec, custom: true };
+    return true;
+  };
+  sew.tapeAt = (px, py, part) => {
+    if (px >= -HALF_COL && px <= HALF_COL) {
+      const slot = slots[((py % ROWS + ROWS) % ROWS) * COLUMNS + px + HALF_COL];
+      if (slot && slot.x === px && slot.y === py && slot.part === part && slot.tape) return slot.tape;
+    }
+    return null;
+  };
   sew.densityAt = (cx, cy) => {
     const u0 = cx + EDGE / 400, v0 = (cy + EDGE / 400) / 1.5;
     const px = Math.floor(u0), py = Math.floor(v0);
@@ -5660,18 +5947,27 @@ void main() {
   colour = probe > 0.5 ? KNOWN : vec4(s, 1.0);
 }`;
 
-const BLUR = `// A Gaussian blur along one axis, five reads for nine taps.
+const BLUR = `// A Gaussian blur along one axis, plus whisper-fine diagonal micro-diffraction
+// cross-glints on only the hottest gold/silver bullion peaks.
 uniform vec2 axis;
 void main() {
   vec2 uv = gl_FragCoord.xy / size, d = axis / size;
-  vec3 s = texture(scene, uv).rgb * 0.2270270
+  vec3 c0 = texture(scene, uv).rgb;
+  vec3 s = c0 * 0.2270270
          + (texture(scene, uv + d * 1.3846154).rgb + texture(scene, uv - d * 1.3846154).rgb) * 0.3162162
          + (texture(scene, uv + d * 3.2307692).rgb + texture(scene, uv - d * 3.2307692).rgb) * 0.0702703;
+  // Optical 4-point diffraction streaks strictly on hot metallic bullion peaks.
+  vec2 diagA = vec2(d.x + d.y, d.y - d.x) * 2.2;
+  vec2 diagB = vec2(d.x - d.y, d.x + d.y) * 2.2;
+  vec3 hot = max(texture(scene, uv + diagA).rgb, texture(scene, uv - diagA).rgb)
+           + max(texture(scene, uv + diagB).rgb, texture(scene, uv - diagB).rgb);
+  float peak = max(hot.r, max(hot.g, hot.b));
+  s += hot * smoothstep(1.15, 2.35, peak) * vec3(0.14, 0.12, 0.09);
   colour = probe > 0.5 ? KNOWN : vec4(s, 1.0);
 }`;
 
-const FINAL = `// The picture: the glow added, whisper-subtle candle dust motes, the corners
-// darkened, and the light fitted to the screen.
+const FINAL = `// The picture: micro-contrast sharpening, warm halation, curl-noise incense
+// smoke (ladan) catching the candle beam, dust motes, and deep-velvet filmic curve.
 uniform sampler2D glow;
 uniform float time;
 uniform vec2 candleUv;
@@ -5688,6 +5984,34 @@ float moteLayer(vec2 uv, float scale, float seed, float speed) {
   return smoothstep(0.085, 0.012, r) * twinkle;
 }
 
+float sHash(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+float sNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(sHash(i), sHash(i + vec2(1.0, 0.0)), f.x),
+             mix(sHash(i + vec2(0.0, 1.0)), sHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+// Divergence-free curl-warped wispy incense plume lit by forward Mie scattering.
+float incense(vec2 uv, float asp) {
+  vec2 p = vec2((uv.x - candleUv.x - 0.04) * asp, uv.y);
+  vec2 q = p * vec2(2.6, 1.55) - vec2(0.0, time * 0.095);
+  // Analytic 2D curl displacement from smooth potential.
+  float e = 0.14;
+  float nX = sNoise(q + vec2(e, 0.0)) - sNoise(q - vec2(e, 0.0));
+  float nY = sNoise(q + vec2(0.0, e)) - sNoise(q - vec2(0.0, e));
+  vec2 curl = vec2(nY, -nX) * 1.45;
+  float w1 = sNoise(q * 1.7 + curl + vec2(1.3, -time * 0.06));
+  float w2 = sNoise(q * 3.3 - curl * 0.7 + vec2(7.1, -time * 0.11));
+  float ribbon = exp(-abs(p.x + (w1 - 0.5) * 0.48) * 5.2);
+  float wisps = smoothstep(0.38, 0.84, 0.65 * w1 + 0.35 * w2) * ribbon;
+  float vertical = smoothstep(0.0, 0.28, uv.y) * smoothstep(1.05, 0.35, uv.y);
+  return wisps * vertical;
+}
+
 void main() {
   vec2 uv = gl_FragCoord.xy / size, px = 1.0 / size;
   vec3 center = texture(scene, uv).rgb;
@@ -5700,12 +6024,14 @@ void main() {
   vec3 bloom = texture(glow, uv).rgb;
   // Warm optical candle halation on intense silk & metallic bullion highlights.
   vec3 seenAs = sharp + bloom * vec3(0.42, 0.35, 0.27);
-  // Whisper-subtle rising candle dust motes in the warm candle light cone.
+  // Whisper-subtle rising candle dust motes & curl-noise incense in the candle cone.
   float asp = size.x / max(size.y, 1.0);
   vec2 aspectUv = vec2(uv.x * asp, uv.y);
-  float cone = exp(-length((uv - candleUv) * vec2(asp, 1.0)) * 1.85);
+  float cone = exp(-length((uv - candleUv) * vec2(asp, 1.0)) * 1.75);
   float motes = moteLayer(aspectUv, 6.5, 1.7, 0.032) + 0.65 * moteLayer(aspectUv, 11.5, 9.3, 0.022);
+  float smoke = incense(uv, asp);
   seenAs += vec3(1.0, 0.87, 0.66) * motes * cone * 0.16;
+  seenAs += vec3(0.96, 0.86, 0.72) * smoke * cone * 0.068;
   vec2 v = uv - 0.5;
   seenAs *= 1.04 - 0.78 * dot(v, v);
   // Filmic curve with gentle highlight desaturation: keeps black wool velvety black
@@ -6050,7 +6376,7 @@ function glCloth(canvas, lost, insist, look) {
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, CW, CH, 0, gl.RGBA, gl.FLOAT, clothTexData);
 
   let prevPtrPx = 0, prevPtrPy = 0;
-  const stepCloth = (seconds, clothSec, ptrClientX, ptrClientY, substeps = 2, densityAt = null) => {
+  const stepCloth = (seconds, clothSec, ptrClientX, ptrClientY, substeps = 2, densityAt = null, needles = null) => {
     // Pointer position in p-space and brush velocity.
     const asp = Math.max(0.5, window.innerWidth / Math.max(1, window.innerHeight));
     const ppx = ptrClientX * 0.5 * Math.min(asp, DOMAIN_X);
@@ -6058,6 +6384,7 @@ function glCloth(canvas, lost, insist, look) {
     const pvx = ppx - prevPtrPx, pvy = ppy - prevPtrPy;
     prevPtrPx = ppx; prevPtrPy = ppy;
     const pSpeed = Math.min(0.18, Math.hypot(pvx, pvy));
+    const nNeedles = needles ? needles.length : 0;
 
     const driftX = 0.5 + 0.2 * Math.sin(clothSec * 0.017);
     const driftY = clothSec * SCROLL;
@@ -6109,6 +6436,14 @@ function glCloth(canvas, lost, insist, look) {
             const r2 = dx * dx + dy * dy;
             if (r2 < 0.14) {
               f -= pSpeed * 0.055 * Math.exp(-r2 / 0.024);
+            }
+          }
+          // Live needle-plunge dimples: plunging needles pull the wool taut during cinch.
+          for (let ni = 0; ni < nNeedles; ni += 3) {
+            const dx = px - needles[ni], dy = py - needles[ni + 1];
+            const r2 = dx * dx + dy * dy;
+            if (r2 < 0.011) {
+              f -= needles[ni + 2] * Math.exp(-r2 / 0.0016);
             }
           }
           const next = c + (c - clothPrev[k]) * 0.945 + f;
@@ -6262,7 +6597,28 @@ function glCloth(canvas, lost, insist, look) {
     candleX += (tgtCx - candleX) * 0.12;
     candleY += (tgtCy - candleY) * 0.12;
     const pal = PALETTES[look.palette];
-    if (!still) stepCloth(seconds, clothSec, ptrX, ptrY, 2, sew.densityAt);
+    if (!still) {
+      // Collect plunging needles in Verlet p-space so each stitch physically dimples the wool.
+      const camX = field * asp * look.panX + driftX, camY = -field * look.panY + driftY;
+      const stretch = Math.min(1, 2.30 / Math.max(asp, 0.25));
+      const needles = [];
+      for (let hi = 0; hi < HOOPS; hi++) {
+        const k = hi * 4;
+        const lift = hoops.addresses[k + 2];
+        if (lift < 0) continue;
+        const phase = hoops.styles[hi] - Math.floor(hoops.styles[hi]);
+        if (phase < 0.42 || phase > 0.88) continue;
+        const cinch = Math.sin(Math.PI * (phase - 0.42) / 0.46);
+        const cx = hoops.addresses[k] + (hoops.heads[k + 2] - EDGE) / 400;
+        const cy = hoops.addresses[k + 1] * 1.5 + (hoops.heads[k + 3] - EDGE) / 400;
+        const npx = ((cx - camX) / viewField) * stretch;
+        const npy = (cy - camY) / viewField;
+        if (Math.abs(npx) < DOMAIN_X * 0.5 && Math.abs(npy) < DOMAIN_Y * 0.5) {
+          needles.push(npx, npy, 0.016 * cinch);
+        }
+      }
+      stepCloth(seconds, clothSec, ptrX, ptrY, 2, sew.densityAt, needles);
+    }
     gl.useProgram(programs.light.program);
     gl.uniform2f(programs.light.at('pointer'), ptrX, ptrY);
     gl.uniform2f(programs.light.at('candleXY'), candleX, candleY);
@@ -6378,12 +6734,62 @@ function glCloth(canvas, lost, insist, look) {
       return [Math.floor(cx + EDGE / 400), Math.floor((cy + EDGE / 400) / 1.5)];
     },
     panelMeta(px, py) { return sew.metaAt(px, py, part); },
+    panelTape(px, py) { return sew.tapeAt(px, py, part); },
+    replay(px, py) { return sew.replay(px, py, part, clothSec); },
+    injectCustom(px, py, tape) { return sew.inject(px, py, part, tape, clothSec); },
     centerPanel() { return this.panelAt(0, 0); },
   };
 }
 
 // Export any panel's stitch tape as a spec-compliant Tajima .dst binary.
-export function exportPanelDST(x, y, part = 0) {
+// When `wholeSpan` is true (default), 1x2 Calvary cartouches and 2x2 monumental
+// spanning icons are assembled across all their hoops into one complete .dst file.
+export function exportPanelDST(x, y, part = 0, wholeSpan = true, customTape = null) {
+  if (customTape) return encodeDST(customTape, `GS_GRIFT_${x}_${y}`);
+  const plan = wholeSpan ? laidOut(x, y, part) : { span: 0 };
+  if (plan.span >= 3) {
+    const bx = Math.floor(x / 2) * 2, by = Math.floor(y / 2) * 2;
+    const parts = [];
+    let total = 0;
+    for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+      const m = digitise({ x: bx + dx, y: by + dy, part }).moves;
+      parts.push([m, dx * 400, dy * 600]);
+      total += m.length;
+    }
+    const moves = new Float32Array(total);
+    let off = 0;
+    for (const [m, ox, oy] of parts) {
+      for (let i = 0; i < m.length; i += 7) {
+        moves[off++] = (m[i] + ox) * 0.5;
+        moves[off++] = (m[i + 1] + oy) * 0.5;
+        moves[off++] = (m[i + 2] + ox) * 0.5;
+        moves[off++] = (m[i + 3] + oy) * 0.5;
+        moves[off++] = m[i + 4] * 0.5;
+        moves[off++] = m[i + 5];
+        moves[off++] = m[i + 6];
+      }
+    }
+    return encodeDST({ moves }, `GS_2X2_${bx}_${by}`);
+  }
+  if (plan.span === 1 || plan.span === 2) {
+    const by = Math.floor(y / 2) * 2;
+    const m0 = digitise({ x, y: by, part }).moves;
+    const m1 = digitise({ x, y: by + 1, part }).moves;
+    const moves = new Float32Array(m0.length + m1.length);
+    let off = 0;
+    for (const [m, oy] of [[m0, 0], [m1, 600]]) {
+      for (let i = 0; i < m.length; i += 7) {
+        moves[off++] = m[i] * 0.5 + 100;
+        moves[off++] = (m[i + 1] + oy) * 0.5;
+        moves[off++] = m[i + 2] * 0.5 + 100;
+        moves[off++] = (m[i + 3] + oy) * 0.5;
+        moves[off++] = m[i + 4] * 0.5;
+        moves[off++] = m[i + 5];
+        moves[off++] = m[i + 6];
+      }
+    }
+    return encodeDST({ moves }, `GS_1X2_${x}_${by}`);
+  }
   const tape = digitise({ x, y, part });
   return encodeDST(tape, `GS_P${part}_${x}_${y}`);
 }
@@ -6459,7 +6865,9 @@ export function startCloth(foley) {
     hudTimer = setTimeout(() => hud.classList.remove('show'), 2000);
   };
   const downloadDST = (px, py) => {
-    const dst = exportPanelDST(px, py, effectivePart());
+    const custom = cloth?.panelTape?.(px, py);
+    const isCustom = custom?.meta?.zone === 'Grift';
+    const dst = exportPanelDST(px, py, effectivePart(), true, isCustom ? custom : null);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([dst], { type: 'application/octet-stream' }));
     a.download = `great-schema-s${look.seed}-p${tab}_${px}_${py}.dst`;
@@ -6499,12 +6907,31 @@ export function startCloth(foley) {
     const tech = document.createElement('div');
     tech.className = 'insp-tech';
     tech.textContent = `${m.technique} · ${m.stitches.toLocaleString()} stitches · (${px}, ${py}) #${look.seed}`;
+    const actions = document.createElement('div');
+    actions.className = 'insp-actions';
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'insp-dst';
-    btn.textContent = 'Download Tajima .dst';
+    btn.textContent = m.layout.startsWith('2×2') ? 'Download Whole 2×2 .dst'
+      : m.layout.startsWith('1×2') ? 'Download Whole 1×2 .dst' : 'Download Tajima .dst';
     btn.addEventListener('click', () => downloadDST(px, py));
-    inspectEl.append(head, sub, tech, btn);
+    actions.append(btn);
+    if (cloth.replay) {
+      const rep = document.createElement('button');
+      rep.type = 'button';
+      rep.className = 'insp-replay';
+      rep.textContent = 'Watch it sew';
+      rep.addEventListener('click', () => {
+        const sp = cloth.replay(px, py);
+        look.paused = false;
+        look.speed = 1;
+        if (sp >= 3) focus(Math.max(minZoom(), 0.72), 0, 0);
+        else if (look.zoom < 1.2) focus(1.45, 0, 0);
+        flash(`Re-sewing ${m.name}`);
+      });
+      actions.append(rep);
+    }
+    inspectEl.append(head, sub, tech, actions);
     inspectEl.classList.add('show');
     hideHelp();
   };
@@ -6698,8 +7125,23 @@ export function startCloth(foley) {
   });
 
   setView(look.watching);
-  return (index) => {
+  const api = (index) => {
     tab = index;
     cloth.setPart(effectivePart());
   };
+  // Homoiconic Grift Lisp-to-Embroidery bridge: sew any S-expression ("embroidery" ...)
+  // directly into the centered hoop behind the page!
+  api.sewSexpr = (text) => {
+    const expr = parseSexpr(text);
+    if (!expr || !Array.isArray(expr) || String(expr[0]).toLowerCase() !== 'embroidery') return null;
+    const [px, py] = cloth.centerPanel();
+    const tape = punchSexpr(expr, px, py, effectivePart());
+    if (!tape || !cloth.injectCustom) return null;
+    cloth.injectCustom(px, py, tape);
+    look.paused = false;
+    cloth.redraw();
+    if (look.watching) openInspect(px, py);
+    return tape.meta;
+  };
+  return api;
 }

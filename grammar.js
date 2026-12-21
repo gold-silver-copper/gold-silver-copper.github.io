@@ -666,7 +666,7 @@ function grammarSanctuary(g, tools) {
 // ── Tradition 5: Caucasian, Celtic & Byzantine Knotwork ─────────────────────
 function grammarKnotwork(g, tools) {
   const [fam, bezel, spandrels, centerStyle, _a, _b, metal] = [g[1], g[2], g[3], g[4], g[5], g[6], g[9]];
-  const { samples, column, ribbon, leaf, disc, knot, ring, braidRing, bullionRing, splitStitch, rosette, pol, arc } = tools;
+  const { samples, column, ribbon, interlace, leaf, disc, knot, ring, braidRing, bullionRing, splitStitch, rosette, pol, arc } = tools;
   const ms = metal ? 3 : 2;
 
   if (fam === 0) {
@@ -683,44 +683,50 @@ function grammarKnotwork(g, tools) {
     bullionRing(CX, CY, 14, ms);
     knot(CX, CY, 5.6, ms);
   } else if (fam === 1) {
-    // Solomon's Endless Interlaced Knot (4 overlapping elliptical bands with over-under)
-    const drawLoop = (rx, ry, rot, a0, a1, n = 48) => {
+    // Solomon's Endless Interlaced Knot (true topological alternating over/under weave)
+    const makeLoop = (rx, ry, rot, n = 60) => {
       const c = Math.cos(rot), s = Math.sin(rot);
-      ribbon(samples(n, t => {
-        const a = a0 + (a1 - a0) * t, u = rx * Math.cos(a), v = ry * Math.sin(a);
+      return samples(n, t => {
+        const a = TAU * t, u = rx * Math.cos(a), v = ry * Math.sin(a);
         return [CX + u * c - v * s, CY + u * s + v * c];
-      }), 8.5, 0.96, 0);
+      });
     };
-    drawLoop(118, 52, 0, 0, TAU);
-    drawLoop(52, 118, 0, 0, TAU);
-    drawLoop(112, 46, Math.PI / 4, 0, TAU);
-    drawLoop(46, 112, Math.PI / 4, 0, TAU);
-    // Over-under patches
-    for (const a of [0.55, Math.PI + 0.55]) drawLoop(118, 52, 0, a - 0.35, a + 0.35, 10);
-    for (const a of [-0.55, Math.PI - 0.55]) drawLoop(52, 118, 0, a - 0.35, a + 0.35, 10);
+    const loops = [
+      makeLoop(118, 52, 0),
+      makeLoop(52, 118, 0),
+      makeLoop(112, 46, Math.PI / 4),
+      makeLoop(46, 112, Math.PI / 4),
+    ];
+    if (interlace) interlace(loops, 8.2, 0.96, 0);
+    else for (const lp of loops) ribbon(lp, 8.2, 0.96, 0);
     bullionRing(CX, CY, 18, ms);
     knot(CX, CY, 6.5, ms);
   } else if (fam === 2) {
-    // Quincunx Five-Ring Interlace
+    // Quincunx Five-Ring Interlace (true topological over/under ring weave)
     const r0 = 76, r1 = 56, dx = 74, dy = 96;
+    const loops = [arc(CX, CY, r0, 0, TAU, 56)];
     for (const q of [-1, 1]) for (const v of [-1, 1]) {
       const cx = CX + q * dx, cy = CY + v * dy;
-      ribbon(arc(cx, cy, r1, 0, TAU, 48), 7.0, 0.94, 0);
+      loops.push(arc(cx, cy, r1, 0, TAU, 48));
       for (let i = 0; i < 4; i++) leaf(pol(6, i * Math.PI / 2, cx, cy), pol(32, i * Math.PI / 2, cx, cy), 7.5, 0.95, 0);
       knot(cx, cy, 4.8, ms);
     }
-    ribbon(arc(CX, CY, r0, 0, TAU, 56), 7.8, 0.97, 0);
+    if (interlace) interlace(loops, 7.2, 0.95, 0);
+    else for (const lp of loops) ribbon(lp, 7.2, 0.95, 0);
     rosette(CX, CY, 36, 8, Math.PI / 8, ms);
     bullionRing(CX, CY, 12, ms);
   } else {
-    // Celtic Triquetra / Quatrefoil Endless Knotwork
+    // Celtic Triquetra / Quatrefoil Endless Knotwork (true over/under interlace)
     const lobes = (centerStyle % 2) ? 4 : 3;
+    const loops = [];
     for (let i = 0; i < lobes; i++) {
       const a = Math.PI / 2 + i * TAU / lobes;
       const cx = CX + 54 * Math.cos(a), cy = CY + 54 * Math.sin(a);
-      ribbon(arc(cx, cy, 62, 0, TAU, 44), 7.5, 0.96, 0);
+      loops.push(arc(cx, cy, 62, 0, TAU, 48));
       knot(cx, cy, 5.0, ms);
     }
+    if (interlace) interlace(loops, 7.5, 0.96, 0);
+    else for (const lp of loops) ribbon(lp, 7.5, 0.96, 0);
     braidRing(CX, CY, 124, 2);
     bullionRing(CX, CY, 16, ms);
     knot(CX, CY, 6.0, ms);

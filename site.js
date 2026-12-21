@@ -2,7 +2,7 @@
 // embroidered cloth behind them is cloth.js. The Ruthenian tab is a site of
 // its own, Slovnik, at ./ruthenian/.
 
-import { startCloth } from './cloth.js?v=5';
+import { startCloth } from './cloth.js?v=6';
 
 const TABS = ['home', 'grift', 'linguistics', 'ratatui'];
 // Which cloth each tab hangs. 2 is Slovnik's, at ./ruthenian/.
@@ -59,7 +59,7 @@ function startTabs(setPart) {
 // in time is ended and replaced, which is the only way to stop it.
 // ═══════════════════════════════════════════════════════════════════════
 
-function startRepl() {
+function startRepl(onResult) {
   const PATIENCE = 5000;
   const log = document.getElementById('repl-log');
   const form = document.getElementById('repl-form');
@@ -109,6 +109,7 @@ function startRepl() {
       clearTimeout(waiting.timer);
       waiting = null;
       say(data.ok ? 'out' : 'err', data.text);
+      if (data.ok && onResult) onResult(data.text, say);
       next();
     };
     worker.onerror = (event) => say('err', `grift could not start: ${event.message || 'the worker failed'}`);
@@ -356,7 +357,10 @@ function startIson() {
 
 // ═══════════════════════════════════════════════════════════════════════
 
-onFirstOpen.grift = startRepl;
+onFirstOpen.grift = () => startRepl((text, say) => {
+  const sewn = setPart.sewSexpr?.(text);
+  if (sewn) say('note', `sewn onto the robe (${sewn.stitches.toLocaleString()} stitches) — click Embroidery to watch or download .dst.`);
+});
 onFirstOpen.ratatui = () => {
   const terminal = document.getElementById('tui');
   terminal.src = terminal.dataset.src;
