@@ -2,7 +2,7 @@
 // embroidered cloth behind them is cloth.js. The Ruthenian tab is a site of
 // its own, Slovnik, at ./ruthenian/.
 
-import { startCloth } from './cloth.js?v=7';
+import { startCloth } from './cloth.js?v=8';
 
 const TABS = ['home', 'grift', 'linguistics', 'ratatui'];
 // Which cloth each tab hangs. 2 is Slovnik's, at ./ruthenian/.

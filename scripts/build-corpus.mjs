@@ -45,6 +45,10 @@ const RANGES = [
   [4, 3, 3, 2, 2, 2], // 5: Sacred Knotwork & Wheel
   [6, 4, 3, 3, 2, 2], // 6: Inscribed Liturgical Seal
   [4, 3, 3, 3, 2, 2], // 7: Celestial & Angelic Emblem
+  [3, 3, 3, 3, 2, 2], // 8: Six-Winged Seraph Plumes
+  [4, 3, 3, 3, 2, 2], // 9: Byzantine Girih Interlace
+  [3, 2, 3, 2, 2, 2], // 10: Kokoshnik & Panikadilo
+  [6, 3, 3, 2, 2, 2], // 11: Illuminated Vyaz Cartouche
 ];
 
 function randomGenome(T) {
@@ -112,10 +116,11 @@ function tryCandidate(g) {
 }
 
 const t0 = performance.now();
-// Phase 1: structured exploration across all 8 traditions (6,000 candidates)
-for (let i = 0; i < 6000; i++) tryCandidate(randomGenome(i % 8));
-// Phase 2: MAP-Elites mutation & refinement (6,000 candidates)
-for (let i = 0; i < 6000; i++) {
+const NTRAD = RANGES.length;
+// Phase 1: structured exploration across all 12 traditions (9,600 candidates)
+for (let i = 0; i < 9600; i++) tryCandidate(randomGenome(i % NTRAD));
+// Phase 2: MAP-Elites mutation & refinement (7,200 candidates)
+for (let i = 0; i < 7200; i++) {
   const pool = [...archive.values()];
   if (!pool.length) break;
   const parent = pool[rint(pool.length)].genome;
@@ -137,13 +142,13 @@ for (const entry of archive.values()) {
 verified.sort((a, b) => a.genome[0] - b.genome[0] || b.score - a.score);
 const dt = ((performance.now() - t0) / 1000).toFixed(2);
 
-const byTrad = Array(8).fill(0);
+const byTrad = Array(NTRAD).fill(0);
 for (const e of verified) byTrad[e.genome[0]]++;
 console.log(`\nMAP-Elites QD search finished in ${dt}s:`);
 console.log(`  Evaluated: ${stats.evaluated}, Passed critics: ${stats.passed}, Rejected: ${stats.rejected}, DST failed: ${dstFailed}`);
 console.log(`  Top rejection reasons:`, [...stats.reasons.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6));
-console.log(`  Verified elites shipped: ${verified.length} / 768 niches`);
-for (let t = 0; t < 8; t++) console.log(`    T${t} ${TRADITION_NAMES[t].padEnd(28)}: ${byTrad[t]} elites`);
+console.log(`  Verified elites shipped: ${verified.length}`);
+for (let t = 0; t < NTRAD; t++) console.log(`    T${String(t).padStart(2)} ${TRADITION_NAMES[t].padEnd(28)}: ${byTrad[t]} elites`);
 
 const genomes = verified.map(v => v.genome);
 const outJs =
@@ -154,9 +159,9 @@ const outJs =
 fs.writeFileSync('corpus.js', outJs);
 console.log(`Wrote corpus.js: ${genomes.length} elites, ${(outJs.length / 1024).toFixed(1)} KB`);
 
-// Dump 32 sampled elites (4 per tradition) for visual contact-sheet inspection.
+// Dump sampled elites (4 per tradition) for visual contact-sheet inspection.
 const sample = [];
-for (let t = 0; t < 8; t++) {
+for (let t = 0; t < NTRAD; t++) {
   const ts = verified.filter(v => v.genome[0] === t);
   const picks = [0, Math.floor(ts.length * 0.33), Math.floor(ts.length * 0.66), Math.max(0, ts.length - 1)];
   for (const idx of picks) {

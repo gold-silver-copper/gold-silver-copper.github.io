@@ -11,6 +11,10 @@ export const TRADITION_NAMES = [
   'Sacred Knotwork & Wheel',
   'Inscribed Liturgical Seal',
   'Celestial & Angelic Emblem',
+  'Six-Winged Seraph Plumes',
+  'Byzantine Girih Interlace',
+  'Kokoshnik & Panikadilo',
+  'Illuminated Vyaz Cartouche',
 ];
 
 const TAU = 2 * Math.PI;
@@ -942,8 +946,351 @@ function grammarCelestial(g, tools) {
   }
 }
 
+// ── Tradition 8: Six-Winged Seraph & Tetramorph Plumes ──────────────────────
+function grammarSeraph(g, tools) {
+  const [arch, featherN, ocelli, nimbus, crown, metal] = [g[1] % 3, 4 + (g[2] % 3), g[3] % 3, g[4] % 3, g[5] % 2, g[9]];
+  const { samples, column, ribbon, leaf, knot, ring, braidRing, bullionRing, splitStitch, longShortRibbon, pol, arc } = tools;
+  const ms = metal ? 3 : 2;
+  const plumeFan = (x0, y0, baseAng, spread, len, count, bendSign) => {
+    for (let k = 0; k < count; k++) {
+      const u = count > 1 ? k / (count - 1) - 0.5 : 0;
+      const a = baseAng + u * spread;
+      const L = len * (1 - 0.16 * Math.abs(u * 2));
+      const root = pol(18 + Math.abs(u) * 14, a, x0, y0);
+      const tip = pol(L, a, x0, y0);
+      leaf(root, tip, Math.max(5.0, 9.5 - count * 0.5), 0.96, 0, bendSign * (8 + 8 * u));
+      splitStitch(samples(7, t => pol(22 + (L - 30) * t, a, x0, y0)), 2.2, 0.9, k === Math.floor(count / 2) ? ms : 1);
+      if (ocelli > 0 && (k === Math.floor(count / 2) || (ocelli === 2 && k % 2 === 0))) {
+        const ep = pol(L * 0.72, a, x0, y0);
+        knot(ep[0], ep[1], 3.2, ms);
+      }
+    }
+  };
+
+  if (arch === 0) {
+    // Classic Six-Winged Seraph (Shestikrylyi) with layered feathered plumes
+    for (const q of [-1, 1]) {
+      plumeFan(CX + q * 14, CY + 24, Math.PI / 2 - q * 0.42, 0.55, 162, featherN, -q);
+      plumeFan(CX + q * 22, CY + 6, q > 0 ? 0.10 : Math.PI - 0.10, 0.48, 126, Math.max(3, featherN - 1), q);
+      plumeFan(CX + q * 14, CY - 22, -Math.PI / 2 + q * 0.40, 0.52, 162, featherN, q);
+    }
+    bullionRing(CX, CY + 8, 34, ms);
+    ring(CX, CY + 8, 22, false, 0);
+    knot(CX, CY + 8, 6.2, ms);
+    for (const q of [-1, 1]) knot(CX + q * 10, CY + 12, 2.8, 0);
+  } else if (arch === 1) {
+    // Outstretched Cherubim Cathedral Wings framing radiant cross & fiery wheel
+    for (const q of [-1, 1]) {
+      for (let k = 0; k < featherN + 1; k++) {
+        const u = k / featherN;
+        const p0 = [CX + q * (18 + u * 18), CY - 34 + u * 44];
+        const p1 = [CX + q * (134 - u * 36), CY - 10 + u * 168];
+        const mid = [CX + q * (96 - u * 16), CY - 30 + u * 124];
+        const curvePts = samples(14, t => {
+          const it = 1 - t;
+          return [it * it * p0[0] + 2 * it * t * mid[0] + t * t * p1[0],
+                  it * it * p0[1] + 2 * it * t * mid[1] + t * t * p1[1]];
+        });
+        longShortRibbon(curvePts, 3.5, 9.5, 3, k % 2 ? 2 : 0);
+        if (ocelli > 0 && k % 2 === 1) knot(p1[0] - q * 16, p1[1] - 12, 3.6, ms);
+      }
+    }
+    column([CX, CY - 18], [CX, CY + 132], 8.0, 1.5, 0.96, 0);
+    column([CX - 48, CY + 62], [CX + 48, CY + 62], 7.5, 0, 0.96, 0);
+    braidRing(CX, CY - 116, 48, 2);
+    for (let i = 0; i < 6; i++) {
+      const p = pol(48, i * TAU / 6, CX, CY - 116);
+      knot(p[0], p[1], 3.4, ms);
+    }
+    knot(CX, CY + 62, 5.4, ms);
+  } else {
+    // Cruciform Four-Winged Tetramorph Aureole
+    for (let i = 0; i < 4; i++) {
+      const a = Math.PI / 4 + i * Math.PI / 2;
+      plumeFan(...pol(30, a, CX, CY), a, 0.62, 134, Math.max(3, featherN - 1), i % 2 ? 1 : -1);
+    }
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2;
+      leaf(pol(32, a, CX, CY), pol(i % 2 ? 156 : 118, a, CX, CY), 12, 0.96, 0);
+    }
+    braidRing(CX, CY, 44, 2);
+    bullionRing(CX, CY, 26, ms);
+    knot(CX, CY, 5.8, ms);
+  }
+
+  if (nimbus === 1) ring(CX, CY, 138, false, 2);
+  else if (nimbus === 2) {
+    for (let i = 0; i < 12; i++) knot(...pol(138, i * TAU / 12, CX, CY), 3.6, i % 2 ? 0 : ms);
+  }
+  if (crown) {
+    knot(CX, CY + 206, 5.2, ms);
+    knot(CX, CY - 206, 5.2, ms);
+  }
+}
+
+// ── Tradition 9: Byzantine Girih & Star-Polygon Topological Interlace ───────
+function grammarGirih(g, tools) {
+  const [arch, rings, center, corner, widthIdx, metal] = [g[1] % 4, g[2] % 3, g[3] % 3, g[4] % 3, g[5] % 2, g[9]];
+  const { samples, ribbon, leaf, knot, ring, braidRing, bullionRing, interlace, rosette, pol, arc } = tools;
+  const ms = metal ? 3 : 2;
+  const w = widthIdx ? 6.8 : 7.8;
+
+  const starPoly = (cx, cy, r, sides, rot, step = 1) => {
+    const pts = [];
+    for (let k = 0; k <= sides; k++) {
+      const a = rot + ((k * step) % sides) * TAU / sides;
+      pts.push(pol(r, a, cx, cy));
+    }
+    return pts;
+  };
+
+  if (arch === 0) {
+    // 8-Fold Octagram Girih Star (two rotated squares + octagonal star + ring)
+    const loops = [
+      starPoly(CX, CY, 126, 4, Math.PI / 4),
+      starPoly(CX, CY, 126, 4, 0),
+      arc(CX, CY, 88, 0, TAU, 48),
+    ];
+    if (rings > 0) loops.push(arc(CX, CY, 124, 0, TAU, 56));
+    interlace(loops, w, 0.96, 0);
+  } else if (arch === 1) {
+    // 12-Fold Byzantine Dodecagram Rose (3 interlocked rotated squares + ring)
+    const loops = [
+      starPoly(CX, CY, 126, 4, 0),
+      starPoly(CX, CY, 126, 4, Math.PI / 6),
+      starPoly(CX, CY, 126, 4, Math.PI / 3),
+    ];
+    if (rings === 1) loops.push(arc(CX, CY, 74, 0, TAU, 44));
+    interlace(loops, 6.2, 0.96, 0);
+  } else if (arch === 2) {
+    // 10-Fold Decagram Star Strapwork (two interlocked pentagrams + ring)
+    const loops = [
+      starPoly(CX, CY, 128, 5, Math.PI / 2, 2),
+      starPoly(CX, CY, 128, 5, Math.PI / 2 + Math.PI / 5, 2),
+    ];
+    if (rings > 0) loops.push(arc(CX, CY, 94, 0, TAU, 48));
+    interlace(loops, 6.4, 0.96, 0);
+  } else {
+    // Interlaced Vesica Petals & Lozenge Strapwork
+    const loops = [];
+    for (let k = 0; k < 4; k++) {
+      const a = k * Math.PI / 2;
+      const c = Math.cos(a), s = Math.sin(a);
+      loops.push(samples(40, t => {
+        const th = t * TAU, u = 94 * Math.cos(th), v = 42 * Math.sin(th);
+        return [CX + u * c - v * s, CY + u * s + v * c];
+      }));
+    }
+    loops.push(starPoly(CX, CY, 118, 4, 0));
+    interlace(loops, 6.4, 0.96, 0);
+  }
+
+  // Center jewel
+  if (center === 0) {
+    bullionRing(CX, CY, 26, ms);
+    knot(CX, CY, 6.0, ms);
+  } else if (center === 1) {
+    rosette(CX, CY, 28, 8, 0, ms);
+  } else {
+    braidRing(CX, CY, 34, 2);
+    knot(CX, CY, 5.2, ms);
+  }
+
+  // Upper & lower liturgical extensions to fill the 400x600 panel gracefully
+  for (const sy of [-1, 1]) {
+    leaf([CX, CY + sy * 134], [CX, CY + sy * 204], 13, 0.96, 0);
+    for (const sx of [-1, 1]) {
+      leaf([CX + sx * 24, CY + sy * 144], [CX + sx * 86, CY + sy * 192], 10, 0.92, 0, -sx * sy * 10);
+      if (corner > 0) knot(CX + sx * 106, CY + sy * 200, 4.4, corner === 2 ? ms : 0);
+    }
+    knot(CX, CY + sy * 212, 4.6, ms);
+  }
+}
+
+// ── Tradition 10: Architectural Kokoshnik Iconostasis & Panikadilo ──────────
+function grammarKokoshnik(g, tools) {
+  const [arch, tiers, center, finial, colStyle, metal] = [g[1] % 3, 2 + (g[2] % 2), g[3] % 3, g[4] % 2, g[5] % 2, g[9]];
+  const { samples, column, ribbon, leaf, knot, ring, braidRing, bullionRing, splitStitch, couchedBar, pol, arc, rosette } = tools;
+  const ms = metal ? 3 : 2;
+  const ogee = (cx, y0, hw, h) => samples(28, t => {
+    const u = (t - 0.5) * 2;
+    const au = Math.abs(u);
+    const y = y0 + h * Math.pow(1 - au, 0.62) * (1 + 0.35 * Math.sin(Math.PI * (1 - au)));
+    return [cx + u * hw, y];
+  });
+
+  if (arch === 0) {
+    // Tiered Kokoshnik Ogee Sanctuary Bay
+    for (const q of [-1, 1]) {
+      const x = CX + q * 112;
+      column([x, 108], [x, 346], 7.5, 0, 0.96, 0);
+      if (colStyle) {
+        ribbon(samples(28, t => [x + 9 * Math.sin(t * TAU * 3), 116 + t * 222]), 2.8, 0.9, ms);
+      }
+      column([x - 18, 102], [x + 18, 102], 6.0, 0, 0.95, 0);
+      column([x - 16, 352], [x + 16, 352], 6.0, 0, 0.95, ms);
+    }
+    column([CX - 128, 92], [CX + 128, 92], 6.5, 0, 0.95, 0);
+    // Stacked ogee kokoshnik arches
+    ribbon(ogee(CX, 352, 114, 96), 7.8, 0.96, 0);
+    ribbon(ogee(CX, 344, 96, 78), 3.4, 0.92, ms);
+    if (tiers >= 3) {
+      for (const q of [-1, 1]) ribbon(ogee(CX + q * 58, 354, 48, 48), 4.6, 0.94, 0);
+    }
+    // Onion cupola & cross finial
+    ribbon(ogee(CX, 444, 34, 46), 6.2, 0.96, 0);
+    column([CX, 486], [CX, 534], 4.8, 0, 0.96, ms);
+    column([CX - 16, 514], [CX + 16, 514], 4.2, 0, 0.96, ms);
+    // Interior sanctuary icon / hanging lamp
+    if (center === 0) {
+      column([CX, 148], [CX, 316], 9.0, 1.5, 0.96, 0);
+      column([CX - 56, 250], [CX + 56, 250], 8.5, 0, 0.96, 0);
+      column([CX - 28, 188], [CX + 28, 168], 4.5, 0, 0.94, ms);
+      knot(CX, 250, 5.2, ms);
+    } else if (center === 1) {
+      splitStitch(samples(11, t => [CX, 412 - 136 * t]), 2.6, 0.9, ms);
+      ribbon(arc(CX, 252, 46, Math.PI * 1.1, Math.PI * 1.9, 26), 6.5, 0.96, 0);
+      leaf([CX, 260], [CX, 318], 13, 0.98, ms);
+      for (const q of [-1, 1]) {
+        splitStitch(samples(10, t => [CX + q * 44 * t, 384 - 128 * t]), 2.2, 0.88, 1);
+        knot(CX + q * 44, 252, 3.6, ms);
+      }
+      knot(CX, 194, 5.2, ms);
+    } else {
+      braidRing(CX, 232, 62, 2);
+      rosette(CX, 232, 42, 8, 0, ms);
+    }
+  } else if (arch === 1) {
+    // Grand Suspended Panikadilo (Tiered Cathedral Chandelier)
+    bullionRing(CX, 486, 20, ms);
+    column([CX, 166], [CX, 468], 6.0, 0, 0.96, 0);
+    // Upper & lower scalloped tiers
+    const tierY = [348, 224], tierW = [82, 126];
+    for (let ti = 0; ti < 2; ti++) {
+      const ty = tierY[ti], tw = tierW[ti];
+      ribbon(samples(28, t => {
+        const u = (t - 0.5) * 2;
+        return [CX + u * tw, ty + 14 * (u * u - 1)];
+      }), 7.2, 0.96, 0);
+      couchedBar([CX - tw, ty + 2], [CX + tw, ty + 2], 2.4, 0, ms, false);
+      const candles = ti === 0 ? 5 : 7;
+      for (let k = 0; k < candles; k++) {
+        const u = (k / (candles - 1) - 0.5) * 2;
+        const cx = CX + u * (tw - 6), cy = ty + 14 * (u * u - 1);
+        column([cx, cy + 6], [cx, cy + 38], 3.8, 0, 0.94, 0);
+        leaf([cx, cy + 40], [cx, cy + 60], 4.6, 0.98, k === Math.floor(candles / 2) ? ms : 0);
+        knot(cx, cy - 12, 3.4, 0);
+      }
+      const sy0 = ti === 0 ? 474 : 362;
+      for (const q of [-1, 1]) {
+        splitStitch(samples(11, t => [CX + q * tw * 0.88 * t, sy0 + (ty + 2 - sy0) * t]), 2.4, 0.9, 1);
+      }
+    }
+    // Lower pendant finial
+    leaf([CX, 166], [CX, 102], 14, 0.96, 0);
+    knot(CX, 94, 5.6, ms);
+  } else {
+    // Triple-Cupola Novgorod Cathedral Silhouette
+    column([CX - 128, 138], [CX + 128, 138], 7.0, 0, 0.96, 0);
+    const domes = [[CX, 344, 48, 72, 138], [CX - 86, 284, 32, 52, 138], [CX + 86, 284, 32, 52, 138]];
+    for (const [dx, dy, dw, dh, base] of domes) {
+      column([dx - dw * 0.72, base], [dx - dw * 0.72, dy], 5.6, 0, 0.95, 0);
+      column([dx + dw * 0.72, base], [dx + dw * 0.72, dy], 5.6, 0, 0.95, 0);
+      ribbon(ogee(dx, dy, dw, dh), 6.5, 0.96, 0);
+      ribbon(ogee(dx, dy + 4, dw * 0.6, dh * 0.75), 2.8, 0.9, 1);
+      column([dx, dy + dh], [dx, dy + dh + 42], 4.2, 0, 0.96, ms);
+      column([dx - 13, dy + dh + 26], [dx + 13, dy + dh + 26], 3.8, 0, 0.96, ms);
+    }
+    ribbon(ogee(CX, 142, 38, 84), 6.0, 0.96, 0);
+    knot(CX, 186, 5.2, ms);
+    if (finial) {
+      for (const q of [-1, 1]) rosette(CX + q * 86, 192, 18, 6, 0, ms);
+    }
+  }
+}
+
+// ── Tradition 11: Illuminated Vyaz Liturgical Monogram Cartouche ────────────
+const VYAZ_PAIRS = [
+  ['ІС ХС', 'НИ КА'],
+  ['СВЯТ', 'СВЯТ'],
+  ['СЛАВА', 'БОГУ'],
+  ['СПАСИ', 'ІС ХС'],
+  ['АЛЛИ', 'ЛУІА'],
+  ['АМИНЬ', 'НИ КА'],
+];
+function grammarVyaz(g, tools) {
+  const [wordIdx, frameStyle, crown, divider, corner, metal] = [g[1] % VYAZ_PAIRS.length, g[2] % 3, g[3] % 3, g[4] % 2, g[5] % 2, g[9]];
+  const { samples, column, ribbon, leaf, knot, ring, braidRing, bullionRing, couchedBar, rosette, pol, arc, sewText } = tools;
+  const ms = metal ? 3 : 2;
+  const [topW, botW] = VYAZ_PAIRS[wordIdx];
+
+  // Baroque liturgical cartouche frame
+  if (frameStyle === 0) {
+    // Tall pointed mandorla / vesica cartouche
+    const leftArc = samples(30, t => [CX - 118 * Math.sin(Math.PI * t), CY + 196 * Math.cos(Math.PI * t)]);
+    const rightArc = samples(30, t => [CX + 118 * Math.sin(Math.PI * t), CY + 196 * Math.cos(Math.PI * t)]);
+    ribbon(leftArc, 7.2, 0.96, 0);
+    ribbon(rightArc, 7.2, 0.96, 0);
+    ribbon(samples(26, t => [CX - 102 * Math.sin(Math.PI * t), CY + 178 * Math.cos(Math.PI * t)]), 3.0, 0.92, ms);
+    ribbon(samples(26, t => [CX + 102 * Math.sin(Math.PI * t), CY + 178 * Math.cos(Math.PI * t)]), 3.0, 0.92, ms);
+  } else if (frameStyle === 1) {
+    // Lobed quatrefoil tablet
+    braidRing(CX, CY, 130, 2);
+    ring(CX, CY, 112, false, 0);
+    for (const sy of [-1, 1]) {
+      ribbon(arc(CX, CY + sy * 134, 56, sy > 0 ? 0.15 : Math.PI + 0.15, sy > 0 ? Math.PI - 0.15 : TAU - 0.15, 24), 6.2, 0.96, 0);
+    }
+  } else {
+    // Octagonal scrolled liturgical plaque
+    const pts = samples(8, t => {
+      const a = Math.PI / 8 + t * TAU;
+      return [CX + 124 * Math.cos(a), CY + 176 * Math.sin(a)];
+    });
+    ribbon(pts, 7.2, 0.96, 0);
+    ribbon(samples(8, t => {
+      const a = Math.PI / 8 + t * TAU;
+      return [CX + 106 * Math.cos(a), CY + 158 * Math.sin(a)];
+    }), 3.0, 0.92, ms);
+  }
+
+  // Tall ligatured Church Slavonic inscriptions
+  sewText(topW, CX, CY + 54, 48, 178, 0, 1.32);
+  sewText(botW, CX, CY - 54, 48, 178, 0, 1.32);
+
+  // Ornamental central divider bar & jewel
+  if (divider) {
+    couchedBar([CX - 76, CY], [CX + 76, CY], 3.4, 0, ms, true);
+    knot(CX, CY, 5.6, ms);
+    for (const q of [-1, 1]) knot(CX + q * 82, CY, 3.8, 0);
+  } else {
+    column([CX - 66, CY], [CX + 66, CY], 4.2, 0, 0.96, 0);
+    bullionRing(CX, CY, 15, ms);
+    knot(CX, CY, 4.4, ms);
+  }
+
+  // Crowning cross / fleur-de-lis above & scroll pedestal below
+  if (crown === 0) {
+    column([CX, CY + 188], [CX, CY + 234], 4.8, 0, 0.96, ms);
+    column([CX - 16, CY + 214], [CX + 16, CY + 214], 4.2, 0, 0.96, ms);
+    leaf([CX, CY - 186], [CX, CY - 230], 10, 0.95, 0);
+  } else if (crown === 1) {
+    rosette(CX, CY + 196, 22, 6, 0, ms);
+    rosette(CX, CY - 196, 22, 6, 0, ms);
+  } else {
+    for (const sy of [-1, 1]) {
+      for (const sx of [-1, 1]) leaf([CX, CY + sy * 176], [CX + sx * 52, CY + sy * 214], 9.5, 0.94, 0, -sx * sy * 10);
+      knot(CX, CY + sy * 206, 5.2, ms);
+    }
+  }
+  if (corner) {
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+      knot(CX + sx * 106, CY + sy * 176, 4.4, sx * sy > 0 ? ms : 0);
+    }
+  }
+}
+
 export function punchGrammar(genome, tools) {
-  const T = genome[0] % 8;
+  const T = genome[0] % TRADITION_NAMES.length;
   if (T === 0) grammarCross(genome, tools);
   else if (T === 1) grammarRoundel(genome, tools);
   else if (T === 2) grammarVazon(genome, tools);
@@ -951,7 +1298,11 @@ export function punchGrammar(genome, tools) {
   else if (T === 4) grammarSanctuary(genome, tools);
   else if (T === 5) grammarKnotwork(genome, tools);
   else if (T === 6) grammarSeal(genome, tools);
-  else grammarCelestial(genome, tools);
+  else if (T === 7) grammarCelestial(genome, tools);
+  else if (T === 8) grammarSeraph(genome, tools);
+  else if (T === 9) grammarGirih(genome, tools);
+  else if (T === 10) grammarKokoshnik(genome, tools);
+  else grammarVyaz(genome, tools);
   tools.tape.name = TRADITION_NAMES[T];
   return tools.tape;
 }

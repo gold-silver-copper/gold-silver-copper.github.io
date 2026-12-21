@@ -4,11 +4,11 @@
 // of the site, such as /ruthenian/, hang the same cloth.
 
 const still = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-import { GLYPHS } from './glyphs.js?v=7';
-import { chalkBoard } from './chalk.js?v=7';
-import { punchGrammar, TRADITION_NAMES } from './grammar.js?v=7';
-import { CORPUS } from './corpus.js?v=7';
-import { encodeDST } from './dst.js?v=7';
+import { GLYPHS } from './glyphs.js?v=8';
+import { chalkBoard } from './chalk.js?v=8';
+import { punchGrammar, TRADITION_NAMES } from './grammar.js?v=8';
+import { CORPUS } from './corpus.js?v=8';
+import { encodeDST } from './dst.js?v=8';
 
 // ═══════════════════════════════════════════════════════════════════════
 // The cloth: a stitch planner and a few fragment shaders that embroider an endless great-schema
@@ -2101,9 +2101,24 @@ function stitcher(dressing = null) {
     if (style === 0 && activeFill && maxR >= 3.4) return activeFill;
     return BAND_FILLS[0];
   };
+  let lastStyle = 0;
   function move(to, width = 0, silk = 1, style = 0) {
     const distance = Math.hypot(to[0] - last[0], to[1] - last[1]);
-    if (distance > 0.01) tape.push({ from: last, to, width, silk, style, beats: width ? 1 : 2 + distance / 20 });
+    if (distance > 0.01) {
+      // Physical sewing choreography: smooth satin sweeps, deliberate bullion/pearl
+      // coils, and crisp trim pauses when switching thread materials.
+      let beats;
+      if (!width) {
+        beats = (style !== lastStyle ? 3.8 : 1.8) + distance / 22;
+      } else {
+        const heavy = style === 3 ? 1.32 : style === 4 ? 1.28 : style === 2 ? 1.12 : 1.0;
+        const pace = distance > 14 ? 0.88 : distance < 4.2 ? 1.20 : 1.0;
+        beats = heavy * pace;
+        if (style !== lastStyle) beats += 1.4;
+        lastStyle = style;
+      }
+      tape.push({ from: last, to, width, silk, style, beats });
+    }
     last = to;
   }
   // Subdivide running stitches > 36px into realistic <= 14px penetrations while
@@ -2313,13 +2328,14 @@ function stitcher(dressing = null) {
       run(pts, 3.6, 0.85, false, phase ? 0 : style);
     }
   }
-  // French knot / pearl spiral.
+  // French knot / pearl spiral (white knots use style 4 for pearlescent nacre sheen).
   function knot(x, y, r, style = 2) {
+    const st = style === 0 ? 4 : style;
     const pts = samples(14, t => {
       const a = 4.2 * Math.PI * t, rr = r * (1 - 0.82 * t);
       return [x + rr * Math.cos(a), y + rr * Math.sin(a)];
     });
-    run(pts, 3.3, 0.95, false, style);
+    run(pts, 3.3, st === 4 ? 1.04 : 0.95, false, st);
   }
   // Radiant glory (siyanie) behind the cross crossing.
   function glory(x, y, r0, r1, style = 2) {
@@ -2670,10 +2686,10 @@ function pickDressing(seed, override = null) {
 // liturgical rhythm when zoomed out or gliding at speed.
 const ZONE_NAMES = ['Analav', 'Polystavrion', 'Vazon', 'Psalter'];
 const ZONE_TRADITIONS = [
-  [0, 6, 7], // Analav: Liturgical Cross, Inscribed Seal, Celestial Emblem
-  [1, 4, 5], // Polystavrion: Byzantine Roundel, Sanctuary Vessel, Sacred Knotwork
-  [2, 3, 5], // Vazon: Tree of Life, Ruthenian Star, Sacred Knotwork
-  [6, 0, 4], // Psalter: Inscribed Seal, Liturgical Cross, Sanctuary Vessel
+  [0, 6, 7, 8, 10],  // Analav: Liturgical Cross, Seal, Celestial, Six-Winged Seraph, Kokoshnik
+  [1, 4, 5, 9],      // Polystavrion: Byzantine Roundel, Sanctuary Vessel, Knotwork, Girih Interlace
+  [2, 3, 5, 8, 9],   // Vazon: Tree of Life, Ruthenian Star, Knotwork, Seraph Plumes, Girih Interlace
+  [6, 0, 4, 10, 11], // Psalter: Inscribed Seal, Cross, Sanctuary Vessel, Kokoshnik, Illuminated Vyaz
 ];
 function zoneOf(x, y, part) {
   return Math.floor(chance(Math.floor(x / 6), Math.floor(y / 6), part, 53) * 4);
@@ -2787,7 +2803,7 @@ function punchSexpr(expr, x, y, part) {
     if (w > 0) {
       sewnCount++;
       const gx = Math.floor(((x0 + x1) * 0.5) / 50), gy = Math.floor(((y0 + y1) * 0.5) / 50);
-      if (gx >= 0 && gx < 8 && gy >= 0 && gy < 12) densAcc[gy * 8 + gx] += Math.hypot(x1 - x0, y1 - y0) * w * (st >= 2 ? 1.8 : 1.0);
+      if (gx >= 0 && gx < 8 && gy >= 0 && gy < 12) densAcc[gy * 8 + gx] += Math.hypot(x1 - x0, y1 - y0) * w * ((st === 2 || st === 3) ? 1.8 : 1.0);
     }
     i++;
   }
@@ -4371,6 +4387,26 @@ function punchChalk(chalk, meta, words = []) {
       s.run(pts.length < 2 ? [pts[0], [pts[0][0] + 1.5, pts[0][1]]] : loop.open ? pts : [...pts, pts[0]], width, silk, false, style);
     }
   }
+  // Curvilinear flow-aligned stitching (v raskol / glad' po forme): traces nested
+  // SDF iso-contours with staggered overlapping stitches so silk luster sweeps
+  // organically around curved petals, wings, haloes, domes and chalices.
+  function flowFill(d, box, style = 0, baseSilk = 1.0, maxRings = 16) {
+    for (let ring = 0; ring < maxRings; ring++) {
+      const lv = 3.2 + ring * 3.8;
+      const loops = contours(d, lv, box);
+      if (!loops.length) break;
+      const sh = Math.max(0.62, Math.min(1.08, baseSilk * (0.72 + 0.32 * Math.min(1, lv / 22))));
+      const st = (ring % 4 === 3 && style === 0) ? 1 : style;
+      for (const loop of loops) {
+        const pts = holes(loop, 8.2).map(p => [p.x, p.y]);
+        if (pts.length < 3) continue;
+        // Stagger start phase per ring so needle holes interlock like real glad' shading.
+        const rot = !loop.open ? (ring * 3) % pts.length : 0;
+        const ordered = rot ? [...pts.slice(rot), ...pts.slice(0, rot), pts[rot]] : (loop.open ? pts : [...pts, pts[0]]);
+        s.run(ordered, 3.6, sh, false, st);
+      }
+    }
+  }
   // Places `gap` apart in a shape, at least `least` deep in it and each a
   // little out of line, row by row and back.
   function dots(d, least, [x0, y0, x1, y1], gap) {
@@ -4560,8 +4596,9 @@ function punchChalk(chalk, meta, words = []) {
         outline(white, 1.2, box, 2.4, 1, 0, 5);
         outline(white, 1.2, box, 2.4, 1, 0, 5);
       } else if (mode === 8) {
-        // Echo quilting: the outline again and again, each inside the last.
-        for (let n = 0; n < 9; n++) outline(white, 1.2 + 4.4 * n, box, 2.4, 1 - 0.04 * n, 0, 5);
+        // Echo quilting + curvilinear flow-aligned silk heart.
+        for (let n = 0; n < 7; n++) outline(white, 1.2 + 4.4 * n, box, 2.4, 1 - 0.04 * n, 0, 5);
+        flowFill(white, box, 0, 0.96, 5);
       } else if (mode === 10) {
         // Trellis couching: threads laid across the shape both ways, and tied where they cross.
         const g = 11, [x0, y0, x1, y1] = box, half = Math.hypot(x1 - x0, y1 - y0) / 2;
@@ -4605,8 +4642,9 @@ function punchChalk(chalk, meta, words = []) {
           rows(white, DEEP, box, angle, 3.3, 30, 3.3, 0.9, 3);
           rows(white, DEEP, box, angle + turn, 12, 6.6, 2.2, 0.95, 0, 0, 6.6);
         } else if (mode === 9) {
-          // Long and short (glad'): the silk shaded from the edge to the middle.
-          rows(white, DEEP, box, angle, 3.0, 11, 3.4, (x, y) => 0.5 + 0.5 * Math.min(1, at(white, x, y) / 22), 0);
+          // Long and short (glad' po forme): curvilinear flow-aligned silk rings
+          // following the exact SDF curvature so candlelight sweeps around curves.
+          flowFill(white, box, 0, 1.0, 14);
         } else {
           rows(white, DEEP, box, angle, 3.2, 14, 3.5, mode === 6 ? 0.92 : 1, mode === 6 ? 2 : 0);
         }
@@ -5075,9 +5113,118 @@ function punchBorders(x, y, part, whole = false) {
       }
     }
   }
+  // Deterministic Wang-tile edge-port botanical scrolls bridging neighboring panels:
+  // shared N/S/E/W edges hash matching socket coordinates & metal styles so meandering
+  // acanthus tendrils weave continuously across the tapestry with zero worker sync.
+  const bridgeScroll = (x0, y0, dx, dy, sideSign, st) => {
+    const nx = -dy * sideSign, ny = dx * sideSign;
+    const pts = s.samples(11, t => {
+      const curl = Math.sin(Math.PI * t) * 14 + t * t * 10;
+      const fwd = t * 24 - Math.max(0, t - 0.65) * 18;
+      return [x0 + dx * fwd + nx * curl, y0 + dy * fwd + ny * curl];
+    });
+    s.run(pts, 2.8, 0.94, false, st);
+    const tip = pts.at(-1);
+    s.leaf([x0 + dx * 10 + nx * 6, y0 + dy * 10 + ny * 6], [x0 + dx * 22 - nx * 7, y0 + dy * 22 - ny * 7], 4.6, 0.95, st === 2 ? 0 : st);
+    s.knot(tip[0], tip[1], 3.1, st === 2 ? 3 : 0);
+  };
+  // Shared vertical borders: left edge of (x, y) matches right edge of (x - 1, y).
+  if (span !== 4 && span !== 6 && chance(x, y, part, 71) < 0.28) {
+    const py = 185 + chance(x, y, part, 72) * 230;
+    const st = chance(x, y, part, 75) < 0.4 ? 2 : 0;
+    bridgeScroll(2, py, 1, 0, 1, st);
+    bridgeScroll(2, py, 1, 0, -1, st === 2 ? 0 : 1);
+  }
+  if (span !== 3 && span !== 5 && chance(x + 1, y, part, 71) < 0.28) {
+    const py = 185 + chance(x + 1, y, part, 72) * 230;
+    const st = chance(x + 1, y, part, 75) < 0.4 ? 2 : 0;
+    bridgeScroll(398, py, -1, 0, -1, st);
+    bridgeScroll(398, py, -1, 0, 1, st === 2 ? 0 : 1);
+  }
+  // Shared horizontal borders (skipping prayer rows and vertical interior seams).
+  if (span !== 2 && span !== 5 && span !== 6 && prayerRow(x, y, part) === null && chance(x, y, part, 73) < 0.24) {
+    const px = 120 + chance(x, y, part, 74) * 160;
+    const st = chance(x, y, part, 76) < 0.4 ? 2 : 0;
+    bridgeScroll(px, 2, 0, 1, 1, st);
+  }
+  if (span !== 1 && span !== 3 && span !== 4 && prayerRow(x, y + 1, part) === null && chance(x, y + 1, part, 73) < 0.24) {
+    const px = 120 + chance(x, y + 1, part, 74) * 160;
+    const st = chance(x, y + 1, part, 76) < 0.4 ? 2 : 0;
+    bridgeScroll(px, 598, 0, -1, -1, st);
+  }
+
   s.tape.ore = ore;
   s.tape.trimOre = trimOre;
   return s.tape;
+}
+
+// Negative-space botanical colonization: inspects a single-panel motif's live
+// stitch occupancy grid and grows collision-free symmetric curled acanthus
+// tendrils, leaves and pearlescent/gold buds into open corner wool pockets.
+function colonizeScrolls(design, seed, zone) {
+  const GW = 20, GH = 30;
+  const occ = new Uint8Array(GW * GH);
+  for (const s of design) {
+    if (!s.width) continue;
+    const x0 = s.from[0], y0 = s.from[1], x1 = s.to[0], y1 = s.to[1];
+    const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 10));
+    for (let k = 0; k <= steps; k++) {
+      const t = k / steps;
+      const gx = Math.floor((x0 + (x1 - x0) * t) / 20);
+      const gy = Math.floor((y0 + (y1 - y0) * t) / 20);
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const ix = gx + dx, iy = gy + dy;
+        if (ix >= 0 && ix < GW && iy >= 0 && iy < GH) occ[iy * GW + ix] = 1;
+      }
+    }
+  }
+  // Test whether a symmetric corner pocket around (cx, cy) is clear of stitches.
+  const clearBox = (cx, cy, rx, ry) => {
+    const i0 = Math.max(3, Math.floor((cx - rx) / 20)), i1 = Math.min(GW - 4, Math.floor((cx + rx) / 20));
+    const j0 = Math.max(4, Math.floor((cy - ry) / 20)), j1 = Math.min(GH - 5, Math.floor((cy + ry) / 20));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (occ[j * GW + i]) return false;
+    return i1 >= i0 && j1 >= j0;
+  };
+  const topClear = clearBox(108, 488, 22, 26) && clearBox(318, 488, 22, 26);
+  const botClear = clearBox(108, 138, 22, 26) && clearBox(318, 138, 22, 26);
+  if (!topClear && !botClear) return;
+  const extra = stitcher();
+  const metal = (seed & 7) < (zone === 2 ? 4 : 3);
+  const stMain = metal ? 2 : 0;
+  const stBud = metal ? 3 : 0;
+  const variant = (seed >>> 3) % 3;
+  const addCorner = (sx, sy) => {
+    const ox = EDGE + 200 + sx * 124, oy = EDGE + 300 + sy * 204;
+    if (variant === 0) {
+      // Spiral acanthus volute hugging the frame corner with paired silk leaves & bud
+      const pts = extra.samples(16, t => {
+        const a = t * 2.55 * Math.PI;
+        const r = 24 * (1 - 0.68 * t);
+        return [ox - sx * (12 + r * Math.cos(a)), oy - sy * (12 + r * Math.sin(a))];
+      });
+      extra.run(pts, 2.7, 0.92, false, stMain);
+      extra.leaf([ox - sx * 10, oy - sy * 16], [ox - sx * 34, oy - sy * 6], 5.2, 0.95, 0, sy * 4);
+      extra.leaf([ox - sx * 16, oy - sy * 10], [ox - sx * 6, oy - sy * 36], 5.2, 0.95, 0, -sx * 4);
+      extra.knot(pts.at(-1)[0], pts.at(-1)[1], 3.4, stBud);
+    } else if (variant === 1) {
+      // Trefoil pomegranate sprig pointing inward toward the central motif
+      const base = [ox, oy];
+      extra.leaf(base, [ox - sx * 30, oy - sy * 30], 6.4, 0.96, 0);
+      extra.leaf(base, [ox - sx * 34, oy - sy * 10], 4.8, 0.92, stMain, sy * 4);
+      extra.leaf(base, [ox - sx * 10, oy - sy * 34], 4.8, 0.92, stMain, -sx * 4);
+      extra.knot(ox - sx * 33, oy - sy * 33, 3.6, stBud);
+    } else {
+      // Byzantine corner quarter-rosette with pearl bezel
+      for (let k = 0; k < 3; k++) {
+        const a = (k + 0.5) * (Math.PI / 6);
+        extra.leaf([ox, oy], [ox - sx * 28 * Math.cos(a), oy - sy * 28 * Math.sin(a)], 4.8, 0.95, k === 1 ? stMain : 0);
+      }
+      extra.knot(ox - sx * 4, oy - sy * 4, 4.0, stBud);
+    }
+  };
+  if (topClear) { addCorner(-1, 1); addCorner(1, 1); }
+  if (botClear) { addCorner(-1, -1); addCorner(1, -1); }
+  for (const m of extra.tape) design.push(m);
 }
 
 // A tape travels as the vertex buffer itself, plus the clock at each hole.
@@ -5089,8 +5236,11 @@ function digitise({ x, y, part, whole = false }) {
   const plan = whole ? { span: 0, cut: 1, zone: zoneOf(x, y, part), motif: true } : laidOut(x, y, part);
   const borders = punchBorders(x, y, part, whole);
   const design = plan.motif
-    ? placed(chance(x, y, part, 43) < 0.68 ? punchCorpus(seed, plan.zone) : punchCross(seed), 0.86, EDGE + 28, EDGE + 42)
+    ? placed(chance(x, y, part, 43) < 0.72 ? punchCorpus(seed, plan.zone) : punchCross(seed), 0.86, EDGE + 28, EDGE + 42)
     : punchChalk(...chalkBoard(x, y, part, plan, PRAYERS_INFO));
+  if (plan.motif && !whole && chance(x, y, part, 79) < (plan.zone === 2 ? 0.62 : 0.44)) {
+    colonizeScrolls(design, seed, plan.zone);
+  }
   if (borders.length && design.length && !design[0].width) design[0].from = borders.at(-1).to;
   const count = borders.length + design.length;
   const moves = new Float32Array(7 * count), clock = new Float64Array(count + 1);
@@ -5107,7 +5257,7 @@ function digitise({ x, y, part, whole = false }) {
       const gx = Math.floor(((x0 + x1) * 0.5) / 50);
       const gy = Math.floor(((y0 + y1) * 0.5) / 50);
       if (gx >= 0 && gx < 8 && gy >= 0 && gy < 12) {
-        densAcc[gy * 8 + gx] += Math.hypot(x1 - x0, y1 - y0) * w * (st >= 2 ? 1.8 : 1.0);
+        densAcc[gy * 8 + gx] += Math.hypot(x1 - x0, y1 - y0) * w * ((st === 2 || st === 3) ? 1.8 : 1.0);
       }
     }
     i++;
@@ -5200,29 +5350,36 @@ void main() {
     // less far and less deep, and sits on the cloth like a bead.
     float dive = pow(clamp(min(t, len - t) / min(2.6, len * 0.3), clamp(1.0 - len / 8.0, 0.0, 0.6), 1.0), 0.72);
     float isLinen = th.z == 1.0 ? 1.0 : 0.0;
-    float isMetal = th.z >= 2.0 ? 1.0 : 0.0;
-    float isRich = th.z == 3.0 ? 1.0 : 0.0;
+    float isMetal = (th.z >= 1.5 && th.z < 3.5) ? 1.0 : 0.0;
+    float isRich = th.z >= 2.5 ? 1.0 : 0.0;
     float lift = pow(crest, mix(0.5, 0.44, isLinen)) * dive;
     float seed = fract(sin(dot(e.xy, vec2(12.9898, 78.233))) * 43758.5453);
     // Distinct physical micro-geometry per material:
     // silk 2-ply Z-twist + parallel filaments, slubbed bast linen,
-    // spiral-wrapped goldwork foil with couching tacks, and coiled bullion wire.
+    // spiral-wrapped goldwork foil with couching tacks, coiled bullion wire,
+    // and smooth pearlescent nacre silk beads (style 4).
     float silkPly = (0.85 + 0.15 * sin(1.55 * t + 4.8 * f + seed * 6.283)) * (0.94 + 0.06 * cos(11.0 * f));
     float linenSlub = (0.82 + 0.18 * sin(0.68 * t + 2.1 * sin(1.8 * t + seed * 6.283))) * (0.88 + 0.12 * sin(1.25 * t - 3.6 * f));
     float foilWrap = 0.72 + 0.28 * pow(0.5 + 0.5 * sin(3.4 * t + 5.2 * f), 1.35);
     float tack = len > 8.0 ? 0.90 + 0.10 * smoothstep(0.0, 0.35, abs(fract(t / 7.5 + seed) - 0.5)) : 1.0;
     float bullionCoil = 0.62 + 0.38 * pow(0.5 + 0.5 * sin(5.4 * t + 3.8 * f), 1.55);
+    float pearlSmooth = 0.90 + 0.10 * sqrt(max(crest, 0.0));
     float tex = mix(silkPly, linenSlub, isLinen);
+    tex = mix(tex, pearlSmooth, isRich * (1.0 - isMetal));
     tex = mix(tex, foilWrap * tack, isMetal * (1.0 - isRich));
-    tex = mix(tex, bullionCoil, isRich);
-    float heightBoost = 1.0 + 0.20 * isRich + 0.05 * isMetal;
+    tex = mix(tex, bullionCoil, isMetal * isRich);
+    float heightBoost = 1.0 + 0.22 * isRich + 0.06 * isMetal;
+    // Pack exact per-stitch cylindrical cross-section normal (f) into shines.g
+    // so GROUND renders true analytical 3D thread curvature at zero extra fetches.
+    float cyl = 0.5 + 0.48 * clamp(f, -1.0, 1.0) * sqrt(dive);
     lies = vec4((128.0 + 127.0 * d) / 255.0, isLinen, 0.0);
-    shines = vec4(min(1.0, th.y * (24.0 + lift * 212.0 * tex) / 255.0), 0.0, 0.0, 0.0);
+    shines = vec4(min(1.0, th.y * (24.0 + lift * 212.0 * tex) / 255.0), cyl, 0.0, 0.0);
     rises = vec4(min(1.0, (16.0 + 168.0 * lift * heightBoost) / 255.0), 0.0, 0.0, 0.28);
     ores = vec4(isMetal, isRich, 1.0, 0.0);
     return;
   }
   // Beside itself it casts a tight contact shadow, deepest at the needle punctures.
+  // Affine fixed-point 0.5*(1-shade) keeps adjacent stitch cylindrical normals unbiased.
   float skirt = min(2.1, r), beside = max(abs(across) - r, 0.0);
   float far = sqrt(beside * beside + past * past);
   if (far >= skirt) discard;
@@ -5231,7 +5388,7 @@ void main() {
   float hole = min(dot(q, q), dot(q2, q2));
   if (hole < 3.6) shade *= 0.62 + 0.38 * sqrt(hole) / 1.9;
   lies = vec4(0.0, 0.0, 0.0, 1.0);
-  shines = vec4(0.0, 0.0, 0.0, shade);
+  shines = vec4(0.0, 0.5 * (1.0 - shade), 0.0, shade);
   rises = vec4(0.0, 0.0, 0.0, 1.0);
   ores = vec4(0.0, 0.0, 0.0, 1.0);
 }`;
@@ -5248,7 +5405,7 @@ function presser(gl, program) {
     const texture = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0 + unit);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, texture);
-    const kind = i === 1 || i === 2 ? gl.R8 : gl.RGBA8;
+    const kind = i === 1 ? gl.RG8 : (i === 2 ? gl.R8 : gl.RGBA8);
     gl.texStorage3D(gl.TEXTURE_2D_ARRAY, MIPS, kind, 400, 600, HOOPS);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -5499,7 +5656,7 @@ mat2 rot(float a) {
 
 // ── the cloth ────────────────────────────────────────────────────────
 // Driven by a live 80x56 anisotropic Verlet cloth solver uploaded to drapeTex:
-// R = height, GB = (dh/dx, dh/dy), A = local cloth tension / strain.
+// R = height, GB = (dh/dx, dh/dy), A = integrated inextensible horizontal gather u_x.
 vec4 drapeData(vec2 p) {
   float stretch = min(1.0, 2.30 * size.y / size.x);
   vec2 duv = clamp(p * vec2(stretch / 2.30, 1.0 / 1.30) + 0.5, 0.002, 0.998);
@@ -5510,11 +5667,11 @@ vec4 drapeData(vec2 p) {
 float drape(vec2 p) {
   return drapeData(p).r;
 }
-// Where on the cloth the eye looks: cloth is measured along its surface, so
-// more of it is seen on a slope than on a crest.
+// Where on the cloth the eye looks: true inextensible arc-length horizontal
+// gather compresses motifs into deep fold troughs and opens them across crests.
 vec2 cloth(vec2 p) {
   vec4 d = drapeData(p);
-  vec2 taken = d.gb * (d.r * 0.48);
+  vec2 taken = vec2(d.g * d.r * 0.42 + d.a, d.b * d.r * 0.48);
   // Keep the pull within the extra column margin: 0.565 centre +
   // 0.2 drift + 1.55 * 0.08 pull < 0.9 in embroidery().
   taken.x = clamp(taken.x, -0.08, 0.08);
@@ -5565,7 +5722,7 @@ void main() {
   float fine = clamp(1.75 - THREADS * pix * 2.8, 0.0, 1.0);
   float seen = clamp(1.80 - WEAVE * pix * 2.8, 0.0, 1.0);
   vec4 dd = drapeData(p);
-  float strain = dd.a;
+  float strain = clamp(length(dd.gb) * 1.35, 0.0, 1.0);
 
   // Sample hoop height + mipmapped cavity AO FIRST (with 3-step macro parallax
   // occlusion at 2x-4x zoom) while deferring material fetches until after wool.
@@ -5617,7 +5774,8 @@ void main() {
   float crest = round_ * (0.32 + 0.68 * arch);
   float yTwist = 0.85 + 0.15 * sin(14.0 * s + 7.5 * f + yarn * 1.9);
   float fibre = noise(vec2((f + 1.1 * s) * 11.0 + yarn * 7.3, s * 2.5 + yarn));
-  float nap = 0.74 + 0.52 * noise(c * vec2(9.0, 14.0)) * noise(c * vec2(47.0, 31.0) + 9.0);
+  float nap = (0.74 + 0.52 * noise(c * vec2(9.0, 14.0)) * noise(c * vec2(47.0, 31.0) + 9.0))
+            * (0.93 + 0.14 * noise(vec2(c.x * 2.2, c.y * 28.0)));
   float stray = smoothstep(0.83, 0.97, max(noise(rot(0.6) * c * vec2(1100.0, 70.0)), noise(rot(-0.9) * c * vec2(70.0, 1100.0) + 5.0)));
   vec3 albedo = WOOL * nap * mix(1.0, (0.22 + 0.98 * crest) * yTwist * (0.72 + 0.56 * fibre), seen) * (1.0 + 1.65 * stray * seen);
   vec2 walong = warp ? vec2(0.0, 1.0) : vec2(1.0, 0.0);
@@ -5631,7 +5789,8 @@ void main() {
   // Overlay sewn stitch (material reads deferred here so wool registers stay dead).
   if (cover > 0.0) {
     vec4 l = textureLod(lies, uv, lod);
-    float shineC = textureLod(shines, uv, lod).r;
+    vec2 sh = textureLod(shines, uv, lod).rg;
+    float shineC = sh.r;
     vec4 o = textureLod(ores, uv, lod);
     vec2 rawDir = l.rg * 255.0 - 128.0;
     // LEAN / Toksvig anisotropic coherence: parallel satin stays crisp at 0.4x,
@@ -5652,15 +5811,21 @@ void main() {
     float plyMod = 0.5 + 0.5 * sin(twistPhase);
     float filNoise = noise(vec2(latC * 3.5, runC * 0.85));
     float micro = mix(1.0, (0.86 + 0.14 * plyMod) * (0.90 + 0.20 * filNoise), fine * (1.0 - 0.35 * isMetal));
-    // Self-occlusion for recessed threads under taller overlapping braids/cords.
-    float cavity = clamp(1.0 - max(0.0, macroRise - riseC) * 1.45, 0.50, 1.0);
+    // Self-occlusion for recessed threads under taller overlapping braids/cords;
+    // passed through sewnSheen.b so LIGHT applies antique metallic crevice patina.
+    float cavity = clamp(1.0 - max(0.0, macroRise - riseC) * 1.65, 0.42, 1.0);
+    open = mix(open, cavity, cover);
     vec3 tint = mix(WHITE, LINEN, isLinen);
     vec3 ore = oreColor(oreId);
-    vec3 threadCol = mix(tint * shineC * micro, ore * mix(0.28, 0.92, shineC) * (0.82 + 0.28 * plyMod), isMetal) * cavity;
+    // Recessed metallic crevices oxidize toward deep antique bronze/niello patina.
+    vec3 patOre = mix(ore * vec3(0.32, 0.24, 0.18), ore, smoothstep(0.45, 0.92, cavity));
+    vec3 threadCol = mix(tint * shineC * micro * mix(1.0, cavity, 0.55), patOre * mix(0.28, 0.92, shineC) * (0.82 + 0.28 * plyMod), isMetal);
     albedo = mix(albedo, threadCol, cover);
-    float twistSlope = mix(mix(0.24, 0.34, isLinen), mix(0.46, 0.62, isRich), isMetal) * fine;
-    vec2 stitchTilt = clamp(-embGrad * 3.6, vec2(-1.4), vec2(1.4))
-                    + (axis * cos(twistPhase) + side * sin(twistPhase) * 0.35) * twistSlope;
+    // Analytical per-stitch 3D cylindrical normal (shines.g) + relief gradient + ply twist.
+    float cylF = ((sh.g - 0.5) / 0.48) * smoothstep(0.55, 0.95, mw) * fine;
+    float twistSlope = mix(mix(0.22, 0.32, isLinen), mix(0.42, 0.58, isRich), isMetal) * fine;
+    vec2 stitchTilt = clamp(-embGrad * 3.2 - side * (cylF * 0.95), vec2(-1.6), vec2(1.6))
+                    + (axis * cos(twistPhase) + side * sin(twistPhase) * 0.32) * twistSlope;
     tilt = mix(tilt, stitchTilt, cover);
     float matGloss = mix(
       mix(mix(0.88, 1.28, isRich), 0.34, isLinen),
@@ -5686,8 +5851,9 @@ void main() {
 const LIGHT = `// ── the light ────────────────────────────────────────────────────────
 // Physically-motivated multi-material demoscene textile shading:
 // Charlie wool velvet sheen, dual-lobe Marschner silk (R + warm TT), rough
-// linen diffuse, pearlescent nacre iridescence, conductor Schlick Fresnel +
-// dual-frequency metallic bullion micro-facet glints, fold & relief shadows.
+// linen diffuse, pearlescent nacre iridescence, conductor Schlick Fresnel,
+// antique crevice metal patina, vertical candle-flame area broadening,
+// dual-frequency bullion micro-facet glints, and fold & relief shadows.
 
 uniform sampler2D tone, lie, sheen;
 uniform vec2 pointer;   // subtle lamp parallax in [-1, 1]
@@ -5709,8 +5875,8 @@ void main() {
   vec4 dd = drapeData(p);
   float stood = dd.r;
 
-  // 1. Candle direction + fold & embroidery relief shadows FIRST (before material
-  // G-buffer reads) so shadow temporaries die before BRDF registers are allocated.
+  // 1. Candle direction + fold & embroidery relief shadows FIRST so shadow
+  // temporaries die before BRDF registers are allocated.
   vec3 reachL = vec3(candleXY.x + 0.02 * sin(time * 1.3), candleXY.y + 0.02 * sin(time * 1.7), 0.5) - vec3(p, stood);
   float away = dot(reachL, reachL);
   vec3 L = reachL * inversesqrt(away);
@@ -5736,7 +5902,7 @@ void main() {
   }
   lit *= 1.0 - 0.78 * shade;
 
-  // 2. Surface normal & fiber tangent from Verlet folds + relief + 3D cylindrical normal.
+  // 2. Surface normal & fiber tangent from Verlet folds + relief + analytical cylindrical normal.
   vec2 relief = vec2(texture(lie, uv + vec2(px.x, 0.0)).w - texture(lie, uv - vec2(px.x, 0.0)).w,
                      texture(lie, uv + vec2(0.0, px.y)).w - texture(lie, uv - vec2(0.0, px.y)).w) / (2.0 * pix) * 1.75;
   vec2 grade = dd.gb + relief - l.xy;
@@ -5744,19 +5910,19 @@ void main() {
   vec2 along = vec2(cos(l.z), sin(l.z));
   vec3 T = normalize(vec3(along, dot(along, grade)));
 
-  // 3. Decode the 6-material G-buffer (compact live set for <= 87 AGX GPRs).
+  // 3. Decode the 6-material G-buffer + antique crevice metallic patina.
   vec4 t = texelFetch(tone, at, 0), s = texelFetch(sheen, at, 0);
   float raised = t.a, gloss = s.r * 2.0, isMetal = s.a;
   vec3 albedo = (t.rgb * t.rgb) * mix(vec3(1.0), mix(silkTint, oreTint, isMetal), raised);
-  vec3 F0 = conductorF0(floor(s.g * 3.0 + 0.5)) * oreTint;
-  float open = clamp(0.72 + stood * 4.5, 0.24, 1.12) * mix(1.0, 0.44 + 0.56 * smoothstep(0.0, 0.75, s.b), 1.0 - raised);
+  vec3 F0 = conductorF0(floor(s.g * 3.0 + 0.5)) * oreTint * mix(1.0, 0.52 + 0.48 * s.b, isMetal * raised);
+  float open = clamp(0.72 + stood * 4.5, 0.24, 1.12) * mix(0.42 + 0.58 * smoothstep(0.0, 0.78, s.b), 0.62 + 0.38 * s.b, raised);
   float tight = 6.0 + 34.0 * gloss * raised;
-  float glintVis = isMetal * smoothstep(0.012, 0.0012, pix) * (1.15 + 1.15 * smoothstep(1.65, 1.85, gloss));
+  float glintVis = isMetal * s.b * smoothstep(0.012, 0.0012, pix) * (1.15 + 1.15 * smoothstep(1.65, 1.85, gloss));
   float cPhase = dot(c * 260.0, along) + dot(N.xy, vec2(19.0, 14.0));
 
-  // 4. Main flickering candle (scalar warmK keeps peak register pressure well under 92).
+  // 4. Main flickering beeswax candle (vertical flame area broadening + pearl nacre).
   float flame = 0.86 + 0.08 * sin(time * 2.3) + 0.04 * sin(time * 7.1 + 1.3) + 0.02 * sin(time * 13.7);
-  float warmK = flame * 1.40 / (1.0 + 3.3 * away * away + 0.88 * away) * lit;
+  float warmK = flame * 1.42 / (1.0 + 3.3 * away * away + 0.88 * away) * lit;
   vec3 seenAs;
   {
     vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
@@ -5764,24 +5930,26 @@ void main() {
     float wrap = clamp((ndl + 0.25) / 1.25, 0.0, 1.0);
     float nh = clamp(dot(N, H), 0.0, 1.0), th = dot(T, H);
     float thR = clamp((th + 0.12 * nh) * 0.993, -1.0, 1.0);
-    float thT = clamp((th - 0.09 * nh) * 0.996, -1.0, 1.0);
-    float sinR = sqrt(max(1.0 - thR * thR, 0.0)), sinT = sqrt(max(1.0 - thT * thT, 0.0));
-    float hv = clamp(H.z, 0.0, 1.0);
-    vec3 fres = mix(vec3(1.0), F0 + (1.0 - F0) * pow(1.0 - hv, 5.0), isMetal);
+    float thR2 = clamp((th + 0.042 * T.y + 0.12 * nh) * 0.993, -1.0, 1.0);
+    float sinR = 0.65 * sqrt(max(1.0 - thR * thR, 0.0)) + 0.35 * sqrt(max(1.0 - thR2 * thR2, 0.0));
     float glint = glintVis * facing * (
       pow(max(sin(cPhase + thR * 15.0), 0.0), 16.0) * pow(sinR, 9.0)
-      + 0.55 * pow(max(sin(cPhase * 1.67 + 2.1 + thT * 19.0), 0.0), 22.0) * pow(sinR, 6.0)
+      + 0.52 * pow(max(sin(cPhase * 1.67 + 2.1 + thR * 19.0), 0.0), 22.0) * pow(sinR, 6.0)
     );
-    float isPearl = (1.0 - isMetal) * raised * smoothstep(1.08, 1.24, gloss);
-    vec3 pearl = mix(vec3(1.0), vec3(1.08 - 0.12 * hv, 1.01, 0.90 + 0.18 * hv), isPearl);
+    float thT = clamp((th - 0.09 * nh) * 0.996, -1.0, 1.0);
+    float sinT = sqrt(max(1.0 - thT * thT, 0.0));
+    float hv = clamp(H.z, 0.0, 1.0);
+    vec3 fres = mix(vec3(1.0), F0 + (1.0 - F0) * pow(1.0 - hv, 5.0), isMetal);
+    float isPearl = (1.0 - isMetal) * raised * smoothstep(1.04, 1.24, gloss);
+    vec3 pearl = mix(vec3(1.0), vec3(1.10 - 0.14 * hv, 1.01, 0.88 + 0.20 * hv), isPearl);
     float charlie = (1.0 - raised) * pow(sqrt(max(1.0 - nh * nh, 0.0)), 2.2)
                   * (0.55 + 0.85 * pow(1.0 - clamp(N.z, 0.0, 1.0), 2.0)) * facing;
-    float sub = pow(1.0 - clamp(ndl, 0.0, 1.0), 2.3) * raised * (1.0 - isMetal) * smoothstep(0.45, 0.8, gloss) * 0.18;
-    vec3 wTT = mix(vec3(1.0), vec3(1.08, 0.96, 0.84), 0.72 * (1.0 - isMetal));
-    vec3 sCol = mix(pearl * mix(vec3(0.75, 0.75, 0.80), vec3(1.0), raised), fres * 1.65, isMetal);
-    seenAs = (albedo * (wrap * (1.0 - 0.55 * isMetal) + sub)
-            + sCol * gloss * ((pow(sinR, tight) + 0.36 * wTT * pow(sinT, max(3.5, tight * 0.22))) * facing + glint)
-            + (albedo + vec3(0.0045, 0.0040, 0.0038)) * charlie * 1.45) * (vec3(1.0, 0.89, 0.73) * warmK);
+    float sub = pow(1.0 - clamp(ndl, 0.0, 1.0), 2.2) * raised * (1.0 - isMetal) * smoothstep(0.45, 0.82, gloss) * 0.20;
+    vec3 wTT = mix(vec3(1.0), vec3(1.09, 0.96, 0.83), 0.75 * (1.0 - isMetal));
+    vec3 sCol = mix(pearl * mix(vec3(0.75, 0.75, 0.80), vec3(1.0), raised), fres * 1.68, isMetal);
+    seenAs = (albedo * (wrap * (1.0 - 0.56 * isMetal) + sub)
+            + sCol * gloss * ((pow(sinR, tight) + 0.38 * wTT * pow(sinT, max(3.5, tight * 0.22))) * facing + glint)
+            + (albedo + vec3(0.0046, 0.0040, 0.0038)) * charlie * 1.42) * (vec3(1.0, 0.89, 0.72) * warmK);
   }
 
   // 5. Swinging sanctuary lamp (pointer-coupled parallax).
@@ -5803,16 +5971,16 @@ void main() {
     float charlie = (1.0 - raised) * pow(sqrt(max(1.0 - nh * nh, 0.0)), 2.2)
                   * (0.55 + 0.85 * pow(1.0 - clamp(N.z, 0.0, 1.0), 2.0)) * facing;
     vec3 sCol = mix(mix(vec3(0.75, 0.75, 0.80), vec3(1.0), raised), fres * 1.65, isMetal);
-    seenAs += (albedo * wrap * (1.0 - 0.55 * isMetal)
+    seenAs += (albedo * wrap * (1.0 - 0.56 * isMetal)
             + sCol * gloss * ((pow(sinR, tight) + 0.36 * pow(sinT, max(3.5, tight * 0.22))) * facing + glint)
-            + (albedo + vec3(0.0045, 0.0040, 0.0038)) * charlie * 1.35) * (vec3(1.0, 0.84, 0.65) * lampK);
+            + (albedo + vec3(0.0046, 0.0040, 0.0038)) * charlie * 1.35) * (vec3(1.0, 0.84, 0.64) * lampK);
   }
 
-  // 6. Cool window moonlight, warm candle fold-bounce & metallic grazing rim.
-  vec3 night = vec3(0.20, 0.28, 0.44) * 0.088 * (0.72 + 0.28 * dot(N, normalize(vec3(0.6, -0.3, 0.75))));
-  vec3 bounce = vec3(0.022, 0.017, 0.011) * (0.5 + 0.5 * open);
+  // 6. Cool chapel window moonlight in valleys, warm candle fold-bounce & grazing rim.
+  vec3 night = vec3(0.18, 0.27, 0.46) * 0.092 * (0.72 + 0.28 * dot(N, normalize(vec3(0.6, -0.3, 0.75))));
+  vec3 bounce = vec3(0.024, 0.017, 0.010) * (0.45 + 0.55 * open);
   float graze = pow(1.0 - clamp(N.z, 0.0, 1.0), 2.6);
-  seenAs += (albedo * (night + bounce) + mix(vec3(0.003), F0 * 0.18, isMetal) * graze * night) * open;
+  seenAs += (albedo * (night + bounce) + mix(vec3(0.003), F0 * 0.20, isMetal) * graze * night) * open;
 
   colour = probe > 0.5 ? KNOWN : vec4(seenAs, 1.0);
 }`;
@@ -5892,17 +6060,17 @@ void main() {
         vec2 tDir = normalize((d1 < d2 ? mid - path.xy : thrEnd - mid) + 1e-6);
         float f = clamp(td / rad, 0.0, 1.0);
         float st = floor(headStyle[hoop]);
-        bool isMetal = st >= 1.5;
+        bool isMetal = st >= 1.5 && st < 3.5;
         float twistFreq = isMetal ? 520.0 : 320.0;
         float twist = 0.78 + 0.26 * sin(dot(local - path.xy, tDir) * twistFreq + f * 4.2);
         float th = dot(normalize(vec3(tDir, 0.16 * lift * (1.0 - cinch))), H);
         float across = sqrt(max(1.0 - th * th, 0.0));
         vec3 ore = oreColor(address[hoop].w) * 1.25;
-        vec3 baseCol = isMetal ? ore * 0.45 : (st >= 0.5 ? LINEN : WHITE);
+        vec3 baseCol = isMetal ? ore * 0.45 : ((st >= 0.5 && st < 1.5) ? LINEN : WHITE);
         vec3 specCol = isMetal ? mix(ore * 2.2, vec3(1.0), pow(1.0 - clamp(H.z, 0.0, 1.0), 4.0)) : vec3(0.96, 0.93, 0.87);
         float diff = 0.30 + 0.70 * sqrt(max(1.0 - f * f, 0.06));
         vec3 tLit = baseCol * twist * (warm * diff + night)
-                  + specCol * pow(across, isMetal ? 52.0 : (st >= 0.5 ? 14.0 : 28.0)) * warm * (isMetal ? 1.55 : 0.72);
+                  + specCol * pow(across, isMetal ? 52.0 : ((st >= 0.5 && st < 1.5) ? 14.0 : 28.0)) * warm * (isMetal ? 1.55 : 0.72);
         seenAs = mix(seenAs, tLit, tCov);
       }
     }
@@ -6098,7 +6266,7 @@ function samplerPanel(x, y, part, palette) {
       ctx.beginPath();
       ctx.moveTo(u, 599 - v);
       ctx.quadraticCurveTo((x + u) / 2 - lift * (y - v), 599 - (y + v) / 2 - lift * (x - u), x, 599 - y);
-      ctx.strokeStyle = style >= 2 ? `rgb(${ore})` : (style === 1 ? '#b8b2a6' : '#eee');
+      ctx.strokeStyle = (style === 2 || style === 3) ? `rgb(${ore})` : (style === 1 ? '#b8b2a6' : '#eee');
       ctx.lineWidth = 2;
       ctx.stroke();
       ctx.beginPath();
@@ -6376,7 +6544,8 @@ function glCloth(canvas, lost, insist, look) {
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, CW, CH, 0, gl.RGBA, gl.FLOAT, clothTexData);
 
   let prevPtrPx = 0, prevPtrPy = 0;
-  const stepCloth = (seconds, clothSec, ptrClientX, ptrClientY, substeps = 2, densityAt = null, needles = null) => {
+  const rowGx = new Float32Array(CW);
+  const stepCloth = (seconds, clothSec, ptrClientX, ptrClientY, substeps = 2, densityAt = null, needles = null, cndX = -0.55, cndY = 0.42) => {
     // Pointer position in p-space and brush velocity.
     const asp = Math.max(0.5, window.innerWidth / Math.max(1, window.innerHeight));
     const ppx = ptrClientX * 0.5 * Math.min(asp, DOMAIN_X);
@@ -6385,6 +6554,8 @@ function glCloth(canvas, lost, insist, look) {
     prevPtrPx = ppx; prevPtrPy = ppy;
     const pSpeed = Math.min(0.18, Math.hypot(pvx, pvy));
     const nNeedles = needles ? needles.length : 0;
+    const stretch = Math.min(1, DOMAIN_X / Math.max(asp, 0.25));
+    const cndPx = cndX * stretch, cndPy = cndY;
 
     const driftX = 0.5 + 0.2 * Math.sin(clothSec * 0.017);
     const driftY = clothSec * SCROLL;
@@ -6416,20 +6587,29 @@ function glCloth(canvas, lost, insist, look) {
             const my = Math.abs(((cy / 1.5) - Math.floor(cy / 1.5)) - 0.5);
             wEmb = mx < 0.36 && my < 0.37 ? 0.65 : 0.12;
           }
-          const bend = 0.005 + 0.024 * wEmb;
+          const bend = 0.005 + 0.026 * wEmb;
 
-          const f1 = 7.0 * px + 1.1 * Math.sin(0.9 * py + 0.07 * seconds) + 0.05 * seconds;
-          const f2 = 13.0 * px + 1.7 * Math.sin(1.3 * py - 0.05 * seconds + 2.0);
+          // Mass-weighted vertical hanging pleats: heavy embroidered panels pull
+          // taut along the warp while bare wool gutters gather into deeper pleats.
+          const f1 = 7.0 * px + 1.05 * Math.sin(0.85 * py + 0.065 * seconds) + 0.045 * seconds;
+          const f2 = 13.0 * px + 1.65 * Math.sin(1.25 * py - 0.045 * seconds + 2.0);
           const deep = 0.72 + 0.28 * Math.sin(1.7 * px + 0.6 * py + 0.02 * seconds);
-          const gutterBoost = 1.18 - 0.44 * wEmb;
-          const zRest = deep * gutterBoost * (0.072 * Math.sin(f1) + 0.021 * Math.sin(f2));
+          const gutterBoost = 1.22 - 0.52 * wEmb;
+          const zRest = deep * gutterBoost * (0.072 * Math.sin(f1) + 0.020 * Math.sin(f2));
 
           const structX = clothZ[k - 1] + clothZ[k + 1] - 2 * c;
           const structY = clothZ[k - CW] + clothZ[k + CW] - 2 * c;
           const shear = 0.25 * (clothZ[k - CW - 1] + clothZ[k - CW + 1] + clothZ[k + CW - 1] + clothZ[k + CW + 1] - 4 * c);
           const biharm = clothLap[k - 1] + clothLap[k + 1] + clothLap[k - CW] + clothLap[k + CW] - 4 * clothLap[k];
 
-          let f = 0.075 * structX + 0.125 * structY + 0.032 * shear - bend * biharm + 0.036 * (zRest - c);
+          // Vertical tension increases with hanging embroidered mass (catenary tautness).
+          let f = 0.075 * structX + (0.125 + 0.048 * wEmb) * structY + 0.032 * shear - bend * biharm + 0.036 * (zRest - c);
+          // Rising thermal convection plume above the flickering candle gently breathes through light wool folds.
+          const cdx = px - cndPx, cdy = py - cndPy;
+          if (cdy > -0.15 && Math.abs(cdx) < 0.55) {
+            const plume = Math.exp(-(cdx * cdx) / 0.075 - Math.max(0, cdy) * 1.4) * (1 - 0.65 * wEmb);
+            f += 0.00048 * Math.sin(seconds * 2.1 - py * 8.5 + px * 3.0) * plume;
+          }
           // Subtle pointer brush billowing on the hanging robe.
           if (pSpeed > 0.001) {
             const dx = px - ppx, dy = py - ppy;
@@ -6465,23 +6645,35 @@ function glCloth(canvas, lost, insist, look) {
       clothZ.set(clothNext);
     }
 
-    // Pack (height, dh/dx, dh/dy, strain) into RGBA16F texture.
-    const inv2Dx = 0.5 / DX, inv2Dy = 0.5 / DY;
+    // Pack (height, dh/dx, dh/dy, inextensible horizontal gather u_x) into RGBA16F texture.
+    const inv2Dx = 0.5 / DX, inv2Dy = 0.5 / DY, mid = CW >> 1;
     for (let j = 0; j < CH; j++) {
       const jm = Math.max(0, j - 1), jp = Math.min(CH - 1, j + 1);
       const row = j * CW;
       for (let i = 0; i < CW; i++) {
         const im = Math.max(0, i - 1), ip = Math.min(CW - 1, i + 1);
         const k = row + i, o = k * 4;
-        const h = clothZ[k];
         const gx = (clothZ[row + ip] - clothZ[row + im]) * inv2Dx;
         const gy = (clothZ[jp * CW + i] - clothZ[jm * CW + i]) * inv2Dy;
-        const lap = Math.abs(clothZ[row + im] + clothZ[row + ip] + clothZ[jm * CW + i] + clothZ[jp * CW + i] - 4 * h);
-        const strain = Math.min(1, Math.hypot(gx, gy) * 0.55 + lap * 22.0);
-        clothTexData[o] = h;
+        rowGx[i] = gx;
+        clothTexData[o] = clothZ[k];
         clothTexData[o + 1] = gx;
         clothTexData[o + 2] = gy;
-        clothTexData[o + 3] = strain;
+      }
+      // Exact inextensible arc-length integration outward from center column:
+      // u_x = integral (sqrt(1 + (dh/dx)^2) - 1) dx compresses motifs into deep fold troughs.
+      clothTexData[(row + mid) * 4 + 3] = 0;
+      let acc = 0;
+      for (let i = mid + 1; i < CW; i++) {
+        const g = 0.5 * (rowGx[i - 1] + rowGx[i]);
+        acc += (Math.sqrt(1 + g * g) - 1) * DX * 0.45;
+        clothTexData[(row + i) * 4 + 3] = acc;
+      }
+      acc = 0;
+      for (let i = mid - 1; i >= 0; i--) {
+        const g = 0.5 * (rowGx[i + 1] + rowGx[i]);
+        acc -= (Math.sqrt(1 + g * g) - 1) * DX * 0.45;
+        clothTexData[(row + i) * 4 + 3] = acc;
       }
     }
     gl.activeTexture(gl.TEXTURE0 + UNITS.drapeTex);
@@ -6619,7 +6811,7 @@ function glCloth(canvas, lost, insist, look) {
           needles.push(npx, npy, 0.0014 * cinch);
         }
       }
-      stepCloth(seconds, clothSec, ptrX, ptrY, 2, sew.densityAt, needles);
+      stepCloth(seconds, clothSec, ptrX, ptrY, 2, sew.densityAt, needles, candleX, candleY);
     }
     gl.useProgram(programs.light.program);
     gl.uniform2f(programs.light.at('pointer'), ptrX, ptrY);
