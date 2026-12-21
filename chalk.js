@@ -609,6 +609,36 @@ function makeMotif(kind, hx, hy, hz, squat, lines, prayersInfo) {
       out[1] = Math.abs(r - 0.34) - 0.008;
       out[2] = Math.min(Math.abs(r - 0.105) - 0.006, Math.abs(r - 0.365) - 0.005);
     };
+  } else if (kind === 20) {
+    // Parametric Dihedral Kaleidoscope SDF Synthesizer:
+    // (order n in {4,6,8,12}) x (14 arm finials) x (5 core primitives) x (4 aureoles) = 1,120+ chalk motifs!
+    const orders = [4, 6, 8, 12];
+    const n = orders[Math.floor(hx * 4)];
+    const end = Math.floor(hy * 14);
+    const core = Math.floor(hz * 5);
+    const aureole = Math.floor(fract(hx * 17.3 + hy * 9.7) * 4);
+    const sec = (2 * Math.PI) / n;
+    evalFn = (mx, my, out) => {
+      const r = hypot(mx, my);
+      let a = Math.atan2(my, mx);
+      a = Math.abs(mod(a + 0.5 * sec, sec) - 0.5 * sec);
+      const px = r * Math.cos(a), py = r * Math.sin(a);
+      const len = n <= 6 ? 0.32 : 0.30;
+      const aw = n <= 4 ? 0.024 : (n <= 6 ? 0.018 : 0.013);
+      let white = arm(px, py, len, aw, end);
+      if (core === 0) white = Math.min(white, r - 0.065);
+      else if (core === 1) white = Math.min(white, Math.abs(r - 0.11) - 0.016);
+      else if (core === 2) white = Math.min(white, Math.abs(px - 0.16) - 0.014);
+      else if (core === 3) white = Math.min(white, ell(px - 0.17, py, 0.095, 0.042));
+      else white = Math.min(white, Math.max(Math.abs(r - 0.20) - 0.020, py - 0.06));
+      let linen = Math.abs(r - 0.365) - 0.009;
+      if (aureole === 1) linen = Math.min(linen, hypot(px - 0.25, py - 0.08) - 0.024);
+      else if (aureole === 2) linen = Math.min(linen, Math.abs(px - 0.31) - 0.008);
+      else if (aureole === 3) linen = Math.min(linen, Math.abs(r - 0.24) - 0.008);
+      let cord = Math.min(Math.abs(r - 0.09) - 0.006, hypot(px - 0.35, py) - 0.020);
+      if (aureole === 0 || aureole === 3) cord = Math.min(cord, Math.abs(r - 0.39) - 0.006);
+      out[0] = white; out[1] = linen; out[2] = cord;
+    };
   } else {
     return makeRood(hx, hy, hz, squat);
   }
@@ -616,6 +646,84 @@ function makeMotif(kind, hx, hy, hz, squat, lines, prayersInfo) {
 }
 
 function makeCalvary(hx, hy) {
+  const cKind = Math.floor(hx * 4);
+  if (cKind === 1) {
+    // Tall 1x2 Tree of Life (Vazon) Pillar sprouting from a Eucharistic Chalice
+    const evalFn = (mx, my, out) => {
+      const ax = Math.abs(mx);
+      // Ornate chalice base
+      let white = Math.min(
+        box(mx, my + 1.12, 0.22, 0.032),
+        box(mx, my + 0.96, 0.042, 0.16),
+        Math.max(ell(mx, my + 0.66, 0.24, 0.20), my + 0.62)
+      );
+      // Tall fluted trunk + 3 symmetrical pairs of scrolling branches & buds
+      white = Math.min(white, box(mx, my - 0.14, 0.028, 0.66));
+      let linen = Math.abs(hypot(mx, my + 0.96) - 0.068) - 0.012;
+      let cord = Math.abs(hypot(mx, my + 0.72) - 0.14) - 0.009;
+      for (const [by, bw, bh] of [[-0.24, 0.27, 0.20], [0.22, 0.29, 0.22], [0.68, 0.23, 0.18]]) {
+        white = Math.min(white, seg(ax, my, 0.02, by, bw, by + bh, 0.020));
+        white = Math.min(white, ell(ax - bw, my - (by + bh + 0.03), 0.062, 0.045));
+        linen = Math.min(linen, seg(ax, my, 0.04, by + 0.04, bw * 0.76, by + bh * 0.55, 0.012));
+        cord = Math.min(cord, hypot(ax - bw, my - (by + bh + 0.03)) - 0.024);
+      }
+      // Crowning flowering cross at apex
+      white = Math.min(white, box(mx, my - 1.04, 0.024, 0.20), box(mx, my - 1.06, 0.16, 0.024));
+      cord = Math.min(cord, Math.abs(hypot(mx, my - 1.06) - 0.11) - 0.008);
+      out[0] = white; out[1] = linen; out[2] = cord;
+    };
+    const words = [[0, -0.24, 1.18, 0.074], [1, 0.24, 1.18, 0.074], [2, -0.24, -1.24, 0.070], [3, 0.24, -1.24, 0.070]];
+    return { evalFn, words };
+  }
+  if (cKind === 2) {
+    // Tall 1x2 Seven-Branch Sanctuary Candelabrum (Semisvechnik)
+    const evalFn = (mx, my, out) => {
+      const ax = Math.abs(mx);
+      let white = Math.min(box(mx, my + 1.14, 0.25, 0.036), box(mx, my + 1.06, 0.16, 0.036), box(mx, my - 0.04, 0.026, 0.96));
+      let linen = Math.abs(hypot(mx, my + 0.60) - 0.075) - 0.012;
+      let cord = Math.abs(hypot(mx, my - 0.05) - 0.070) - 0.010;
+      for (let k = 1; k <= 3; k++) {
+        const bx = k * 0.105, yLow = -0.35 + k * 0.22, yTop = 0.72 - k * 0.08;
+        white = Math.min(white, seg(ax, my, 0.02, yLow, bx, yLow + 0.14, 0.017));
+        white = Math.min(white, seg(ax, my, bx, yLow + 0.14, bx, yTop, 0.017));
+        white = Math.min(white, box(ax - bx, my - yTop, 0.034, 0.018));
+        // Taper & flame
+        linen = Math.min(linen, box(ax - bx, my - (yTop + 0.08), 0.015, 0.065));
+        cord = Math.min(cord, ell(ax - bx, my - (yTop + 0.19), 0.022, 0.045));
+      }
+      // Central crown candle + radiant nimbus
+      linen = Math.min(linen, box(mx, my - 0.96, 0.018, 0.075));
+      cord = Math.min(cord, ell(mx, my - 1.09, 0.028, 0.056), Math.abs(hypot(mx, my - 1.06) - 0.14) - 0.008);
+      out[0] = white; out[1] = linen; out[2] = cord;
+    };
+    const words = [[12, -0.25, 1.20, 0.072], [13, 0.25, 1.20, 0.072], [15, -0.26, -0.82, 0.078], [16, 0.26, -0.82, 0.078]];
+    return { evalFn, words };
+  }
+  if (cKind === 3) {
+    // Tall 1x2 Cathedral Belfry & Kokoshnik Cupola Tower
+    const evalFn = (mx, my, out) => {
+      const ax = Math.abs(mx);
+      // Base portal + twin pillars + 3 tiered kokoshnik ogee gables
+      let white = Math.min(
+        box(mx, my + 1.14, 0.30, 0.04),
+        box(ax - 0.24, my + 0.44, 0.026, 0.68),
+        box(mx, my - 0.24, 0.28, 0.028),
+        box(ax - 0.18, my - 0.44, 0.024, 0.22)
+      );
+      // Hanging sanctuary bell inside belfry arch
+      white = Math.min(white, Math.max(ell(mx, my + 0.38, 0.11, 0.16), my + 0.34), box(mx, my + 0.28, 0.125, 0.022));
+      let linen = Math.abs(ell(mx, my + 0.64, 0.19, 0.22)) - 0.014;
+      linen = Math.min(linen, hypot(mx, my + 0.20) - 0.024);
+      // Onion cupola + tall crowning cross
+      const dome = Math.max(ell(mx, my - 0.72, 0.18, 0.22), -(my - 0.56));
+      white = Math.min(white, dome, box(mx, my - 1.08, 0.022, 0.20), box(mx, my - 1.12, 0.12, 0.022));
+      let cord = Math.min(Math.abs(ell(mx, my - 0.72, 0.12, 0.22)) - 0.008, Math.abs(hypot(mx, my - 0.24) - 0.09) - 0.008);
+      cord = Math.min(cord, hypot(ax - 0.24, my - 0.26) - 0.032, Math.abs(hypot(mx, my - 1.12) - 0.11) - 0.008);
+      out[0] = white; out[1] = linen; out[2] = cord;
+    };
+    const words = [[4, -0.22, 1.24, 0.068], [5, 0.22, 1.24, 0.068], [0, -0.20, -0.84, 0.074], [1, 0.20, -0.84, 0.074]];
+    return { evalFn, words };
+  }
   const seraphEval = makeSeraph(hx);
   const serOut = [1e3, 1e3, 1e3];
   const evalFn = (mx, my, out) => {
@@ -668,9 +776,9 @@ function makeCalvary(hx, hy) {
   return { evalFn, words };
 }
 
-// Stage 3: Monumental 2x2 icons spanning 4 panels seamlessly (m in [-0.91..0.91] x [-1.40..1.40]).
+// Stage 3+: Monumental 2x2 icons spanning 4 panels seamlessly (6 grand families).
 function makeMonument(hx, hy, hz) {
-  const kind = Math.floor(hx * 3);
+  const kind = Math.floor(hx * 6);
   const seraphEval = makeSeraph(hy);
   const tmp = [1e3, 1e3, 1e3];
 
@@ -766,35 +874,130 @@ function makeMonument(hx, hy, hz) {
     return { evalFn, words };
   }
 
-  // 3. Grand Quincunx Interlace Medallion & Chi-Rho Seal.
+  if (kind === 2) {
+    // 3. Grand Quincunx Interlace Medallion & Chi-Rho Seal.
+    const evalFn = (mx, my, out) => {
+      const ax = Math.abs(mx), ay = Math.abs(my);
+      const r0 = hypot(mx, my);
+      let dC = Math.abs(r0 - 0.44) - 0.028;
+      const dx = ax - 0.46, dy = ay - 0.66;
+      const r1 = hypot(dx, dy);
+      let dQ = Math.abs(r1 - 0.34) - 0.024;
+      if (mx * my > 0) dQ = Math.max(dQ, 0.018 - dC);
+      else dC = Math.max(dC, 0.018 - dQ);
+      let chi = Math.min(seg(mx, my, -0.20, -0.24, 0.20, 0.24, 0.024), seg(mx, my, 0.20, -0.24, -0.20, 0.24, 0.024));
+      chi = Math.min(chi, box(mx, my, 0.024, 0.32));
+      chi = Math.min(chi, Math.max(Math.abs(hypot(mx - 0.09, my - 0.24) - 0.09) - 0.022, -mx - 0.02));
+      const qCross = Math.min(box(dx, dy, 0.022, 0.18), box(dx, dy, 0.18, 0.022));
+      const white = Math.min(Math.min(dC, chi), qCross);
+      const linen = Math.min(dQ, Math.abs(r1 - 0.26) - 0.010);
+      let cord = Math.min(Math.abs(r0 - 0.50) - 0.010, Math.abs(hypot(mx, ay - 1.16) - 0.12) - 0.012);
+      cord = Math.min(cord, hypot(ax - 0.72, my) - 0.045, hypot(mx, ay - 1.16) - 0.045);
+      out[0] = white; out[1] = linen; out[2] = cord;
+    };
+    const words = [
+      [15, -0.26, 0, 0.11], [16, 0.26, 0, 0.11],
+      [0, -0.46, 1.12, 0.095], [1, 0.46, 1.12, 0.095],
+      [2, -0.46, -1.12, 0.095], [3, 0.46, -1.12, 0.095],
+    ];
+    return { evalFn, words };
+  }
+
+  if (kind === 3) {
+    // 4. Grand Twelve-Fold Cathedral Rose Window & Corner Tetramorph Medallions.
+    const evalFn = (mx, my, out) => {
+      const ax = Math.abs(mx), ay = Math.abs(my);
+      const r = hypot(mx, my);
+      const sec = Math.PI / 6;
+      const a = Math.abs(mod(Math.atan2(my, mx) + 0.5 * sec, sec) - 0.5 * sec);
+      const px = r * Math.cos(a), py = r * Math.sin(a);
+      // 12 radial spokes + outer trefoil petal arches + inner cross
+      let white = Math.min(Math.abs(r - 0.74) - 0.024, Math.abs(r - 0.34) - 0.018);
+      white = Math.min(white, seg(px, py, 0.12, 0, 0.74, 0, 0.016));
+      white = Math.min(white, Math.abs(hypot(px - 0.56, py) - 0.12) - 0.014);
+      white = Math.min(white, Math.min(box(mx, my, 0.028, 0.24), box(mx, my, 0.24, 0.028)));
+      let linen = Math.min(Math.abs(r - 0.80) - 0.012, Math.abs(r - 0.54) - 0.010);
+      // Upper/lower cathedral spire medallions
+      const cy = ay - 1.08;
+      linen = Math.min(linen, Math.abs(hypot(mx, cy) - 0.20) - 0.016);
+      white = Math.min(white, Math.min(box(mx, cy, 0.020, 0.12), box(mx, cy, 0.12, 0.020)));
+      let cord = Math.min(hypot(px - 0.56, py) - 0.036, Math.abs(hypot(ax - 0.54, ay - 1.04) - 0.13) - 0.012);
+      cord = Math.min(cord, hypot(ax - 0.54, ay - 1.04) - 0.042, Math.abs(r - 0.14) - 0.010);
+      out[0] = white; out[1] = linen; out[2] = cord;
+    };
+    const words = [
+      [0, -0.54, 1.04, 0.090], [1, 0.54, 1.04, 0.090],
+      [2, -0.54, -1.04, 0.090], [3, 0.54, -1.04, 0.090],
+      [15, -0.22, 0.22, 0.095], [16, 0.22, 0.22, 0.095],
+    ];
+    return { evalFn, words };
+  }
+
+  if (kind === 4) {
+    // 5. Grand Kokoshnik Iconostasis Facade & Suspended Panikadilo Chandelier.
+    const evalFn = (mx, my, out) => {
+      const ax = Math.abs(mx);
+      // Twin sanctuary columns + architrave + triple onion cupolas
+      let white = Math.min(
+        box(mx, my + 1.20, 0.78, 0.045),
+        box(ax - 0.68, my + 0.16, 0.042, 1.02),
+        box(mx, my - 0.42, 0.76, 0.036)
+      );
+      // Central ogee dome + flanking domes + cross finials
+      for (const [dx, dy, dw, dh] of [[0, 0.76, 0.30, 0.34], [0.50, 0.60, 0.19, 0.22]]) {
+        const px = dx === 0 ? mx : ax - dx;
+        white = Math.min(white, Math.max(ell(px, my - dy, dw, dh), -(my - (dy - dh * 0.55))));
+        white = Math.min(white, box(px, my - (dy + dh + 0.12), 0.022, 0.15), box(px, my - (dy + dh + 0.16), 0.10, 0.022));
+      }
+      // Grand suspended panikadilo chandelier inside the sanctuary bay
+      white = Math.min(white, box(mx, my + 0.18, 0.024, 0.54), box(mx, my + 0.18, 0.44, 0.028), box(mx, my - 0.12, 0.30, 0.024));
+      let linen = Math.min(
+        seg(ax, my, 0, 0.42, 0.42, -0.16, 0.012),
+        seg(ax, my, 0, 0.20, 0.28, 0.12, 0.012),
+        Math.abs(ell(mx, my + 0.68, 0.42, 0.46)) - 0.016
+      );
+      let cord = Math.min(
+        hypot(mx, my + 0.80) - 0.055,
+        Math.abs(hypot(mx, my + 0.18) - 0.12) - 0.010,
+        hypot(ax - 0.40, my + 0.08) - 0.038,
+        hypot(ax - 0.20, my + 0.08) - 0.034
+      );
+      out[0] = white; out[1] = linen; out[2] = cord;
+    };
+    const words = [
+      [0, -0.36, -0.68, 0.105], [1, 0.36, -0.68, 0.105],
+      [4, -0.44, 1.18, 0.095], [5, 0.44, 1.18, 0.095],
+    ];
+    return { evalFn, words };
+  }
+
+  // 6. Grand Tree of Jesse & Radiant Pantocrator Cross.
   const evalFn = (mx, my, out) => {
-    const ax = Math.abs(mx), ay = Math.abs(my);
-    const r0 = hypot(mx, my);
-    // Central ring + 4 interlaced corner rings
-    let dC = Math.abs(r0 - 0.44) - 0.028;
-    const dx = ax - 0.46, dy = ay - 0.66;
-    const r1 = hypot(dx, dy);
-    let dQ = Math.abs(r1 - 0.34) - 0.024;
-    // Over-under weave between center ring and corner rings
-    if (mx * my > 0) dQ = Math.max(dQ, 0.018 - dC);
-    else dC = Math.max(dC, 0.018 - dQ);
-    // Central Chi-Rho
-    let chi = Math.min(seg(mx, my, -0.20, -0.24, 0.20, 0.24, 0.024), seg(mx, my, 0.20, -0.24, -0.20, 0.24, 0.024));
-    chi = Math.min(chi, box(mx, my, 0.024, 0.32));
-    chi = Math.min(chi, Math.max(Math.abs(hypot(mx - 0.09, my - 0.24) - 0.09) - 0.022, -mx - 0.02));
-    // Crosses inside the 4 corner roundels
-    const qCross = Math.min(box(dx, dy, 0.022, 0.18), box(dx, dy, 0.18, 0.022));
-    const white = Math.min(Math.min(dC, chi), qCross);
-    const linen = Math.min(dQ, Math.abs(r1 - 0.26) - 0.010);
-    // Upper/lower fleurons & side pearled bosses
-    let cord = Math.min(Math.abs(r0 - 0.50) - 0.010, Math.abs(hypot(mx, ay - 1.16) - 0.12) - 0.012);
-    cord = Math.min(cord, hypot(ax - 0.72, my) - 0.045, hypot(mx, ay - 1.16) - 0.045);
+    const ax = Math.abs(mx);
+    // Chalice root & trunk
+    let white = Math.min(
+      box(mx, my + 1.20, 0.34, 0.042),
+      box(mx, my + 1.00, 0.06, 0.18),
+      Math.max(ell(mx, my + 0.72, 0.34, 0.24), my + 0.68),
+      box(mx, my - 0.12, 0.036, 0.78)
+    );
+    let linen = Math.abs(hypot(mx, my + 0.76) - 0.20) - 0.012;
+    let cord = Math.abs(hypot(mx, my + 1.00) - 0.09) - 0.010;
+    // 3 flourishing tiers of scrolling acanthus branches + medallion fruits
+    for (const [by, bx, bh, mr] of [[-0.28, 0.56, 0.24, 0.15], [0.24, 0.60, 0.24, 0.15], [0.74, 0.46, 0.20, 0.13]]) {
+      white = Math.min(white, seg(ax, my, 0.03, by, bx, by + bh, 0.024));
+      linen = Math.min(linen, Math.abs(hypot(ax - bx, my - (by + bh)) - mr) - 0.016);
+      white = Math.min(white, box(ax - bx, my - (by + bh), 0.018, mr * 0.58), box(ax - bx, my - (by + bh), mr * 0.58, 0.018));
+      cord = Math.min(cord, hypot(ax - bx * 0.52, my - (by + bh * 0.45)) - 0.036);
+    }
+    // Crowning radiant cross at the tree's summit
+    white = Math.min(white, box(mx, my - 1.06, 0.032, 0.24), box(mx, my - 1.08, 0.22, 0.032));
+    cord = Math.min(cord, Math.abs(hypot(mx, my - 1.08) - 0.18) - 0.012);
     out[0] = white; out[1] = linen; out[2] = cord;
   };
   const words = [
-    [15, -0.26, 0, 0.11], [16, 0.26, 0, 0.11],
-    [0, -0.46, 1.12, 0.095], [1, 0.46, 1.12, 0.095],
-    [2, -0.46, -1.12, 0.095], [3, 0.46, -1.12, 0.095],
+    [0, -0.34, 1.18, 0.105], [1, 0.34, 1.18, 0.105],
+    [2, -0.52, -1.04, 0.095], [3, 0.52, -1.04, 0.095],
   ];
   return { evalFn, words };
 }
@@ -921,10 +1124,10 @@ export function chalkBoard(x, y, part, plan, prayersInfo) {
       else if (pick < 0.94) { kind = 2; f = 0.62; }
       else kind = 8;
     } else {
-      kind = pick < 0.33 ? 10 : pick < 0.39 ? 9 : pick < 0.43 ? 0 : pick < 0.47 ? 1 : pick < 0.51 ? 2
-           : pick < 0.55 ? 3 : pick < 0.59 ? 4 : pick < 0.63 ? 5 : pick < 0.67 ? 6 : pick < 0.71 ? 7
-           : pick < 0.75 ? 11 : pick < 0.78 ? 12 : pick < 0.81 ? 13 : pick < 0.84 ? 14 : pick < 0.87 ? 15
-           : pick < 0.90 ? 16 : pick < 0.93 ? 17 : pick < 0.96 ? 18 : pick < 0.985 ? 19 : 8;
+      kind = pick < 0.24 ? 10 : pick < 0.36 ? 20 : pick < 0.41 ? 9 : pick < 0.45 ? 0 : pick < 0.49 ? 1 : pick < 0.53 ? 2
+           : pick < 0.56 ? 3 : pick < 0.60 ? 4 : pick < 0.64 ? 5 : pick < 0.68 ? 6 : pick < 0.72 ? 7
+           : pick < 0.76 ? 11 : pick < 0.79 ? 12 : pick < 0.82 ? 13 : pick < 0.85 ? 14 : pick < 0.88 ? 15
+           : pick < 0.91 ? 16 : pick < 0.94 ? 17 : pick < 0.965 ? 18 : pick < 0.985 ? 19 : 8;
       if (ps.k > 1 && (kind === 8 || kind === 9 || kind === 12 || kind === 14 || kind === 16 || kind === 17)) kind = 10;
     }
     if (counted && kind === 8) kind = 10;
