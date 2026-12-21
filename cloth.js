@@ -9,7 +9,7 @@ const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 // The cloth: a stitch planner and a few fragment shaders that embroider an endless great-schema
 // robe and light it. The cloth is cut into panels, some of them again into
 // halves or quarters; each is sewn with a motif chosen by hashing where it
-// is, and what is sewn stays sewn until it has climbed out of sight.
+// is, and what is sewn stays sewn until it has gone out of sight.
 // It is black wool twill with white silk laid on it, hanging in
 // folds by a candle.
 // ═══════════════════════════════════════════════════════════════════════
@@ -30,8 +30,9 @@ const SEWN_WORDS = [...WORDS, ...PRAYERS.flat()];
 // The atlas of words is this many of its row heights wide.
 const ATLAS_SPAN = 16;
 
-// The cloth climbs past the screen this many of its units a second. A panel
-// is sewn as it comes into view, kept, and forgotten once it has left.
+// The eye climbs the cloth this many of its units a second, so the cloth
+// goes down the screen. A panel is sewn as it comes into view at the top,
+// kept, and forgotten once it has left at the foot.
 const SCROLL = 0.032;
 // How much of the panel at (x, y) is sewn: from when its foot comes over the
 // top of a screen `half` the cloth's units high each way, or from `since`,
@@ -97,8 +98,7 @@ const MORE_MOTIFS_A = [
 
   { name: 'Anchor with Two Fish', technique: 'satin, curved satin & tambur cable',
     punch(s, seed) {
-      const { run, samples, column, curvedSatin, splitStitch, chainStitch, bullionRing, knot } = s;
-      const zig = (n, f, silk = 0.96, style = 0) => run(samples(n, (t, i) => f(t, i % 2 ? 1 : -1)), 3.7, silk, false, style);
+      const { run, samples, column, curvedSatin, splitStitch, chainStitch, bullionRing, knot, zig } = s;
       // Curved arms and flukes, shank and stock.
       const arms = samples(110, t => { const a = Math.PI * (1.02 + 0.96 * t); return [200 + 104 * Math.cos(a), 236 + 104 * Math.sin(a)]; });
       curvedSatin(arms, 8.5, 8.5, 0.95, 0);
@@ -165,15 +165,7 @@ const MORE_MOTIFS_A = [
 
   { name: 'Lamb of God with Banner', technique: 'pearl-knot fleece, satin & kanitel nimbus',
     punch(s, seed) {
-      const { run, samples, column, curvedSatin, bullion, bullionRing, chainStitch, knot } = s;
-      const zig = (n, f, silk = 0.96, style = 0) => run(samples(n, (t, i) => f(t, i % 2 ? 1 : -1)), 3.7, silk, false, style);
-      const oval = (cx, cy, rx, ry, rot = 0, silk = 0.96, style = 0) => {
-        const c = Math.cos(rot), d = Math.sin(rot);
-        zig(Math.max(4, Math.ceil(rx / 1.1)), (t, sd) => {
-          const u = 2 * t - 1, v = sd * ry * Math.sqrt(Math.max(0, 1 - u * u));
-          return [cx + rx * u * c - v * d, cy + rx * u * d + v * c];
-        }, silk, style);
-      };
+      const { run, samples, column, curvedSatin, bullion, bullionRing, chainStitch, knot, zig, ellipse } = s;
       // The hill.
       curvedSatin(samples(110, t => [70 + 260 * t, 112 + 16 * Math.sin(Math.PI * t)]), 6, 6, 0.86, 1);
       chainStitch(samples(16, t => [96 + 208 * t, 96 + 10 * Math.sin(Math.PI * t)]), 2.6, 0.85, 2);
@@ -195,7 +187,7 @@ const MORE_MOTIFS_A = [
       column([166, 250], [158, 150], 6, -1, 0.8, 1);
       column([262, 244], [276, 150], 6, -1, 0.8, 1);
       column([278, 286], [304, 262], 7, -4, 0.94, 0);
-      oval(208, 272, 82, 46, 0.04, 0.9, 0);
+      ellipse(208, 272, 82, 46, 0.04, 0.9, 0);
       column([152, 290], [124, 346], 20, -6, 0.9, 0);
       for (let j = -3; j <= 3; j++) for (let i = -6; i <= 6; i++) {
         const x = 208 + i * 13.5 + (j % 2 ? 6.7 : 0), y = 272 + j * 12.5;
@@ -210,7 +202,7 @@ const MORE_MOTIFS_A = [
       for (const [x, y] of [[158, 146], [276, 146], [252, 142], [164, 172]]) knot(x, y, 4.8, 2);
       // Head turned back along the staff.
       column([124, 378], [154, 396], 7, -5, 0.86, 1);
-      oval(108, 362, 30, 19, -0.32, 0.98, 0);
+      ellipse(108, 362, 30, 19, -0.32, 0.98, 0);
       knot(106, 370, 3, 3);
       knot(82, 352, 2.8, 2);
       run([[84, 346], [96, 344]], 2.2, 0.4, false, 1);
@@ -255,18 +247,7 @@ const MORE_MOTIFS_A = [
 
   { name: 'Censer (Kadilo)', technique: 'tatami bowl, tambur chains & split-stitch smoke',
     punch(s, seed) {
-      const { move, run, samples, column, couchedBar, splitStitch, chainStitch, bullion, bullionRing, knot } = s;
-      const tatami = (y0, y1, f, silk = 0.94, style = 0) => {
-        const rows = Math.ceil(Math.abs(y1 - y0) / 3);
-        for (let i = 0; i <= rows; i++) {
-          const y = y0 + (y1 - y0) * i / rows, [l, r] = f(i / rows);
-          const row = [[l, y]];
-          for (let x = l + 8 + (i % 3) * 6; x < r - 4; x += 20) row.push([x, y]);
-          row.push([r, y]);
-          if (i % 2) row.reverse();
-          row.forEach((p, k) => move(p, k || i ? 3.6 : 0, silk, style));
-        }
-      };
+      const { move, run, samples, column, couchedBar, splitStitch, chainStitch, bullion, bullionRing, knot, tatami } = s;
       // Curling smoke, sewn first so the chains cross it.
       const wisp = (sd, P0, P1, c, r0, a0, turns, w) => {
         const p2 = [c[0] + r0 * Math.cos(a0), c[1] + r0 * Math.sin(a0)];
@@ -308,18 +289,7 @@ const MORE_MOTIFS_A = [
 
   { name: "Bishop's Mitre Crown", technique: 'tatami crown, or nue band, medallions & pearls',
     punch(s, seed) {
-      const { move, samples, column, couchedBar, chainStitch, bullion, bullionRing, knot } = s;
-      const tatami = (y0, y1, f, silk = 0.94, style = 0) => {
-        const rows = Math.ceil(Math.abs(y1 - y0) / 3);
-        for (let i = 0; i <= rows; i++) {
-          const y = y0 + (y1 - y0) * i / rows, [l, r] = f(i / rows);
-          const row = [[l, y]];
-          for (let x = l + 8 + (i % 3) * 6; x < r - 4; x += 20) row.push([x, y]);
-          row.push([r, y]);
-          if (i % 2) row.reverse();
-          row.forEach((p, k) => move(p, k || i ? 3.6 : 0, silk, style));
-        }
-      };
+      const { move, samples, column, couchedBar, chainStitch, bullion, bullionRing, knot, tatami } = s;
       const y0 = 150, H = 232;
       const W = t => (90 + 62 * t) * Math.sqrt(Math.max(0, 1 - Math.pow(t, 2.6)));
       tatami(y0 + 36, y0 + 36 + H, t => [200 - W(t), 200 + W(t)], 0.92, 0);
@@ -353,8 +323,7 @@ const MORE_MOTIFS_A = [
 
   { name: 'Trikirion and Dikirion', technique: 'satin tapers, kanitel cups & flame gold',
     punch(s, seed) {
-      const { run, samples, column, curvedSatin, bullion, bullionRing, knot, glory } = s;
-      const zig = (n, f, silk = 0.96, style = 0) => run(samples(n, (t, i) => f(t, i % 2 ? 1 : -1)), 3.7, silk, false, style);
+      const { run, samples, column, curvedSatin, bullion, bullionRing, knot, glory, zig } = s;
       const stick = (cx, offs) => {
         const spread = Math.max(...offs), top = 438;
         glory(cx, top + 26, 24, 50, 2);
@@ -480,18 +449,7 @@ const MORE_MOTIFS_A = [
 
   { name: 'Ship of the Church (Ark)', technique: 'tatami sail, satin hull & tambur waves',
     punch(s, seed) {
-      const { move, run, samples, column, splitStitch, chainStitch, bullion, knot } = s;
-      const tatami = (y0, y1, f, silk = 0.94, style = 0) => {
-        const rows = Math.ceil(Math.abs(y1 - y0) / 3);
-        for (let i = 0; i <= rows; i++) {
-          const y = y0 + (y1 - y0) * i / rows, [l, r] = f(i / rows);
-          const row = [[l, y]];
-          for (let x = l + 8 + (i % 3) * 6; x < r - 4; x += 20) row.push([x, y]);
-          row.push([r, y]);
-          if (i % 2) row.reverse();
-          row.forEach((p, k) => move(p, k || i ? 3.6 : 0, silk, style));
-        }
-      };
+      const { move, run, samples, column, splitStitch, chainStitch, bullion, knot, tatami } = s;
       const rich = (seed & 2048) !== 0;
       // Waves.
       [[150, 138, 0], [128, 116, 1], [106, 90, 0]].forEach(([y, w, st], k) =>
@@ -527,18 +485,7 @@ const MORE_MOTIFS_A = [
 
   { name: 'Three-Domed Church', technique: 'tatami walls, onion domes & kanitel crosses',
     punch(s, seed) {
-      const { move, samples, column, splitStitch, chainStitch, bullion, knot } = s;
-      const tatami = (y0, y1, f, silk = 0.94, style = 0) => {
-        const rows = Math.ceil(Math.abs(y1 - y0) / 3);
-        for (let i = 0; i <= rows; i++) {
-          const y = y0 + (y1 - y0) * i / rows, [l, r] = f(i / rows);
-          const row = [[l, y]];
-          for (let x = l + 8 + (i % 3) * 6; x < r - 4; x += 20) row.push([x, y]);
-          row.push([r, y]);
-          if (i % 2) row.reverse();
-          row.forEach((p, k) => move(p, k || i ? 3.6 : 0, silk, style));
-        }
-      };
+      const { move, samples, column, splitStitch, chainStitch, bullion, knot, tatami } = s;
       const rich = (seed & 2048) !== 0;
       const bulb = t => (t < 0.3 ? 0.56 + 0.44 * Math.sin(Math.PI * t / 0.6) : 0.035 + 0.965 * (0.5 + 0.5 * Math.cos(Math.PI * (t - 0.3) / 0.7)));
       const onion = (cx, y, R, H) => {
@@ -582,18 +529,7 @@ const MORE_MOTIFS_A = [
 
   { name: 'Bell with Clapper', technique: 'tatami bronze, or nue lip & kanitel bands',
     punch(s, seed) {
-      const { move, samples, column, couchedBar, chainStitch, bullion, bullionRing, knot } = s;
-      const tatami = (y0, y1, f, silk = 0.94, style = 0) => {
-        const rows = Math.ceil(Math.abs(y1 - y0) / 3);
-        for (let i = 0; i <= rows; i++) {
-          const y = y0 + (y1 - y0) * i / rows, [l, r] = f(i / rows);
-          const row = [[l, y]];
-          for (let x = l + 8 + (i % 3) * 6; x < r - 4; x += 20) row.push([x, y]);
-          row.push([r, y]);
-          if (i % 2) row.reverse();
-          row.forEach((p, k) => move(p, k || i ? 3.6 : 0, silk, style));
-        }
-      };
+      const { move, samples, column, couchedBar, chainStitch, bullion, bullionRing, knot, tatami } = s;
       const y0 = 184, H = 250;
       const W = t => (46 + 62 * Math.pow(1 - t, 2.3)) * (t > 0.8 ? Math.sqrt(1 - 0.8 * ((t - 0.8) / 0.2) ** 2) : 1);
       // Clapper and rope first, so the lip hangs over them.
@@ -654,15 +590,7 @@ const MORE_MOTIFS_A = [
 
   { name: 'Wheat Sheaf and Grape Cluster', technique: 'satin grain, pearl-spiral grapes & tambur vine',
     punch(s, seed) {
-      const { run, samples, column, curvedSatin, chainStitch, splitStitch, bullion, knot } = s;
-      const zig = (n, f, silk = 0.96, style = 0) => run(samples(n, (t, i) => f(t, i % 2 ? 1 : -1)), 3.7, silk, false, style);
-      const oval = (cx, cy, rx, ry, rot = 0, silk = 0.96, style = 0) => {
-        const c = Math.cos(rot), d = Math.sin(rot);
-        zig(Math.max(4, Math.ceil(rx / 1.1)), (t, sd) => {
-          const u = 2 * t - 1, v = sd * ry * Math.sqrt(Math.max(0, 1 - u * u));
-          return [cx + rx * u * c - v * d, cy + rx * u * d + v * c];
-        }, silk, style);
-      };
+      const { run, samples, column, curvedSatin, chainStitch, splitStitch, bullion, knot, zig, ellipse } = s;
       const pearl = (x, y, r, style = 0, silk = 0.96) => run(samples(Math.ceil(r * 2.1), t => {
         const a = Math.PI * r * 0.62 * t, rr = r * (1 - 0.9 * t);
         return [x + rr * Math.cos(a), y + rr * Math.sin(a)];
@@ -679,9 +607,9 @@ const MORE_MOTIFS_A = [
         const st = i === 0 ? (rich ? 3 : 2) : 0;
         for (let g = 0; g < 7; g++) for (const k of [-1, 1]) {
           const u = 6 + g * 12.5, a = Math.atan2(d[1], d[0]) + k * 0.5;
-          oval(E[0] + d[0] * u + n[0] * k * 6.5, E[1] + d[1] * u + n[1] * k * 6.5, 9.5, 4.4, a, 0.96, st);
+          ellipse(E[0] + d[0] * u + n[0] * k * 6.5, E[1] + d[1] * u + n[1] * k * 6.5, 9.5, 4.4, a, 0.96, st);
         }
-        oval(E[0] + d[0] * 94, E[1] + d[1] * 94, 9, 4, Math.atan2(d[1], d[0]), 0.96, st);
+        ellipse(E[0] + d[0] * 94, E[1] + d[1] * 94, 9, 4, Math.atan2(d[1], d[0]), 0.96, st);
         for (const k of [-1, 0, 1]) run([[E[0] + d[0] * 100, E[1] + d[1] * 100], [E[0] + d[0] * 116 + n[0] * k * 7, E[1] + d[1] * 116 + n[1] * k * 7]], 2, 0.85, false, 2);
       }
       bullion([120, 232], [160, 232], 4.4, 3);
@@ -689,7 +617,7 @@ const MORE_MOTIFS_A = [
       // The vine: branch, leaf, tendril.
       curvedSatin(samples(50, t => [222 + 118 * t, 506 - 16 * t + 7 * Math.sin(t * 7)]), 4, 3, 0.86, 1);
       column([280, 496], [280, 440], 3, 0, 0.9, 1);
-      for (const [a, l] of [[-0.15, 30], [-0.95, 26], [0.6, 24]]) oval(302 + l * 0.6 * Math.cos(a), 468 + l * 0.6 * Math.sin(a), l * 0.62, 9.5, a, 0.94, 0);
+      for (const [a, l] of [[-0.15, 30], [-0.95, 26], [0.6, 24]]) ellipse(302 + l * 0.6 * Math.cos(a), 468 + l * 0.6 * Math.sin(a), l * 0.62, 9.5, a, 0.94, 0);
       for (const a of [-0.15, -0.95, 0.6]) splitStitch([[296, 468], [296 + 34 * Math.cos(a), 468 + 34 * Math.sin(a)]], 2.2, 0.5, 1);
       chainStitch(samples(22, t => { const a = 5.5 * t * Math.PI, r = 19 * (1 - 0.8 * t); return [244 + r * Math.cos(a + 0.6), 462 + r * Math.sin(a + 0.6)]; }), 2.2, 0.9, 2);
       // The cluster.
@@ -704,19 +632,7 @@ const MORE_MOTIFS_A = [
 
   { name: 'Pomegranate', technique: 'tatami fruit, seeded pearls & satin leaves',
     punch(s, seed) {
-      const { move, run, samples, column, chainStitch, splitStitch, knot } = s;
-      const tatami = (y0, y1, f, silk = 0.94, style = 0) => {
-        const rows = Math.ceil(Math.abs(y1 - y0) / 3);
-        for (let i = 0; i <= rows; i++) {
-          const y = y0 + (y1 - y0) * i / rows, [l, r] = f(i / rows);
-          const row = [[l, y]];
-          for (let x = l + 8 + (i % 3) * 6; x < r - 4; x += 20) row.push([x, y]);
-          row.push([r, y]);
-          if (i % 2) row.reverse();
-          row.forEach((p, k) => move(p, k || i ? 3.6 : 0, silk, style));
-        }
-      };
-      const zig = (n, f, silk = 0.96, style = 0) => run(samples(n, (t, i) => f(t, i % 2 ? 1 : -1)), 3.7, silk, false, style);
+      const { move, run, samples, column, chainStitch, splitStitch, knot, zig, tatami } = s;
       const leaf = (a, b, w, style) => {
         const L = Math.hypot(b[0] - a[0], b[1] - a[1]), d = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
         zig(Math.ceil(L / 2.2), (t, sd) => { const v = sd * w * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.8)), 0.8); return [a[0] + d[0] * L * t - d[1] * v, a[1] + d[1] * L * t + d[0] * v]; }, 0.94, style);
@@ -755,15 +671,7 @@ const MORE_MOTIFS_A = [
 
   { name: 'Peacock', technique: 'long-and-short train, kanitel eyes & satin breast',
     punch(s, seed) {
-      const { run, samples, column, longShortRibbon, splitStitch, chainStitch, bullionRing, knot } = s;
-      const zig = (n, f, silk = 0.96, style = 0) => run(samples(n, (t, i) => f(t, i % 2 ? 1 : -1)), 3.7, silk, false, style);
-      const oval = (cx, cy, rx, ry, rot = 0, silk = 0.96, style = 0) => {
-        const c = Math.cos(rot), d = Math.sin(rot);
-        zig(Math.max(4, Math.ceil(rx / 1.1)), (t, sd) => {
-          const u = 2 * t - 1, v = sd * ry * Math.sqrt(Math.max(0, 1 - u * u));
-          return [cx + rx * u * c - v * d, cy + rx * u * d + v * c];
-        }, silk, style);
-      };
+      const { run, samples, column, longShortRibbon, splitStitch, chainStitch, bullionRing, knot, zig, ellipse } = s;
       const F = [200, 214];
       const reach = a => 1 / Math.sqrt((Math.cos(a) / 140) ** 2 + (Math.sin(a) / 266) ** 2);
       // The train: thirteen long plumes, each with its eye.
@@ -772,7 +680,7 @@ const MORE_MOTIFS_A = [
         const pts = samples(26, t => { const r = 34 + (L - 44) * t, b = a - bow * t * t * 6; return [F[0] + r * Math.cos(b), F[1] + r * Math.sin(b)]; });
         longShortRibbon(pts, 2.4, 5.2, 3, i % 2 ? 1 : 0);
         const tip = pts[pts.length - 1], e = [tip[0] + 9 * Math.cos(a), tip[1] + 9 * Math.sin(a)];
-        oval(e[0], e[1], 13, 11, a, 0.96, 0);
+        ellipse(e[0], e[1], 13, 11, a, 0.96, 0);
         bullionRing(e[0], e[1], 8, i % 2 || (seed & 2048) ? 3 : 2);
         knot(e[0], e[1], 3.6, 0);
       }
@@ -789,7 +697,7 @@ const MORE_MOTIFS_A = [
         column([200 + sd * 12, 172], [200 + sd * 15, 112], 3, 0, 0.92, 2);
         for (const k of [-1, 0, 1]) run([[200 + sd * 15, 114], [200 + sd * 15 + k * 11, 108 - Math.abs(k) * -2]], 2.4, 0.9, false, 2);
       }
-      oval(200, 222, 58, 31, Math.PI / 2, 0.97, 0);
+      ellipse(200, 222, 58, 31, Math.PI / 2, 0.97, 0);
       for (let j = 0; j < 4; j++) for (let i = -1; i <= 1; i++) {
         const x = 200 + i * 17 + (j % 2 ? 8.5 : 0), y = 196 + j * 15;
         if (Math.abs(x - 200) > 24) continue;
@@ -800,7 +708,7 @@ const MORE_MOTIFS_A = [
         run([[200, 352], [200 + i * 10, 384 - Math.abs(i) * 4]], 2.2, 0.9, false, 2);
         knot(200 + i * 10.5, 388 - Math.abs(i) * 4, 3.4, 3);
       }
-      oval(200, 346, 13, 11.5, 0, 0.98, 0);
+      ellipse(200, 346, 13, 11.5, 0, 0.98, 0);
       column([200, 344], [200, 328], 3.6, -3, 0.95, 3);
       for (const sd of [-1, 1]) knot(200 + sd * 6, 349, 2.2, 3);
       chainStitch(samples(8, t => [188 + 24 * t, 280 - 5 * Math.sin(Math.PI * t)]), 2.2, 0.9, 2);
@@ -851,8 +759,7 @@ const MORE_MOTIFS_A = [
 
   { name: 'Hand of God Blessing', technique: 'satin hand, braided clipeus & gold rays',
     punch(s, seed) {
-      const { run, samples, column, couchedBar, splitStitch, braidRing, bullionRing, knot } = s;
-      const zig = (n, f, silk = 0.96, style = 0) => run(samples(n, (t, i) => f(t, i % 2 ? 1 : -1)), 3.7, silk, false, style);
+      const { run, samples, column, couchedBar, splitStitch, braidRing, bullionRing, knot, zig } = s;
       const C = [200, 306];
       // Rays streaming from the clipeus, longest above and below.
       const reach = a => 1 / Math.sqrt((Math.cos(a) / 150) ** 2 + (Math.sin(a) / 238) ** 2);
@@ -987,18 +894,7 @@ const MORE_MOTIFS_A = [
 
   { name: 'Scales of the Archangel', technique: 'satin sword-beam, tambur chains & glad wings',
     punch(s, seed) {
-      const { move, samples, column, curvedSatin, longShortRibbon, chainStitch, bullion, bullionRing, knot } = s;
-      const tatami = (y0, y1, f, silk = 0.94, style = 0) => {
-        const rows = Math.ceil(Math.abs(y1 - y0) / 3);
-        for (let i = 0; i <= rows; i++) {
-          const y = y0 + (y1 - y0) * i / rows, [l, r] = f(i / rows);
-          const row = [[l, y]];
-          for (let x = l + 8 + (i % 3) * 6; x < r - 4; x += 20) row.push([x, y]);
-          row.push([r, y]);
-          if (i % 2) row.reverse();
-          row.forEach((p, k) => move(p, k || i ? 3.6 : 0, silk, style));
-        }
-      };
+      const { move, samples, column, curvedSatin, longShortRibbon, chainStitch, bullion, bullionRing, knot, tatami } = s;
       // Wings spread above the beam.
       for (const sd of [-1, 1]) for (let f = 0; f < 6; f++) {
         const u = f / 5, a = 0.2 + u * 0.8, L = 112 - 30 * u;
@@ -1077,18 +973,7 @@ const MORE_MOTIFS_A = [
 
   { name: 'Hanging Lampada', technique: 'tatami bowl, volute lugs, tambur chains & flame',
     punch(s, seed) {
-      const { move, run, samples, column, curvedSatin, couchedBar, chainStitch, bullion, bullionRing, knot, glory } = s;
-      const tatami = (y0, y1, f, silk = 0.94, style = 0) => {
-        const rows = Math.ceil(Math.abs(y1 - y0) / 3);
-        for (let i = 0; i <= rows; i++) {
-          const y = y0 + (y1 - y0) * i / rows, [l, r] = f(i / rows);
-          const row = [[l, y]];
-          for (let x = l + 8 + (i % 3) * 6; x < r - 4; x += 20) row.push([x, y]);
-          row.push([r, y]);
-          if (i % 2) row.reverse();
-          row.forEach((p, k) => move(p, k || i ? 3.6 : 0, silk, style));
-        }
-      };
+      const { move, run, samples, column, curvedSatin, couchedBar, chainStitch, bullion, bullionRing, knot, glory, tatami } = s;
       const rich = (seed & 2048) !== 0;
       glory(200, 380, 22, 52, 2);
       // Canopy and ring.
@@ -1131,60 +1016,7 @@ const MORE_MOTIFS_A = [
 const MORE_MOTIFS_B = [
   { name: 'Berehynia', technique: 'counted satin, kanitel hem & pearls',
     punch(s, seed) {
-      const { run, samples, column, bullion, splitStitch, chainStitch, knot } = s;
-      const pol = (r, a, cx = 200, cy = 300) => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
-      const arc = (cx, cy, r, a0, a1, n = 24) => samples(n, t => [cx + r * Math.cos(a0 + (a1 - a0) * t), cy + r * Math.sin(a0 + (a1 - a0) * t)]);
-      // A smooth curve through the points given.
-      const curve = (pts, n = 8) => {
-        const out = [], m = pts.length - 1;
-        for (let i = 0; i < m; i++) {
-          const a = pts[Math.max(0, i - 1)], b = pts[i], c = pts[i + 1], d = pts[Math.min(m, i + 2)];
-          for (let k = 0; k < n; k++) {
-            const t = k / n, t2 = t * t, t3 = t2 * t;
-            out.push([0, 1].map(j => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t2 + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t3)));
-          }
-        }
-        out.push(pts[m]);
-        return out;
-      };
-      // Resample a polyline to even needle spacing.
-      const dense = (pts, step = 2.2) => {
-        const acc = [0];
-        for (let i = 1; i < pts.length; i++) acc.push(acc[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-        const total = acc[acc.length - 1], n = Math.max(2, Math.ceil(total / step)), out = [];
-        for (let k = 0, i = 1; k <= n; k++) {
-          const d = total * k / n;
-          while (i < pts.length - 1 && acc[i] < d) i++;
-          const u = (d - acc[i - 1]) / Math.max(1e-6, acc[i] - acc[i - 1]);
-          out.push([pts[i - 1][0] + u * (pts[i][0] - pts[i - 1][0]), pts[i - 1][1] + u * (pts[i][1] - pts[i - 1][1])]);
-        }
-        return out;
-      };
-      // Satin along a spine, its half-width a number or a function of 0..1.
-      const ribbon = (spine, wf, silk = 0.95, style = 0) => {
-        const pts = dense(spine), n = pts.length - 1;
-        run(pts.filter((_, i) => i % 4 === 0 || i === n).reverse(), 2.6, 0.46, false, 1);
-        run(pts.map((p, i) => {
-          const p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(n, i + 1)];
-          const dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1;
-          const w = (i % 2 ? 1 : -1) * (typeof wf === 'function' ? wf(i / n) : wf);
-          return [p[0] - w * dy / l, p[1] + w * dx / l];
-        }), 3.7, silk, false, style);
-      };
-      // A pointed satin leaf from a to b, bowed sideways by bend.
-      const leaf = (a, b, w, silk = 0.95, style = 0, bend = 0) => {
-        const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
-        ribbon(samples(12, t => {
-          const c = bend * Math.sin(Math.PI * t);
-          return [a[0] + dx * t - c * dy / l, a[1] + dy * t + c * dx / l];
-        }), t => 0.7 + w * Math.pow(Math.sin(Math.PI * t), 0.75), silk, style);
-      };
-      // A satin ellipse, rx along the angle and ry across it.
-      const oval = (x, y, rx, ry, ang = 0, silk = 0.95, style = 0) => {
-        const c = Math.cos(ang), q = Math.sin(ang);
-        ribbon([[x - rx * c, y - rx * q], [x + rx * c, y + rx * q]], t => 0.8 + ry * Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2)), silk, style);
-      };
-      const disc = (x, y, r, silk = 0.95, style = 0) => oval(x, y, r, r, Math.PI / 2, silk, style);
+      const { column, bullion, splitStitch, chainStitch, knot, pol, arc, curve, ribbon, leaf, disc } = s;
       const rich = (seed & 2048) !== 0;
       // Roots under the hem.
       leaf([200, 100], [200, 58], 7, 0.9, 1);
@@ -1232,46 +1064,7 @@ const MORE_MOTIFS_B = [
     } },
   { name: 'Kalyna (Viburnum) Cluster', technique: 'pearl berries, satin leaves & split stitch',
     punch(s, seed) {
-      const { run, samples, splitStitch, knot } = s;
-      const pol = (r, a, cx = 200, cy = 300) => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
-      // Resample a polyline to even needle spacing.
-      const dense = (pts, step = 2.2) => {
-        const acc = [0];
-        for (let i = 1; i < pts.length; i++) acc.push(acc[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-        const total = acc[acc.length - 1], n = Math.max(2, Math.ceil(total / step)), out = [];
-        for (let k = 0, i = 1; k <= n; k++) {
-          const d = total * k / n;
-          while (i < pts.length - 1 && acc[i] < d) i++;
-          const u = (d - acc[i - 1]) / Math.max(1e-6, acc[i] - acc[i - 1]);
-          out.push([pts[i - 1][0] + u * (pts[i][0] - pts[i - 1][0]), pts[i - 1][1] + u * (pts[i][1] - pts[i - 1][1])]);
-        }
-        return out;
-      };
-      // Satin along a spine, its half-width a number or a function of 0..1.
-      const ribbon = (spine, wf, silk = 0.95, style = 0) => {
-        const pts = dense(spine), n = pts.length - 1;
-        run(pts.filter((_, i) => i % 4 === 0 || i === n).reverse(), 2.6, 0.46, false, 1);
-        run(pts.map((p, i) => {
-          const p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(n, i + 1)];
-          const dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1;
-          const w = (i % 2 ? 1 : -1) * (typeof wf === 'function' ? wf(i / n) : wf);
-          return [p[0] - w * dy / l, p[1] + w * dx / l];
-        }), 3.7, silk, false, style);
-      };
-      // A pointed satin leaf from a to b, bowed sideways by bend.
-      const leaf = (a, b, w, silk = 0.95, style = 0, bend = 0) => {
-        const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
-        ribbon(samples(12, t => {
-          const c = bend * Math.sin(Math.PI * t);
-          return [a[0] + dx * t - c * dy / l, a[1] + dy * t + c * dx / l];
-        }), t => 0.7 + w * Math.pow(Math.sin(Math.PI * t), 0.75), silk, style);
-      };
-      // A satin ellipse, rx along the angle and ry across it.
-      const oval = (x, y, rx, ry, ang = 0, silk = 0.95, style = 0) => {
-        const c = Math.cos(ang), q = Math.sin(ang);
-        ribbon([[x - rx * c, y - rx * q], [x + rx * c, y + rx * q]], t => 0.8 + ry * Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2)), silk, style);
-      };
-      const disc = (x, y, r, silk = 0.95, style = 0) => oval(x, y, r, r, Math.PI / 2, silk, style);
+      const { samples, splitStitch, knot, pol, ribbon, leaf, disc } = s;
       const rich = (seed & 2048) !== 0;
       const lobed = (x, y, ang, L) => {
         for (const d of [-0.8, 0.8, 0]) {
@@ -1313,44 +1106,7 @@ const MORE_MOTIFS_B = [
     } },
   { name: 'Oak Leaf and Acorns', technique: 'satin lobes, tambur midrib & couched cups',
     punch(s, seed) {
-      const { run, samples, bullion, splitStitch, chainStitch, knot } = s;
-      // Resample a polyline to even needle spacing.
-      const dense = (pts, step = 2.2) => {
-        const acc = [0];
-        for (let i = 1; i < pts.length; i++) acc.push(acc[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-        const total = acc[acc.length - 1], n = Math.max(2, Math.ceil(total / step)), out = [];
-        for (let k = 0, i = 1; k <= n; k++) {
-          const d = total * k / n;
-          while (i < pts.length - 1 && acc[i] < d) i++;
-          const u = (d - acc[i - 1]) / Math.max(1e-6, acc[i] - acc[i - 1]);
-          out.push([pts[i - 1][0] + u * (pts[i][0] - pts[i - 1][0]), pts[i - 1][1] + u * (pts[i][1] - pts[i - 1][1])]);
-        }
-        return out;
-      };
-      // Satin along a spine, its half-width a number or a function of 0..1.
-      const ribbon = (spine, wf, silk = 0.95, style = 0) => {
-        const pts = dense(spine), n = pts.length - 1;
-        run(pts.filter((_, i) => i % 4 === 0 || i === n).reverse(), 2.6, 0.46, false, 1);
-        run(pts.map((p, i) => {
-          const p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(n, i + 1)];
-          const dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1;
-          const w = (i % 2 ? 1 : -1) * (typeof wf === 'function' ? wf(i / n) : wf);
-          return [p[0] - w * dy / l, p[1] + w * dx / l];
-        }), 3.7, silk, false, style);
-      };
-      // A pointed satin leaf from a to b, bowed sideways by bend.
-      const leaf = (a, b, w, silk = 0.95, style = 0, bend = 0) => {
-        const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
-        ribbon(samples(12, t => {
-          const c = bend * Math.sin(Math.PI * t);
-          return [a[0] + dx * t - c * dy / l, a[1] + dy * t + c * dx / l];
-        }), t => 0.7 + w * Math.pow(Math.sin(Math.PI * t), 0.75), silk, style);
-      };
-      // A satin ellipse, rx along the angle and ry across it.
-      const oval = (x, y, rx, ry, ang = 0, silk = 0.95, style = 0) => {
-        const c = Math.cos(ang), q = Math.sin(ang);
-        ribbon([[x - rx * c, y - rx * q], [x + rx * c, y + rx * q]], t => 0.8 + ry * Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2)), silk, style);
-      };
+      const { samples, bullion, splitStitch, chainStitch, knot, ribbon, leaf, oval } = s;
       // The leaf: round lobes in pairs, overlapping into one wavy-edged blade.
       const lobes = [[260, 74, 22], [316, 90, 25], [376, 80, 23], [432, 58, 18]];
       for (const [y, L, w] of lobes) for (const q of [-1, 1]) {
@@ -1387,8 +1143,7 @@ const MORE_MOTIFS_B = [
     } },
   { name: 'Eight-Point Star (Ruzha)', technique: 'counted satin rhombi & pearls',
     punch(s, seed) {
-      const { run, samples, column, bullionRing, splitStitch, knot } = s;
-      const pol = (r, a, cx = 200, cy = 300) => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+      const { run, samples, column, bullionRing, splitStitch, knot, pol } = s;
       const star = (cx, cy, a, big) => {
         for (let i = 0; i < 8; i++) {
           const t0 = Math.PI / 8 + i * Math.PI / 4, t1 = t0 + Math.PI / 4;
@@ -1425,39 +1180,7 @@ const MORE_MOTIFS_B = [
     } },
   { name: "Ram's Horns (Baranyi Rohy)", technique: 'turning satin, tambur & pearls',
     punch(s, seed) {
-      const { run, samples, column, chainStitch, knot } = s;
-      // Resample a polyline to even needle spacing.
-      const dense = (pts, step = 2.2) => {
-        const acc = [0];
-        for (let i = 1; i < pts.length; i++) acc.push(acc[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-        const total = acc[acc.length - 1], n = Math.max(2, Math.ceil(total / step)), out = [];
-        for (let k = 0, i = 1; k <= n; k++) {
-          const d = total * k / n;
-          while (i < pts.length - 1 && acc[i] < d) i++;
-          const u = (d - acc[i - 1]) / Math.max(1e-6, acc[i] - acc[i - 1]);
-          out.push([pts[i - 1][0] + u * (pts[i][0] - pts[i - 1][0]), pts[i - 1][1] + u * (pts[i][1] - pts[i - 1][1])]);
-        }
-        return out;
-      };
-      // Satin along a spine, its half-width a number or a function of 0..1.
-      const ribbon = (spine, wf, silk = 0.95, style = 0) => {
-        const pts = dense(spine), n = pts.length - 1;
-        run(pts.filter((_, i) => i % 4 === 0 || i === n).reverse(), 2.6, 0.46, false, 1);
-        run(pts.map((p, i) => {
-          const p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(n, i + 1)];
-          const dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1;
-          const w = (i % 2 ? 1 : -1) * (typeof wf === 'function' ? wf(i / n) : wf);
-          return [p[0] - w * dy / l, p[1] + w * dx / l];
-        }), 3.7, silk, false, style);
-      };
-      // A pointed satin leaf from a to b, bowed sideways by bend.
-      const leaf = (a, b, w, silk = 0.95, style = 0, bend = 0) => {
-        const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
-        ribbon(samples(12, t => {
-          const c = bend * Math.sin(Math.PI * t);
-          return [a[0] + dx * t - c * dy / l, a[1] + dy * t + c * dx / l];
-        }), t => 0.7 + w * Math.pow(Math.sin(Math.PI * t), 0.75), silk, style);
-      };
+      const { samples, column, chainStitch, knot, ribbon, leaf } = s;
       const rich = (seed & 2048) !== 0;
       // Trunk and its buds.
       column([200, 148], [200, 452], 6.5, 0, 0.94, 0);
@@ -1492,62 +1215,7 @@ const MORE_MOTIFS_B = [
     } },
   { name: 'Hop Vine (Khmil)', technique: 'stem satin, scale cones & gilt tendrils',
     punch(s, seed) {
-      const { run, samples, splitStitch, knot } = s;
-      // A spiral from radius r0 at angle a0 to r1 at a1.
-      const spiral = (cx, cy, r0, r1, a0, a1, n = 48) => samples(n, t => {
-        const r = r0 + (r1 - r0) * t, a = a0 + (a1 - a0) * t;
-        return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
-      });
-      // A smooth curve through the points given.
-      const curve = (pts, n = 8) => {
-        const out = [], m = pts.length - 1;
-        for (let i = 0; i < m; i++) {
-          const a = pts[Math.max(0, i - 1)], b = pts[i], c = pts[i + 1], d = pts[Math.min(m, i + 2)];
-          for (let k = 0; k < n; k++) {
-            const t = k / n, t2 = t * t, t3 = t2 * t;
-            out.push([0, 1].map(j => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t2 + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t3)));
-          }
-        }
-        out.push(pts[m]);
-        return out;
-      };
-      // Resample a polyline to even needle spacing.
-      const dense = (pts, step = 2.2) => {
-        const acc = [0];
-        for (let i = 1; i < pts.length; i++) acc.push(acc[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-        const total = acc[acc.length - 1], n = Math.max(2, Math.ceil(total / step)), out = [];
-        for (let k = 0, i = 1; k <= n; k++) {
-          const d = total * k / n;
-          while (i < pts.length - 1 && acc[i] < d) i++;
-          const u = (d - acc[i - 1]) / Math.max(1e-6, acc[i] - acc[i - 1]);
-          out.push([pts[i - 1][0] + u * (pts[i][0] - pts[i - 1][0]), pts[i - 1][1] + u * (pts[i][1] - pts[i - 1][1])]);
-        }
-        return out;
-      };
-      // Satin along a spine, its half-width a number or a function of 0..1.
-      const ribbon = (spine, wf, silk = 0.95, style = 0) => {
-        const pts = dense(spine), n = pts.length - 1;
-        run(pts.filter((_, i) => i % 4 === 0 || i === n).reverse(), 2.6, 0.46, false, 1);
-        run(pts.map((p, i) => {
-          const p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(n, i + 1)];
-          const dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1;
-          const w = (i % 2 ? 1 : -1) * (typeof wf === 'function' ? wf(i / n) : wf);
-          return [p[0] - w * dy / l, p[1] + w * dx / l];
-        }), 3.7, silk, false, style);
-      };
-      // A pointed satin leaf from a to b, bowed sideways by bend.
-      const leaf = (a, b, w, silk = 0.95, style = 0, bend = 0) => {
-        const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
-        ribbon(samples(12, t => {
-          const c = bend * Math.sin(Math.PI * t);
-          return [a[0] + dx * t - c * dy / l, a[1] + dy * t + c * dx / l];
-        }), t => 0.7 + w * Math.pow(Math.sin(Math.PI * t), 0.75), silk, style);
-      };
-      // A satin ellipse, rx along the angle and ry across it.
-      const oval = (x, y, rx, ry, ang = 0, silk = 0.95, style = 0) => {
-        const c = Math.cos(ang), q = Math.sin(ang);
-        ribbon([[x - rx * c, y - rx * q], [x + rx * c, y + rx * q]], t => 0.8 + ry * Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2)), silk, style);
-      };
+      const { samples, splitStitch, knot, spiral, curve, ribbon, leaf, oval } = s;
       const stem = t => [200 + 46 * Math.sin(2.5 * Math.PI * t + 0.3), 64 + 462 * t];
       const lobed = (x, y, ang, L) => {
         for (const d of [-0.85, 0.85, 0]) {
@@ -1589,38 +1257,7 @@ const MORE_MOTIFS_B = [
     } },
   { name: 'Sown Field Rhombus', technique: 'counted satin, pearls & kanitel',
     punch(s, seed) {
-      const { run, column, bullionRing, knot } = s;
-      const pol = (r, a, cx = 200, cy = 300) => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
-      // Resample a polyline to even needle spacing.
-      const dense = (pts, step = 2.2) => {
-        const acc = [0];
-        for (let i = 1; i < pts.length; i++) acc.push(acc[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-        const total = acc[acc.length - 1], n = Math.max(2, Math.ceil(total / step)), out = [];
-        for (let k = 0, i = 1; k <= n; k++) {
-          const d = total * k / n;
-          while (i < pts.length - 1 && acc[i] < d) i++;
-          const u = (d - acc[i - 1]) / Math.max(1e-6, acc[i] - acc[i - 1]);
-          out.push([pts[i - 1][0] + u * (pts[i][0] - pts[i - 1][0]), pts[i - 1][1] + u * (pts[i][1] - pts[i - 1][1])]);
-        }
-        return out;
-      };
-      // Satin along a spine, its half-width a number or a function of 0..1.
-      const ribbon = (spine, wf, silk = 0.95, style = 0) => {
-        const pts = dense(spine), n = pts.length - 1;
-        run(pts.filter((_, i) => i % 4 === 0 || i === n).reverse(), 2.6, 0.46, false, 1);
-        run(pts.map((p, i) => {
-          const p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(n, i + 1)];
-          const dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1;
-          const w = (i % 2 ? 1 : -1) * (typeof wf === 'function' ? wf(i / n) : wf);
-          return [p[0] - w * dy / l, p[1] + w * dx / l];
-        }), 3.7, silk, false, style);
-      };
-      // A satin ellipse, rx along the angle and ry across it.
-      const oval = (x, y, rx, ry, ang = 0, silk = 0.95, style = 0) => {
-        const c = Math.cos(ang), q = Math.sin(ang);
-        ribbon([[x - rx * c, y - rx * q], [x + rx * c, y + rx * q]], t => 0.8 + ry * Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2)), silk, style);
-      };
-      const disc = (x, y, r, silk = 0.95, style = 0) => oval(x, y, r, r, Math.PI / 2, silk, style);
+      const { column, bullionRing, knot, pol, disc } = s;
       const T = [200, 482], R = [322, 300], B = [200, 118], L = [78, 300];
       const mid = (p, q, t = 0.5) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
       // The field's furrows quarter it.
@@ -1649,53 +1286,7 @@ const MORE_MOTIFS_B = [
     } },
   { name: 'Tree of Life in a Vase (Vazon)', technique: 'satin, tambur stems & couched vase',
     punch(s, seed) {
-      const { run, samples, column, bullion, splitStitch, knot } = s;
-      const arc = (cx, cy, r, a0, a1, n = 24) => samples(n, t => [cx + r * Math.cos(a0 + (a1 - a0) * t), cy + r * Math.sin(a0 + (a1 - a0) * t)]);
-      // Resample a polyline to even needle spacing.
-      const dense = (pts, step = 2.2) => {
-        const acc = [0];
-        for (let i = 1; i < pts.length; i++) acc.push(acc[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-        const total = acc[acc.length - 1], n = Math.max(2, Math.ceil(total / step)), out = [];
-        for (let k = 0, i = 1; k <= n; k++) {
-          const d = total * k / n;
-          while (i < pts.length - 1 && acc[i] < d) i++;
-          const u = (d - acc[i - 1]) / Math.max(1e-6, acc[i] - acc[i - 1]);
-          out.push([pts[i - 1][0] + u * (pts[i][0] - pts[i - 1][0]), pts[i - 1][1] + u * (pts[i][1] - pts[i - 1][1])]);
-        }
-        return out;
-      };
-      // Satin along a spine, its half-width a number or a function of 0..1.
-      const ribbon = (spine, wf, silk = 0.95, style = 0) => {
-        const pts = dense(spine), n = pts.length - 1;
-        run(pts.filter((_, i) => i % 4 === 0 || i === n).reverse(), 2.6, 0.46, false, 1);
-        run(pts.map((p, i) => {
-          const p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(n, i + 1)];
-          const dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1;
-          const w = (i % 2 ? 1 : -1) * (typeof wf === 'function' ? wf(i / n) : wf);
-          return [p[0] - w * dy / l, p[1] + w * dx / l];
-        }), 3.7, silk, false, style);
-      };
-      // A pointed satin leaf from a to b, bowed sideways by bend.
-      const leaf = (a, b, w, silk = 0.95, style = 0, bend = 0) => {
-        const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
-        ribbon(samples(12, t => {
-          const c = bend * Math.sin(Math.PI * t);
-          return [a[0] + dx * t - c * dy / l, a[1] + dy * t + c * dx / l];
-        }), t => 0.7 + w * Math.pow(Math.sin(Math.PI * t), 0.75), silk, style);
-      };
-      // A satin ellipse, rx along the angle and ry across it.
-      const oval = (x, y, rx, ry, ang = 0, silk = 0.95, style = 0) => {
-        const c = Math.cos(ang), q = Math.sin(ang);
-        ribbon([[x - rx * c, y - rx * q], [x + rx * c, y + rx * q]], t => 0.8 + ry * Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2)), silk, style);
-      };
-      // Petals about a pearl.
-      const rosette = (x, y, r, n = 6, rot = 0, heart = 3) => {
-        for (let i = 0; i < n; i++) {
-          const a = rot + 2 * Math.PI * i / n;
-          oval(x + 0.6 * r * Math.cos(a), y + 0.6 * r * Math.sin(a), 0.4 * r, Math.min(0.3 * r, 1.7 * r / n), a, i % 2 ? 0.9 : 0.97, 0);
-        }
-        knot(x, y, Math.max(3.5, 0.24 * r), heart);
-      };
+      const { samples, column, bullion, splitStitch, knot, arc, ribbon, leaf, rosette } = s;
       const rich = (seed & 2048) !== 0;
       // Stem and boughs.
       ribbon([[200, 168], [200, 462]], 4.6, 0.92, 0);
@@ -1730,66 +1321,7 @@ const MORE_MOTIFS_B = [
     } },
   { name: 'Paired Birds at the Tree', technique: 'satin, long-and-short feathers & gilt beaks',
     punch(s, seed) {
-      const { run, samples, splitStitch, longShortRibbon, knot } = s;
-      // A smooth curve through the points given.
-      const curve = (pts, n = 8) => {
-        const out = [], m = pts.length - 1;
-        for (let i = 0; i < m; i++) {
-          const a = pts[Math.max(0, i - 1)], b = pts[i], c = pts[i + 1], d = pts[Math.min(m, i + 2)];
-          for (let k = 0; k < n; k++) {
-            const t = k / n, t2 = t * t, t3 = t2 * t;
-            out.push([0, 1].map(j => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t2 + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t3)));
-          }
-        }
-        out.push(pts[m]);
-        return out;
-      };
-      // Resample a polyline to even needle spacing.
-      const dense = (pts, step = 2.2) => {
-        const acc = [0];
-        for (let i = 1; i < pts.length; i++) acc.push(acc[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-        const total = acc[acc.length - 1], n = Math.max(2, Math.ceil(total / step)), out = [];
-        for (let k = 0, i = 1; k <= n; k++) {
-          const d = total * k / n;
-          while (i < pts.length - 1 && acc[i] < d) i++;
-          const u = (d - acc[i - 1]) / Math.max(1e-6, acc[i] - acc[i - 1]);
-          out.push([pts[i - 1][0] + u * (pts[i][0] - pts[i - 1][0]), pts[i - 1][1] + u * (pts[i][1] - pts[i - 1][1])]);
-        }
-        return out;
-      };
-      // Satin along a spine, its half-width a number or a function of 0..1.
-      const ribbon = (spine, wf, silk = 0.95, style = 0) => {
-        const pts = dense(spine), n = pts.length - 1;
-        run(pts.filter((_, i) => i % 4 === 0 || i === n).reverse(), 2.6, 0.46, false, 1);
-        run(pts.map((p, i) => {
-          const p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(n, i + 1)];
-          const dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1;
-          const w = (i % 2 ? 1 : -1) * (typeof wf === 'function' ? wf(i / n) : wf);
-          return [p[0] - w * dy / l, p[1] + w * dx / l];
-        }), 3.7, silk, false, style);
-      };
-      // A pointed satin leaf from a to b, bowed sideways by bend.
-      const leaf = (a, b, w, silk = 0.95, style = 0, bend = 0) => {
-        const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
-        ribbon(samples(12, t => {
-          const c = bend * Math.sin(Math.PI * t);
-          return [a[0] + dx * t - c * dy / l, a[1] + dy * t + c * dx / l];
-        }), t => 0.7 + w * Math.pow(Math.sin(Math.PI * t), 0.75), silk, style);
-      };
-      // A satin ellipse, rx along the angle and ry across it.
-      const oval = (x, y, rx, ry, ang = 0, silk = 0.95, style = 0) => {
-        const c = Math.cos(ang), q = Math.sin(ang);
-        ribbon([[x - rx * c, y - rx * q], [x + rx * c, y + rx * q]], t => 0.8 + ry * Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2)), silk, style);
-      };
-      const disc = (x, y, r, silk = 0.95, style = 0) => oval(x, y, r, r, Math.PI / 2, silk, style);
-      // Petals about a pearl.
-      const rosette = (x, y, r, n = 6, rot = 0, heart = 3) => {
-        for (let i = 0; i < n; i++) {
-          const a = rot + 2 * Math.PI * i / n;
-          oval(x + 0.6 * r * Math.cos(a), y + 0.6 * r * Math.sin(a), 0.4 * r, Math.min(0.3 * r, 1.7 * r / n), a, i % 2 ? 0.9 : 0.97, 0);
-        }
-        knot(x, y, Math.max(3.5, 0.24 * r), heart);
-      };
+      const { run, samples, splitStitch, longShortRibbon, knot, curve, ribbon, leaf, oval, disc, rosette } = s;
       const rich = (seed & 2048) !== 0;
       // The tree: trunk, mound, leaves and crown.
       oval(200, 66, 70, 9, 0, 0.9, 1);
@@ -1831,59 +1363,7 @@ const MORE_MOTIFS_B = [
     } },
   { name: 'Deer (Olen)', technique: 'counted satin, pearls & gilt hooves',
     punch(s, seed) {
-      const { run, samples, column, bullion, bullionRing, splitStitch, chainStitch, knot } = s;
-      const pol = (r, a, cx = 200, cy = 300) => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
-      // A smooth curve through the points given.
-      const curve = (pts, n = 8) => {
-        const out = [], m = pts.length - 1;
-        for (let i = 0; i < m; i++) {
-          const a = pts[Math.max(0, i - 1)], b = pts[i], c = pts[i + 1], d = pts[Math.min(m, i + 2)];
-          for (let k = 0; k < n; k++) {
-            const t = k / n, t2 = t * t, t3 = t2 * t;
-            out.push([0, 1].map(j => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t2 + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t3)));
-          }
-        }
-        out.push(pts[m]);
-        return out;
-      };
-      // Resample a polyline to even needle spacing.
-      const dense = (pts, step = 2.2) => {
-        const acc = [0];
-        for (let i = 1; i < pts.length; i++) acc.push(acc[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-        const total = acc[acc.length - 1], n = Math.max(2, Math.ceil(total / step)), out = [];
-        for (let k = 0, i = 1; k <= n; k++) {
-          const d = total * k / n;
-          while (i < pts.length - 1 && acc[i] < d) i++;
-          const u = (d - acc[i - 1]) / Math.max(1e-6, acc[i] - acc[i - 1]);
-          out.push([pts[i - 1][0] + u * (pts[i][0] - pts[i - 1][0]), pts[i - 1][1] + u * (pts[i][1] - pts[i - 1][1])]);
-        }
-        return out;
-      };
-      // Satin along a spine, its half-width a number or a function of 0..1.
-      const ribbon = (spine, wf, silk = 0.95, style = 0) => {
-        const pts = dense(spine), n = pts.length - 1;
-        run(pts.filter((_, i) => i % 4 === 0 || i === n).reverse(), 2.6, 0.46, false, 1);
-        run(pts.map((p, i) => {
-          const p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(n, i + 1)];
-          const dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1;
-          const w = (i % 2 ? 1 : -1) * (typeof wf === 'function' ? wf(i / n) : wf);
-          return [p[0] - w * dy / l, p[1] + w * dx / l];
-        }), 3.7, silk, false, style);
-      };
-      // A pointed satin leaf from a to b, bowed sideways by bend.
-      const leaf = (a, b, w, silk = 0.95, style = 0, bend = 0) => {
-        const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
-        ribbon(samples(12, t => {
-          const c = bend * Math.sin(Math.PI * t);
-          return [a[0] + dx * t - c * dy / l, a[1] + dy * t + c * dx / l];
-        }), t => 0.7 + w * Math.pow(Math.sin(Math.PI * t), 0.75), silk, style);
-      };
-      // A satin ellipse, rx along the angle and ry across it.
-      const oval = (x, y, rx, ry, ang = 0, silk = 0.95, style = 0) => {
-        const c = Math.cos(ang), q = Math.sin(ang);
-        ribbon([[x - rx * c, y - rx * q], [x + rx * c, y + rx * q]], t => 0.8 + ry * Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2)), silk, style);
-      };
-      const disc = (x, y, r, silk = 0.95, style = 0) => oval(x, y, r, r, Math.PI / 2, silk, style);
+      const { run, samples, column, bullion, bullionRing, splitStitch, chainStitch, knot, pol, curve, ribbon, leaf, oval, disc } = s;
       const rich = (seed & 2048) !== 0;
       // The sun the deer carries.
       for (let i = 0; i < 8; i++) leaf(pol(13, i * Math.PI / 4, 112, 446), pol(i % 2 ? 36 : 46, i * Math.PI / 4, 112, 446), 6, i % 2 ? 0.88 : 0.96, 0);
@@ -1932,41 +1412,7 @@ const MORE_MOTIFS_B = [
     } },
   { name: 'Six-Petal Sun Rosette', technique: 'satin petals, braid ring & pearls',
     punch(s, seed) {
-      const { run, samples, bullionRing, splitStitch, braidRing, knot } = s;
-      const pol = (r, a, cx = 200, cy = 300) => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
-      const arc = (cx, cy, r, a0, a1, n = 24) => samples(n, t => [cx + r * Math.cos(a0 + (a1 - a0) * t), cy + r * Math.sin(a0 + (a1 - a0) * t)]);
-      // Resample a polyline to even needle spacing.
-      const dense = (pts, step = 2.2) => {
-        const acc = [0];
-        for (let i = 1; i < pts.length; i++) acc.push(acc[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-        const total = acc[acc.length - 1], n = Math.max(2, Math.ceil(total / step)), out = [];
-        for (let k = 0, i = 1; k <= n; k++) {
-          const d = total * k / n;
-          while (i < pts.length - 1 && acc[i] < d) i++;
-          const u = (d - acc[i - 1]) / Math.max(1e-6, acc[i] - acc[i - 1]);
-          out.push([pts[i - 1][0] + u * (pts[i][0] - pts[i - 1][0]), pts[i - 1][1] + u * (pts[i][1] - pts[i - 1][1])]);
-        }
-        return out;
-      };
-      // Satin along a spine, its half-width a number or a function of 0..1.
-      const ribbon = (spine, wf, silk = 0.95, style = 0) => {
-        const pts = dense(spine), n = pts.length - 1;
-        run(pts.filter((_, i) => i % 4 === 0 || i === n).reverse(), 2.6, 0.46, false, 1);
-        run(pts.map((p, i) => {
-          const p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(n, i + 1)];
-          const dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1;
-          const w = (i % 2 ? 1 : -1) * (typeof wf === 'function' ? wf(i / n) : wf);
-          return [p[0] - w * dy / l, p[1] + w * dx / l];
-        }), 3.7, silk, false, style);
-      };
-      // A pointed satin leaf from a to b, bowed sideways by bend.
-      const leaf = (a, b, w, silk = 0.95, style = 0, bend = 0) => {
-        const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
-        ribbon(samples(12, t => {
-          const c = bend * Math.sin(Math.PI * t);
-          return [a[0] + dx * t - c * dy / l, a[1] + dy * t + c * dx / l];
-        }), t => 0.7 + w * Math.pow(Math.sin(Math.PI * t), 0.75), silk, style);
-      };
+      const { samples, bullionRing, splitStitch, braidRing, knot, pol, arc, ribbon, leaf } = s;
       const R = 116;
       ribbon(arc(200, 300, R + 9, 0, 2 * Math.PI, 72), 4.2, 0.92, 0);
       // The compass arcs between the petal tips.
@@ -1996,46 +1442,7 @@ const MORE_MOTIFS_B = [
     } },
   { name: 'Poppies', technique: 'satin petals, split-stitch veins & gilt seed heads',
     punch(s, seed) {
-      const { run, samples, splitStitch, knot, glory } = s;
-      const pol = (r, a, cx = 200, cy = 300) => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
-      // Resample a polyline to even needle spacing.
-      const dense = (pts, step = 2.2) => {
-        const acc = [0];
-        for (let i = 1; i < pts.length; i++) acc.push(acc[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-        const total = acc[acc.length - 1], n = Math.max(2, Math.ceil(total / step)), out = [];
-        for (let k = 0, i = 1; k <= n; k++) {
-          const d = total * k / n;
-          while (i < pts.length - 1 && acc[i] < d) i++;
-          const u = (d - acc[i - 1]) / Math.max(1e-6, acc[i] - acc[i - 1]);
-          out.push([pts[i - 1][0] + u * (pts[i][0] - pts[i - 1][0]), pts[i - 1][1] + u * (pts[i][1] - pts[i - 1][1])]);
-        }
-        return out;
-      };
-      // Satin along a spine, its half-width a number or a function of 0..1.
-      const ribbon = (spine, wf, silk = 0.95, style = 0) => {
-        const pts = dense(spine), n = pts.length - 1;
-        run(pts.filter((_, i) => i % 4 === 0 || i === n).reverse(), 2.6, 0.46, false, 1);
-        run(pts.map((p, i) => {
-          const p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(n, i + 1)];
-          const dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1;
-          const w = (i % 2 ? 1 : -1) * (typeof wf === 'function' ? wf(i / n) : wf);
-          return [p[0] - w * dy / l, p[1] + w * dx / l];
-        }), 3.7, silk, false, style);
-      };
-      // A pointed satin leaf from a to b, bowed sideways by bend.
-      const leaf = (a, b, w, silk = 0.95, style = 0, bend = 0) => {
-        const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
-        ribbon(samples(12, t => {
-          const c = bend * Math.sin(Math.PI * t);
-          return [a[0] + dx * t - c * dy / l, a[1] + dy * t + c * dx / l];
-        }), t => 0.7 + w * Math.pow(Math.sin(Math.PI * t), 0.75), silk, style);
-      };
-      // A satin ellipse, rx along the angle and ry across it.
-      const oval = (x, y, rx, ry, ang = 0, silk = 0.95, style = 0) => {
-        const c = Math.cos(ang), q = Math.sin(ang);
-        ribbon([[x - rx * c, y - rx * q], [x + rx * c, y + rx * q]], t => 0.8 + ry * Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2)), silk, style);
-      };
-      const disc = (x, y, r, silk = 0.95, style = 0) => oval(x, y, r, r, Math.PI / 2, silk, style);
+      const { samples, splitStitch, knot, glory, pol, ribbon, leaf, oval, disc } = s;
       const rich = (seed & 2048) !== 0;
       // Feathered leaves.
       const pinnate = (x, y, ang, L, q) => {
@@ -2081,40 +1488,7 @@ const MORE_MOTIFS_B = [
     } },
   { name: 'Periwinkle Wreath (Barvinok)', technique: 'satin leaves, flared petals & pearls',
     punch(s, seed) {
-      const { run, samples, column, bullionRing, splitStitch, knot } = s;
-      const pol = (r, a, cx = 200, cy = 300) => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
-      // Resample a polyline to even needle spacing.
-      const dense = (pts, step = 2.2) => {
-        const acc = [0];
-        for (let i = 1; i < pts.length; i++) acc.push(acc[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-        const total = acc[acc.length - 1], n = Math.max(2, Math.ceil(total / step)), out = [];
-        for (let k = 0, i = 1; k <= n; k++) {
-          const d = total * k / n;
-          while (i < pts.length - 1 && acc[i] < d) i++;
-          const u = (d - acc[i - 1]) / Math.max(1e-6, acc[i] - acc[i - 1]);
-          out.push([pts[i - 1][0] + u * (pts[i][0] - pts[i - 1][0]), pts[i - 1][1] + u * (pts[i][1] - pts[i - 1][1])]);
-        }
-        return out;
-      };
-      // Satin along a spine, its half-width a number or a function of 0..1.
-      const ribbon = (spine, wf, silk = 0.95, style = 0) => {
-        const pts = dense(spine), n = pts.length - 1;
-        run(pts.filter((_, i) => i % 4 === 0 || i === n).reverse(), 2.6, 0.46, false, 1);
-        run(pts.map((p, i) => {
-          const p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(n, i + 1)];
-          const dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1;
-          const w = (i % 2 ? 1 : -1) * (typeof wf === 'function' ? wf(i / n) : wf);
-          return [p[0] - w * dy / l, p[1] + w * dx / l];
-        }), 3.7, silk, false, style);
-      };
-      // A pointed satin leaf from a to b, bowed sideways by bend.
-      const leaf = (a, b, w, silk = 0.95, style = 0, bend = 0) => {
-        const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
-        ribbon(samples(12, t => {
-          const c = bend * Math.sin(Math.PI * t);
-          return [a[0] + dx * t - c * dy / l, a[1] + dy * t + c * dx / l];
-        }), t => 0.7 + w * Math.pow(Math.sin(Math.PI * t), 0.75), silk, style);
-      };
+      const { samples, column, bullionRing, splitStitch, knot, pol, ribbon, leaf } = s;
       const E = a => [200 + 118 * Math.cos(a), 300 + 192 * Math.sin(a)];
       const flower = (x, y, r, rot, heart) => {
         for (let i = 0; i < 5; i++) {
@@ -2151,40 +1525,7 @@ const MORE_MOTIFS_B = [
     } },
   { name: 'Pysanka Egg', technique: 'banded satin, wolf-teeth & couched gold',
     punch(s, seed) {
-      const { run, samples, column, knot } = s;
-      const pol = (r, a, cx = 200, cy = 300) => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
-      // Resample a polyline to even needle spacing.
-      const dense = (pts, step = 2.2) => {
-        const acc = [0];
-        for (let i = 1; i < pts.length; i++) acc.push(acc[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-        const total = acc[acc.length - 1], n = Math.max(2, Math.ceil(total / step)), out = [];
-        for (let k = 0, i = 1; k <= n; k++) {
-          const d = total * k / n;
-          while (i < pts.length - 1 && acc[i] < d) i++;
-          const u = (d - acc[i - 1]) / Math.max(1e-6, acc[i] - acc[i - 1]);
-          out.push([pts[i - 1][0] + u * (pts[i][0] - pts[i - 1][0]), pts[i - 1][1] + u * (pts[i][1] - pts[i - 1][1])]);
-        }
-        return out;
-      };
-      // Satin along a spine, its half-width a number or a function of 0..1.
-      const ribbon = (spine, wf, silk = 0.95, style = 0) => {
-        const pts = dense(spine), n = pts.length - 1;
-        run(pts.filter((_, i) => i % 4 === 0 || i === n).reverse(), 2.6, 0.46, false, 1);
-        run(pts.map((p, i) => {
-          const p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(n, i + 1)];
-          const dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1;
-          const w = (i % 2 ? 1 : -1) * (typeof wf === 'function' ? wf(i / n) : wf);
-          return [p[0] - w * dy / l, p[1] + w * dx / l];
-        }), 3.7, silk, false, style);
-      };
-      // A pointed satin leaf from a to b, bowed sideways by bend.
-      const leaf = (a, b, w, silk = 0.95, style = 0, bend = 0) => {
-        const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
-        ribbon(samples(12, t => {
-          const c = bend * Math.sin(Math.PI * t);
-          return [a[0] + dx * t - c * dy / l, a[1] + dy * t + c * dx / l];
-        }), t => 0.7 + w * Math.pow(Math.sin(Math.PI * t), 0.75), silk, style);
-      };
+      const { run, samples, column, knot, pol, ribbon, leaf } = s;
       const hw = y => { const u = (y - 300) / 222; return 145 * Math.sqrt(Math.max(0, 1 - u * u)) * (1 - 0.12 * u); };
       // The shell.
       ribbon(samples(120, t => { const a = 2 * Math.PI * t; return [200 + 145 * Math.cos(a) * (1 - 0.12 * Math.sin(a)), 300 + 222 * Math.sin(a)]; }), 4.6, 0.96, 0);
@@ -2222,38 +1563,7 @@ const MORE_MOTIFS_B = [
     } },
   { name: 'Hutsul Cross', technique: 'satin, punched pearls & gilt rays',
     punch(s, seed) {
-      const { run, column, bullionRing, ring, knot, glory } = s;
-      const pol = (r, a, cx = 200, cy = 300) => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
-      // Resample a polyline to even needle spacing.
-      const dense = (pts, step = 2.2) => {
-        const acc = [0];
-        for (let i = 1; i < pts.length; i++) acc.push(acc[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-        const total = acc[acc.length - 1], n = Math.max(2, Math.ceil(total / step)), out = [];
-        for (let k = 0, i = 1; k <= n; k++) {
-          const d = total * k / n;
-          while (i < pts.length - 1 && acc[i] < d) i++;
-          const u = (d - acc[i - 1]) / Math.max(1e-6, acc[i] - acc[i - 1]);
-          out.push([pts[i - 1][0] + u * (pts[i][0] - pts[i - 1][0]), pts[i - 1][1] + u * (pts[i][1] - pts[i - 1][1])]);
-        }
-        return out;
-      };
-      // Satin along a spine, its half-width a number or a function of 0..1.
-      const ribbon = (spine, wf, silk = 0.95, style = 0) => {
-        const pts = dense(spine), n = pts.length - 1;
-        run(pts.filter((_, i) => i % 4 === 0 || i === n).reverse(), 2.6, 0.46, false, 1);
-        run(pts.map((p, i) => {
-          const p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(n, i + 1)];
-          const dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1;
-          const w = (i % 2 ? 1 : -1) * (typeof wf === 'function' ? wf(i / n) : wf);
-          return [p[0] - w * dy / l, p[1] + w * dx / l];
-        }), 3.7, silk, false, style);
-      };
-      // A satin ellipse, rx along the angle and ry across it.
-      const oval = (x, y, rx, ry, ang = 0, silk = 0.95, style = 0) => {
-        const c = Math.cos(ang), q = Math.sin(ang);
-        ribbon([[x - rx * c, y - rx * q], [x + rx * c, y + rx * q]], t => 0.8 + ry * Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2)), silk, style);
-      };
-      const disc = (x, y, r, silk = 0.95, style = 0) => oval(x, y, r, r, Math.PI / 2, silk, style);
+      const { run, column, bullionRing, ring, knot, glory, pol, disc } = s;
       const rich = (seed & 2048) !== 0;
       const cy = 356;
       // Rays in the angles of the crossing.
@@ -2290,60 +1600,7 @@ const MORE_MOTIFS_B = [
     } },
   { name: 'Griffin Roundel', technique: 'pearled roundel, satin & long-and-short wings',
     punch(s, seed) {
-      const { run, samples, splitStitch, longShortRibbon, knot } = s;
-      const pol = (r, a, cx = 200, cy = 300) => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
-      const arc = (cx, cy, r, a0, a1, n = 24) => samples(n, t => [cx + r * Math.cos(a0 + (a1 - a0) * t), cy + r * Math.sin(a0 + (a1 - a0) * t)]);
-      // A smooth curve through the points given.
-      const curve = (pts, n = 8) => {
-        const out = [], m = pts.length - 1;
-        for (let i = 0; i < m; i++) {
-          const a = pts[Math.max(0, i - 1)], b = pts[i], c = pts[i + 1], d = pts[Math.min(m, i + 2)];
-          for (let k = 0; k < n; k++) {
-            const t = k / n, t2 = t * t, t3 = t2 * t;
-            out.push([0, 1].map(j => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t2 + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t3)));
-          }
-        }
-        out.push(pts[m]);
-        return out;
-      };
-      // Resample a polyline to even needle spacing.
-      const dense = (pts, step = 2.2) => {
-        const acc = [0];
-        for (let i = 1; i < pts.length; i++) acc.push(acc[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-        const total = acc[acc.length - 1], n = Math.max(2, Math.ceil(total / step)), out = [];
-        for (let k = 0, i = 1; k <= n; k++) {
-          const d = total * k / n;
-          while (i < pts.length - 1 && acc[i] < d) i++;
-          const u = (d - acc[i - 1]) / Math.max(1e-6, acc[i] - acc[i - 1]);
-          out.push([pts[i - 1][0] + u * (pts[i][0] - pts[i - 1][0]), pts[i - 1][1] + u * (pts[i][1] - pts[i - 1][1])]);
-        }
-        return out;
-      };
-      // Satin along a spine, its half-width a number or a function of 0..1.
-      const ribbon = (spine, wf, silk = 0.95, style = 0) => {
-        const pts = dense(spine), n = pts.length - 1;
-        run(pts.filter((_, i) => i % 4 === 0 || i === n).reverse(), 2.6, 0.46, false, 1);
-        run(pts.map((p, i) => {
-          const p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(n, i + 1)];
-          const dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1;
-          const w = (i % 2 ? 1 : -1) * (typeof wf === 'function' ? wf(i / n) : wf);
-          return [p[0] - w * dy / l, p[1] + w * dx / l];
-        }), 3.7, silk, false, style);
-      };
-      // A pointed satin leaf from a to b, bowed sideways by bend.
-      const leaf = (a, b, w, silk = 0.95, style = 0, bend = 0) => {
-        const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
-        ribbon(samples(12, t => {
-          const c = bend * Math.sin(Math.PI * t);
-          return [a[0] + dx * t - c * dy / l, a[1] + dy * t + c * dx / l];
-        }), t => 0.7 + w * Math.pow(Math.sin(Math.PI * t), 0.75), silk, style);
-      };
-      // A satin ellipse, rx along the angle and ry across it.
-      const oval = (x, y, rx, ry, ang = 0, silk = 0.95, style = 0) => {
-        const c = Math.cos(ang), q = Math.sin(ang);
-        ribbon([[x - rx * c, y - rx * q], [x + rx * c, y + rx * q]], t => 0.8 + ry * Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2)), silk, style);
-      };
-      const disc = (x, y, r, silk = 0.95, style = 0) => oval(x, y, r, r, Math.PI / 2, silk, style);
+      const { run, samples, splitStitch, longShortRibbon, knot, pol, arc, curve, ribbon, leaf, oval, disc } = s;
       const rich = (seed & 2048) !== 0;
       const g = (x, y) => [200 + 0.94 * (x - 196), 298 + 0.94 * (y - 296)];
       // The pearled border of a Byzantine silk.
@@ -2390,59 +1647,7 @@ const MORE_MOTIFS_B = [
     } },
   { name: 'Lion Passant', technique: 'satin, split-stitch mane & gilt claws',
     punch(s, seed) {
-      const { run, samples, splitStitch, chainStitch, knot } = s;
-      const pol = (r, a, cx = 200, cy = 300) => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
-      // A smooth curve through the points given.
-      const curve = (pts, n = 8) => {
-        const out = [], m = pts.length - 1;
-        for (let i = 0; i < m; i++) {
-          const a = pts[Math.max(0, i - 1)], b = pts[i], c = pts[i + 1], d = pts[Math.min(m, i + 2)];
-          for (let k = 0; k < n; k++) {
-            const t = k / n, t2 = t * t, t3 = t2 * t;
-            out.push([0, 1].map(j => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t2 + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t3)));
-          }
-        }
-        out.push(pts[m]);
-        return out;
-      };
-      // Resample a polyline to even needle spacing.
-      const dense = (pts, step = 2.2) => {
-        const acc = [0];
-        for (let i = 1; i < pts.length; i++) acc.push(acc[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-        const total = acc[acc.length - 1], n = Math.max(2, Math.ceil(total / step)), out = [];
-        for (let k = 0, i = 1; k <= n; k++) {
-          const d = total * k / n;
-          while (i < pts.length - 1 && acc[i] < d) i++;
-          const u = (d - acc[i - 1]) / Math.max(1e-6, acc[i] - acc[i - 1]);
-          out.push([pts[i - 1][0] + u * (pts[i][0] - pts[i - 1][0]), pts[i - 1][1] + u * (pts[i][1] - pts[i - 1][1])]);
-        }
-        return out;
-      };
-      // Satin along a spine, its half-width a number or a function of 0..1.
-      const ribbon = (spine, wf, silk = 0.95, style = 0) => {
-        const pts = dense(spine), n = pts.length - 1;
-        run(pts.filter((_, i) => i % 4 === 0 || i === n).reverse(), 2.6, 0.46, false, 1);
-        run(pts.map((p, i) => {
-          const p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(n, i + 1)];
-          const dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1;
-          const w = (i % 2 ? 1 : -1) * (typeof wf === 'function' ? wf(i / n) : wf);
-          return [p[0] - w * dy / l, p[1] + w * dx / l];
-        }), 3.7, silk, false, style);
-      };
-      // A pointed satin leaf from a to b, bowed sideways by bend.
-      const leaf = (a, b, w, silk = 0.95, style = 0, bend = 0) => {
-        const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
-        ribbon(samples(12, t => {
-          const c = bend * Math.sin(Math.PI * t);
-          return [a[0] + dx * t - c * dy / l, a[1] + dy * t + c * dx / l];
-        }), t => 0.7 + w * Math.pow(Math.sin(Math.PI * t), 0.75), silk, style);
-      };
-      // A satin ellipse, rx along the angle and ry across it.
-      const oval = (x, y, rx, ry, ang = 0, silk = 0.95, style = 0) => {
-        const c = Math.cos(ang), q = Math.sin(ang);
-        ribbon([[x - rx * c, y - rx * q], [x + rx * c, y + rx * q]], t => 0.8 + ry * Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2)), silk, style);
-      };
-      const disc = (x, y, r, silk = 0.95, style = 0) => oval(x, y, r, r, Math.PI / 2, silk, style);
+      const { run, samples, splitStitch, chainStitch, knot, pol, curve, ribbon, leaf, oval, disc } = s;
       const rich = (seed & 2048) !== 0;
       const g = (x, y) => [200 + 1.42 * (x - 198), 316 + 1.42 * (y - 296)];
       const k = 1.42;
@@ -2498,46 +1703,7 @@ const MORE_MOTIFS_B = [
     } },
   { name: 'Sirin Bird', technique: 'long-and-short feathers, satin & kanitel halo',
     punch(s, seed) {
-      const { run, samples, column, bullion, bullionRing, splitStitch, knot } = s;
-      const pol = (r, a, cx = 200, cy = 300) => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
-      const arc = (cx, cy, r, a0, a1, n = 24) => samples(n, t => [cx + r * Math.cos(a0 + (a1 - a0) * t), cy + r * Math.sin(a0 + (a1 - a0) * t)]);
-      // Resample a polyline to even needle spacing.
-      const dense = (pts, step = 2.2) => {
-        const acc = [0];
-        for (let i = 1; i < pts.length; i++) acc.push(acc[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-        const total = acc[acc.length - 1], n = Math.max(2, Math.ceil(total / step)), out = [];
-        for (let k = 0, i = 1; k <= n; k++) {
-          const d = total * k / n;
-          while (i < pts.length - 1 && acc[i] < d) i++;
-          const u = (d - acc[i - 1]) / Math.max(1e-6, acc[i] - acc[i - 1]);
-          out.push([pts[i - 1][0] + u * (pts[i][0] - pts[i - 1][0]), pts[i - 1][1] + u * (pts[i][1] - pts[i - 1][1])]);
-        }
-        return out;
-      };
-      // Satin along a spine, its half-width a number or a function of 0..1.
-      const ribbon = (spine, wf, silk = 0.95, style = 0) => {
-        const pts = dense(spine), n = pts.length - 1;
-        run(pts.filter((_, i) => i % 4 === 0 || i === n).reverse(), 2.6, 0.46, false, 1);
-        run(pts.map((p, i) => {
-          const p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(n, i + 1)];
-          const dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1;
-          const w = (i % 2 ? 1 : -1) * (typeof wf === 'function' ? wf(i / n) : wf);
-          return [p[0] - w * dy / l, p[1] + w * dx / l];
-        }), 3.7, silk, false, style);
-      };
-      // A pointed satin leaf from a to b, bowed sideways by bend.
-      const leaf = (a, b, w, silk = 0.95, style = 0, bend = 0) => {
-        const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
-        ribbon(samples(12, t => {
-          const c = bend * Math.sin(Math.PI * t);
-          return [a[0] + dx * t - c * dy / l, a[1] + dy * t + c * dx / l];
-        }), t => 0.7 + w * Math.pow(Math.sin(Math.PI * t), 0.75), silk, style);
-      };
-      // A satin ellipse, rx along the angle and ry across it.
-      const oval = (x, y, rx, ry, ang = 0, silk = 0.95, style = 0) => {
-        const c = Math.cos(ang), q = Math.sin(ang);
-        ribbon([[x - rx * c, y - rx * q], [x + rx * c, y + rx * q]], t => 0.8 + ry * Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2)), silk, style);
-      };
+      const { run, samples, column, bullion, bullionRing, splitStitch, knot, pol, arc, ribbon, leaf, oval } = s;
       const rich = (seed & 2048) !== 0;
       const by = 318;
       // The tail fan, eyed like a peacock's.
@@ -2588,40 +1754,7 @@ const MORE_MOTIFS_B = [
     } },
   { name: 'Byzantine Palmette', technique: 'satin fronds, volutes & couched calyx',
     punch(s, seed) {
-      const { run, samples, couchedBar, splitStitch, knot } = s;
-      const pol = (r, a, cx = 200, cy = 300) => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
-      // Resample a polyline to even needle spacing.
-      const dense = (pts, step = 2.2) => {
-        const acc = [0];
-        for (let i = 1; i < pts.length; i++) acc.push(acc[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-        const total = acc[acc.length - 1], n = Math.max(2, Math.ceil(total / step)), out = [];
-        for (let k = 0, i = 1; k <= n; k++) {
-          const d = total * k / n;
-          while (i < pts.length - 1 && acc[i] < d) i++;
-          const u = (d - acc[i - 1]) / Math.max(1e-6, acc[i] - acc[i - 1]);
-          out.push([pts[i - 1][0] + u * (pts[i][0] - pts[i - 1][0]), pts[i - 1][1] + u * (pts[i][1] - pts[i - 1][1])]);
-        }
-        return out;
-      };
-      // Satin along a spine, its half-width a number or a function of 0..1.
-      const ribbon = (spine, wf, silk = 0.95, style = 0) => {
-        const pts = dense(spine), n = pts.length - 1;
-        run(pts.filter((_, i) => i % 4 === 0 || i === n).reverse(), 2.6, 0.46, false, 1);
-        run(pts.map((p, i) => {
-          const p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(n, i + 1)];
-          const dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1;
-          const w = (i % 2 ? 1 : -1) * (typeof wf === 'function' ? wf(i / n) : wf);
-          return [p[0] - w * dy / l, p[1] + w * dx / l];
-        }), 3.7, silk, false, style);
-      };
-      // A pointed satin leaf from a to b, bowed sideways by bend.
-      const leaf = (a, b, w, silk = 0.95, style = 0, bend = 0) => {
-        const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
-        ribbon(samples(12, t => {
-          const c = bend * Math.sin(Math.PI * t);
-          return [a[0] + dx * t - c * dy / l, a[1] + dy * t + c * dx / l];
-        }), t => 0.7 + w * Math.pow(Math.sin(Math.PI * t), 0.75), silk, style);
-      };
+      const { samples, couchedBar, splitStitch, knot, pol, ribbon, leaf } = s;
       const rich = (seed & 2048) !== 0;
       const b = [200, 204];
       // Fronds, the outer first.
@@ -2650,52 +1783,7 @@ const MORE_MOTIFS_B = [
     } },
   { name: 'Acanthus Scroll', technique: 'turning satin, leaflets & gilt rosettes',
     punch(s, seed) {
-      const { run, samples, bullion, splitStitch, knot } = s;
-      // Resample a polyline to even needle spacing.
-      const dense = (pts, step = 2.2) => {
-        const acc = [0];
-        for (let i = 1; i < pts.length; i++) acc.push(acc[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-        const total = acc[acc.length - 1], n = Math.max(2, Math.ceil(total / step)), out = [];
-        for (let k = 0, i = 1; k <= n; k++) {
-          const d = total * k / n;
-          while (i < pts.length - 1 && acc[i] < d) i++;
-          const u = (d - acc[i - 1]) / Math.max(1e-6, acc[i] - acc[i - 1]);
-          out.push([pts[i - 1][0] + u * (pts[i][0] - pts[i - 1][0]), pts[i - 1][1] + u * (pts[i][1] - pts[i - 1][1])]);
-        }
-        return out;
-      };
-      // Satin along a spine, its half-width a number or a function of 0..1.
-      const ribbon = (spine, wf, silk = 0.95, style = 0) => {
-        const pts = dense(spine), n = pts.length - 1;
-        run(pts.filter((_, i) => i % 4 === 0 || i === n).reverse(), 2.6, 0.46, false, 1);
-        run(pts.map((p, i) => {
-          const p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(n, i + 1)];
-          const dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1;
-          const w = (i % 2 ? 1 : -1) * (typeof wf === 'function' ? wf(i / n) : wf);
-          return [p[0] - w * dy / l, p[1] + w * dx / l];
-        }), 3.7, silk, false, style);
-      };
-      // A pointed satin leaf from a to b, bowed sideways by bend.
-      const leaf = (a, b, w, silk = 0.95, style = 0, bend = 0) => {
-        const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
-        ribbon(samples(12, t => {
-          const c = bend * Math.sin(Math.PI * t);
-          return [a[0] + dx * t - c * dy / l, a[1] + dy * t + c * dx / l];
-        }), t => 0.7 + w * Math.pow(Math.sin(Math.PI * t), 0.75), silk, style);
-      };
-      // A satin ellipse, rx along the angle and ry across it.
-      const oval = (x, y, rx, ry, ang = 0, silk = 0.95, style = 0) => {
-        const c = Math.cos(ang), q = Math.sin(ang);
-        ribbon([[x - rx * c, y - rx * q], [x + rx * c, y + rx * q]], t => 0.8 + ry * Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2)), silk, style);
-      };
-      // Petals about a pearl.
-      const rosette = (x, y, r, n = 6, rot = 0, heart = 3) => {
-        for (let i = 0; i < n; i++) {
-          const a = rot + 2 * Math.PI * i / n;
-          oval(x + 0.6 * r * Math.cos(a), y + 0.6 * r * Math.sin(a), 0.4 * r, Math.min(0.3 * r, 1.7 * r / n), a, i % 2 ? 0.9 : 0.97, 0);
-        }
-        knot(x, y, Math.max(3.5, 0.24 * r), heart);
-      };
+      const { samples, bullion, splitStitch, knot, ribbon, leaf, rosette } = s;
       const rich = (seed & 2048) !== 0;
       // Two counter-turning whorls joined in an S.
       for (const v of [-1, 1]) {
@@ -2721,32 +1809,7 @@ const MORE_MOTIFS_B = [
     } },
   { name: 'Guilloche Interlace Roundel', technique: 'interlaced satin bands, pearls & couched bezel',
     punch(s, seed) {
-      const { run, samples, bullionRing, ring, knot } = s;
-      const pol = (r, a, cx = 200, cy = 300) => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
-      // Resample a polyline to even needle spacing.
-      const dense = (pts, step = 2.2) => {
-        const acc = [0];
-        for (let i = 1; i < pts.length; i++) acc.push(acc[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-        const total = acc[acc.length - 1], n = Math.max(2, Math.ceil(total / step)), out = [];
-        for (let k = 0, i = 1; k <= n; k++) {
-          const d = total * k / n;
-          while (i < pts.length - 1 && acc[i] < d) i++;
-          const u = (d - acc[i - 1]) / Math.max(1e-6, acc[i] - acc[i - 1]);
-          out.push([pts[i - 1][0] + u * (pts[i][0] - pts[i - 1][0]), pts[i - 1][1] + u * (pts[i][1] - pts[i - 1][1])]);
-        }
-        return out;
-      };
-      // Satin along a spine, its half-width a number or a function of 0..1.
-      const ribbon = (spine, wf, silk = 0.95, style = 0) => {
-        const pts = dense(spine), n = pts.length - 1;
-        run(pts.filter((_, i) => i % 4 === 0 || i === n).reverse(), 2.6, 0.46, false, 1);
-        run(pts.map((p, i) => {
-          const p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(n, i + 1)];
-          const dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1;
-          const w = (i % 2 ? 1 : -1) * (typeof wf === 'function' ? wf(i / n) : wf);
-          return [p[0] - w * dy / l, p[1] + w * dx / l];
-        }), 3.7, silk, false, style);
-      };
+      const { samples, bullionRing, ring, knot, pol, ribbon } = s;
       const guilloche = (R, A, n, w, pearl) => {
         const strand = (k, a0, a1, m) => samples(m, t => { const a = a0 + (a1 - a0) * t; return pol(R + A * Math.sin(n * a + k * Math.PI), a); });
         ribbon(strand(0, 0, 2 * Math.PI, 16 * n), w, 0.97, 0);
@@ -2771,55 +1834,7 @@ const MORE_MOTIFS_B = [
     } },
   { name: 'Crux Ansata (Coptic)', technique: 'satin, or nue & pearled loop',
     punch(s, seed) {
-      const { run, samples, column, couchedBar, bullion, bullionRing, knot } = s;
-      const pol = (r, a, cx = 200, cy = 300) => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
-      const arc = (cx, cy, r, a0, a1, n = 24) => samples(n, t => [cx + r * Math.cos(a0 + (a1 - a0) * t), cy + r * Math.sin(a0 + (a1 - a0) * t)]);
-      // Resample a polyline to even needle spacing.
-      const dense = (pts, step = 2.2) => {
-        const acc = [0];
-        for (let i = 1; i < pts.length; i++) acc.push(acc[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-        const total = acc[acc.length - 1], n = Math.max(2, Math.ceil(total / step)), out = [];
-        for (let k = 0, i = 1; k <= n; k++) {
-          const d = total * k / n;
-          while (i < pts.length - 1 && acc[i] < d) i++;
-          const u = (d - acc[i - 1]) / Math.max(1e-6, acc[i] - acc[i - 1]);
-          out.push([pts[i - 1][0] + u * (pts[i][0] - pts[i - 1][0]), pts[i - 1][1] + u * (pts[i][1] - pts[i - 1][1])]);
-        }
-        return out;
-      };
-      // Satin along a spine, its half-width a number or a function of 0..1.
-      const ribbon = (spine, wf, silk = 0.95, style = 0) => {
-        const pts = dense(spine), n = pts.length - 1;
-        run(pts.filter((_, i) => i % 4 === 0 || i === n).reverse(), 2.6, 0.46, false, 1);
-        run(pts.map((p, i) => {
-          const p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(n, i + 1)];
-          const dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1;
-          const w = (i % 2 ? 1 : -1) * (typeof wf === 'function' ? wf(i / n) : wf);
-          return [p[0] - w * dy / l, p[1] + w * dx / l];
-        }), 3.7, silk, false, style);
-      };
-      // A pointed satin leaf from a to b, bowed sideways by bend.
-      const leaf = (a, b, w, silk = 0.95, style = 0, bend = 0) => {
-        const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
-        ribbon(samples(12, t => {
-          const c = bend * Math.sin(Math.PI * t);
-          return [a[0] + dx * t - c * dy / l, a[1] + dy * t + c * dx / l];
-        }), t => 0.7 + w * Math.pow(Math.sin(Math.PI * t), 0.75), silk, style);
-      };
-      // A satin ellipse, rx along the angle and ry across it.
-      const oval = (x, y, rx, ry, ang = 0, silk = 0.95, style = 0) => {
-        const c = Math.cos(ang), q = Math.sin(ang);
-        ribbon([[x - rx * c, y - rx * q], [x + rx * c, y + rx * q]], t => 0.8 + ry * Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2)), silk, style);
-      };
-      const disc = (x, y, r, silk = 0.95, style = 0) => oval(x, y, r, r, Math.PI / 2, silk, style);
-      // Petals about a pearl.
-      const rosette = (x, y, r, n = 6, rot = 0, heart = 3) => {
-        for (let i = 0; i < n; i++) {
-          const a = rot + 2 * Math.PI * i / n;
-          oval(x + 0.6 * r * Math.cos(a), y + 0.6 * r * Math.sin(a), 0.4 * r, Math.min(0.3 * r, 1.7 * r / n), a, i % 2 ? 0.9 : 0.97, 0);
-        }
-        knot(x, y, Math.max(3.5, 0.24 * r), heart);
-      };
+      const { column, couchedBar, bullion, bullionRing, knot, pol, arc, ribbon, leaf, disc, rosette } = s;
       const rich = (seed & 2048) !== 0;
       // Rosettes under the arms.
       for (const q of [-1, 1]) {
@@ -2850,47 +1865,7 @@ const MORE_MOTIFS_B = [
     } },
   { name: 'Borjgali', technique: 'turning satin rays, braid ring & kanitel',
     punch(s, seed) {
-      const { run, samples, bullionRing, splitStitch, ring, braidRing, knot } = s;
-      const pol = (r, a, cx = 200, cy = 300) => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
-      const arc = (cx, cy, r, a0, a1, n = 24) => samples(n, t => [cx + r * Math.cos(a0 + (a1 - a0) * t), cy + r * Math.sin(a0 + (a1 - a0) * t)]);
-      // Resample a polyline to even needle spacing.
-      const dense = (pts, step = 2.2) => {
-        const acc = [0];
-        for (let i = 1; i < pts.length; i++) acc.push(acc[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-        const total = acc[acc.length - 1], n = Math.max(2, Math.ceil(total / step)), out = [];
-        for (let k = 0, i = 1; k <= n; k++) {
-          const d = total * k / n;
-          while (i < pts.length - 1 && acc[i] < d) i++;
-          const u = (d - acc[i - 1]) / Math.max(1e-6, acc[i] - acc[i - 1]);
-          out.push([pts[i - 1][0] + u * (pts[i][0] - pts[i - 1][0]), pts[i - 1][1] + u * (pts[i][1] - pts[i - 1][1])]);
-        }
-        return out;
-      };
-      // Satin along a spine, its half-width a number or a function of 0..1.
-      const ribbon = (spine, wf, silk = 0.95, style = 0) => {
-        const pts = dense(spine), n = pts.length - 1;
-        run(pts.filter((_, i) => i % 4 === 0 || i === n).reverse(), 2.6, 0.46, false, 1);
-        run(pts.map((p, i) => {
-          const p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(n, i + 1)];
-          const dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1;
-          const w = (i % 2 ? 1 : -1) * (typeof wf === 'function' ? wf(i / n) : wf);
-          return [p[0] - w * dy / l, p[1] + w * dx / l];
-        }), 3.7, silk, false, style);
-      };
-      // A pointed satin leaf from a to b, bowed sideways by bend.
-      const leaf = (a, b, w, silk = 0.95, style = 0, bend = 0) => {
-        const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
-        ribbon(samples(12, t => {
-          const c = bend * Math.sin(Math.PI * t);
-          return [a[0] + dx * t - c * dy / l, a[1] + dy * t + c * dx / l];
-        }), t => 0.7 + w * Math.pow(Math.sin(Math.PI * t), 0.75), silk, style);
-      };
-      // A satin ellipse, rx along the angle and ry across it.
-      const oval = (x, y, rx, ry, ang = 0, silk = 0.95, style = 0) => {
-        const c = Math.cos(ang), q = Math.sin(ang);
-        ribbon([[x - rx * c, y - rx * q], [x + rx * c, y + rx * q]], t => 0.8 + ry * Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2)), silk, style);
-      };
-      const disc = (x, y, r, silk = 0.95, style = 0) => oval(x, y, r, r, Math.PI / 2, silk, style);
+      const { samples, bullionRing, splitStitch, ring, braidRing, knot, pol, arc, ribbon, leaf, disc } = s;
       const cy = 340;
       // The tree of life the sun stands over.
       ribbon([[200, 56], [200, 186]], 4.4, 0.94, 0);
@@ -2920,54 +1895,7 @@ const MORE_MOTIFS_B = [
     } },
   { name: 'Quincunx Interlace', technique: 'interlaced satin bands, rosettes & pearls',
     punch(s, seed) {
-      const { run, samples, bullionRing, splitStitch, ring, knot } = s;
-      const pol = (r, a, cx = 200, cy = 300) => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
-      const arc = (cx, cy, r, a0, a1, n = 24) => samples(n, t => [cx + r * Math.cos(a0 + (a1 - a0) * t), cy + r * Math.sin(a0 + (a1 - a0) * t)]);
-      // Resample a polyline to even needle spacing.
-      const dense = (pts, step = 2.2) => {
-        const acc = [0];
-        for (let i = 1; i < pts.length; i++) acc.push(acc[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-        const total = acc[acc.length - 1], n = Math.max(2, Math.ceil(total / step)), out = [];
-        for (let k = 0, i = 1; k <= n; k++) {
-          const d = total * k / n;
-          while (i < pts.length - 1 && acc[i] < d) i++;
-          const u = (d - acc[i - 1]) / Math.max(1e-6, acc[i] - acc[i - 1]);
-          out.push([pts[i - 1][0] + u * (pts[i][0] - pts[i - 1][0]), pts[i - 1][1] + u * (pts[i][1] - pts[i - 1][1])]);
-        }
-        return out;
-      };
-      // Satin along a spine, its half-width a number or a function of 0..1.
-      const ribbon = (spine, wf, silk = 0.95, style = 0) => {
-        const pts = dense(spine), n = pts.length - 1;
-        run(pts.filter((_, i) => i % 4 === 0 || i === n).reverse(), 2.6, 0.46, false, 1);
-        run(pts.map((p, i) => {
-          const p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(n, i + 1)];
-          const dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1;
-          const w = (i % 2 ? 1 : -1) * (typeof wf === 'function' ? wf(i / n) : wf);
-          return [p[0] - w * dy / l, p[1] + w * dx / l];
-        }), 3.7, silk, false, style);
-      };
-      // A pointed satin leaf from a to b, bowed sideways by bend.
-      const leaf = (a, b, w, silk = 0.95, style = 0, bend = 0) => {
-        const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
-        ribbon(samples(12, t => {
-          const c = bend * Math.sin(Math.PI * t);
-          return [a[0] + dx * t - c * dy / l, a[1] + dy * t + c * dx / l];
-        }), t => 0.7 + w * Math.pow(Math.sin(Math.PI * t), 0.75), silk, style);
-      };
-      // A satin ellipse, rx along the angle and ry across it.
-      const oval = (x, y, rx, ry, ang = 0, silk = 0.95, style = 0) => {
-        const c = Math.cos(ang), q = Math.sin(ang);
-        ribbon([[x - rx * c, y - rx * q], [x + rx * c, y + rx * q]], t => 0.8 + ry * Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2)), silk, style);
-      };
-      // Petals about a pearl.
-      const rosette = (x, y, r, n = 6, rot = 0, heart = 3) => {
-        for (let i = 0; i < n; i++) {
-          const a = rot + 2 * Math.PI * i / n;
-          oval(x + 0.6 * r * Math.cos(a), y + 0.6 * r * Math.sin(a), 0.4 * r, Math.min(0.3 * r, 1.7 * r / n), a, i % 2 ? 0.9 : 0.97, 0);
-        }
-        knot(x, y, Math.max(3.5, 0.24 * r), heart);
-      };
+      const { bullionRing, splitStitch, ring, knot, pol, arc, ribbon, leaf, rosette } = s;
       const rich = (seed & 2048) !== 0;
       const r0 = 84, r1 = 62, dx = 82, dy = 106, d = Math.hypot(dx, dy);
       const band = (cx, cy, r, a0, a1, top) => {
@@ -3264,10 +2192,100 @@ function stitcher() {
     run(samples(24, t => at(turns * t, 0)), 2.8, 0.46, false, 1);
     run(samples(135, (t, i) => at(turns * (1 - t), i % 2 ? 5 : -5)), 3.7, 0.84, false, style);
   }
+  // What the later motifs are drawn with. A point at radius r and angle a; an arc; a spiral.
+  const pol = (r, a, cx = 200, cy = 300) => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+  const arc = (cx, cy, r, a0, a1, n = 24) => samples(n, t => [cx + r * Math.cos(a0 + (a1 - a0) * t), cy + r * Math.sin(a0 + (a1 - a0) * t)]);
+  // A spiral from radius r0 at angle a0 to r1 at a1.
+  const spiral = (cx, cy, r0, r1, a0, a1, n = 48) => samples(n, t => {
+    const r = r0 + (r1 - r0) * t, a = a0 + (a1 - a0) * t;
+    return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+  });
+  // A smooth curve through the points given.
+  const curve = (pts, n = 8) => {
+    const out = [], m = pts.length - 1;
+    for (let i = 0; i < m; i++) {
+      const a = pts[Math.max(0, i - 1)], b = pts[i], c = pts[i + 1], d = pts[Math.min(m, i + 2)];
+      for (let k = 0; k < n; k++) {
+        const t = k / n, t2 = t * t, t3 = t2 * t;
+        out.push([0, 1].map(j => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t2 + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t3)));
+      }
+    }
+    out.push(pts[m]);
+    return out;
+  };
+  // Resample a polyline to even needle spacing.
+  const dense = (pts, step = 2.2) => {
+    const acc = [0];
+    for (let i = 1; i < pts.length; i++) acc.push(acc[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    const total = acc[acc.length - 1], n = Math.max(2, Math.ceil(total / step)), out = [];
+    for (let k = 0, i = 1; k <= n; k++) {
+      const d = total * k / n;
+      while (i < pts.length - 1 && acc[i] < d) i++;
+      const u = (d - acc[i - 1]) / Math.max(1e-6, acc[i] - acc[i - 1]);
+      out.push([pts[i - 1][0] + u * (pts[i][0] - pts[i - 1][0]), pts[i - 1][1] + u * (pts[i][1] - pts[i - 1][1])]);
+    }
+    return out;
+  };
+  // Satin along a spine, its half-width a number or a function of 0..1.
+  const ribbon = (spine, wf, silk = 0.95, style = 0) => {
+    const pts = dense(spine), n = pts.length - 1;
+    run(pts.filter((_, i) => i % 4 === 0 || i === n).reverse(), 2.6, 0.46, false, 1);
+    run(pts.map((p, i) => {
+      const p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(n, i + 1)];
+      const dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1;
+      const w = (i % 2 ? 1 : -1) * (typeof wf === 'function' ? wf(i / n) : wf);
+      return [p[0] - w * dy / l, p[1] + w * dx / l];
+    }), 3.7, silk, false, style);
+  };
+  // A pointed satin leaf from a to b, bowed sideways by bend.
+  const leaf = (a, b, w, silk = 0.95, style = 0, bend = 0) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+    ribbon(samples(12, t => {
+      const c = bend * Math.sin(Math.PI * t);
+      return [a[0] + dx * t - c * dy / l, a[1] + dy * t + c * dx / l];
+    }), t => 0.7 + w * Math.pow(Math.sin(Math.PI * t), 0.75), silk, style);
+  };
+  // A satin ellipse, rx along the angle and ry across it.
+  const oval = (x, y, rx, ry, ang = 0, silk = 0.95, style = 0) => {
+    const c = Math.cos(ang), q = Math.sin(ang);
+    ribbon([[x - rx * c, y - rx * q], [x + rx * c, y + rx * q]], t => 0.8 + ry * Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2)), silk, style);
+  };
+  const disc = (x, y, r, silk = 0.95, style = 0) => oval(x, y, r, r, Math.PI / 2, silk, style);
+  // Petals about a pearl.
+  const rosette = (x, y, r, n = 6, rot = 0, heart = 3) => {
+    for (let i = 0; i < n; i++) {
+      const a = rot + 2 * Math.PI * i / n;
+      oval(x + 0.6 * r * Math.cos(a), y + 0.6 * r * Math.sin(a), 0.4 * r, Math.min(0.3 * r, 1.7 * r / n), a, i % 2 ? 0.9 : 0.97, 0);
+    }
+    knot(x, y, Math.max(3.5, 0.24 * r), heart);
+  };
+  // Satin thrown from side to side of a line f gives.
+  const zig = (n, f, silk = 0.96, style = 0) => run(samples(n, (t, i) => f(t, i % 2 ? 1 : -1)), 3.7, silk, false, style);
+  // A solid ellipse in satin.
+  const ellipse = (cx, cy, rx, ry, rot = 0, silk = 0.96, style = 0) => {
+    const c = Math.cos(rot), d = Math.sin(rot);
+    zig(Math.max(4, Math.ceil(rx / 1.1)), (t, sd) => {
+      const u = 2 * t - 1, v = sd * ry * Math.sqrt(Math.max(0, 1 - u * u));
+      return [cx + rx * u * c - v * d, cy + rx * u * d + v * c];
+    }, silk, style);
+  };
+  // Tatami between the two edges f gives, row by row up from y0 to y1.
+  const tatami = (y0, y1, f, silk = 0.94, style = 0) => {
+    const rows = Math.ceil(Math.abs(y1 - y0) / 3);
+    for (let i = 0; i <= rows; i++) {
+      const y = y0 + (y1 - y0) * i / rows, [l, r] = f(i / rows);
+      const row = [[l, y]];
+      for (let x = l + 8 + (i % 3) * 6; x < r - 4; x += 20) row.push([x, y]);
+      row.push([r, y]);
+      if (i % 2) row.reverse();
+      row.forEach((p, k) => move(p, k || i ? 3.6 : 0, silk, style));
+    }
+  };
   return {
     tape, at: () => last,
     move, run, samples, column, curvedSatin, couchedBar, bullion, bullionRing, splitStitch, chainStitch, longShortRibbon,
     ring, braidRing, knot, glory, volute,
+    pol, arc, spiral, curve, dense, ribbon, leaf, oval, disc, rosette, zig, ellipse, tatami,
   };
 }
 
@@ -3286,7 +2304,7 @@ function punchCross(seed) {
     more.punch(tools, seed);
     return finish(more.technique);
   }
-  const end = family === 6 ? 2 : (family >= 8 ? 0 : ((seed >> 4) % 12));
+  const end = family === 6 ? 2 : (family >= 8 ? 0 : ((seed >>> 4) % 12));
   const equal = family === 0 || family === 5 || family === 6 || family === 9 || family === 11;
   const y = equal ? 300 : 366;
   const span = equal ? 116 : 98;
@@ -4592,30 +3610,83 @@ const MODES = [
 // as a digitiser would have it: the white with its underlay, fill and edge,
 // then the linen, the cord and the letters.
 function punchChalk(chalk, meta) {
+  const step = punchChalkSteps(chalk, meta);
+  for (;;) { const res = step(); if (res) return res; }
+}
+function punchChalkSteps(chalk, meta) {
   const W = 400 + 2 * PAD, H = 600 + 2 * PAD, SATIN = 9.6, DEEP = SATIN - 1.2;
   const s = stitcher();
   const at = (d, x, y) => (x >= 0 && x < W && y >= 0 && y < H ? d[(y | 0) * W + (x | 0)] : 0);
 
   // How deep inside a channel each texel is, in texels: what the chalk
   // says at the edge, and a chamfer of it further in.
+  const N = W * H;
+  const depthPool = punchChalk._d ||= [0, 1, 2, 3].map(() => new Float32Array(N));
+  const depthLo = [N, N, N, N], depthHi = [-1, -1, -1, -1];
+  let depthInit = false;
   const depth = (channel) => {
-    const d = new Float32Array(W * H);
-    for (let i = 0; i < W * H; i++) {
-      const v = chalk[i * 4 + channel];
-      if (channel === 3) d[i] = v > 140 ? (v < 215 ? 0.5 : 1e3) : 0;
-      else d[i] = v > 127 ? (v < 160 ? (v - 127.5) / 32 : 1e3) : 0;
+    if (!depthInit) {
+      depthInit = true;
+      const [d0, d1, d2, d3] = depthPool;
+      d0.fill(0); d1.fill(0); d2.fill(0); d3.fill(0);
+      let lo0 = N, hi0 = -1, lo1 = N, hi1 = -1, lo2 = N, hi2 = -1, lo3 = N, hi3 = -1;
+      const le = punchChalk._le ??= new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+      if (le && (chalk.byteOffset & 3) === 0) {
+        const u32 = new Uint32Array(chalk.buffer, chalk.byteOffset, N);
+        for (let i = 0; i < N; i++) {
+          const w = u32[i];
+          if ((w & 0x80808080) === 0) continue;
+          const v0 = w & 255;
+          if (v0 > 127) { if (v0 < 160) d0[i] = (v0 - 127.5) / 32; else { d0[i] = 1e3; if (i < lo0) lo0 = i; hi0 = i; } }
+          const v1 = (w >>> 8) & 255;
+          if (v1 > 127) { if (v1 < 160) d1[i] = (v1 - 127.5) / 32; else { d1[i] = 1e3; if (i < lo1) lo1 = i; hi1 = i; } }
+          const v2 = (w >>> 16) & 255;
+          if (v2 > 127) { if (v2 < 160) d2[i] = (v2 - 127.5) / 32; else { d2[i] = 1e3; if (i < lo2) lo2 = i; hi2 = i; } }
+          const v3 = w >>> 24;
+          if (v3 > 140) { if (v3 < 215) d3[i] = 0.5; else { d3[i] = 1e3; if (i < lo3) lo3 = i; hi3 = i; } }
+        }
+      } else {
+        for (let i = 0, k = 0; i < N; i++, k += 4) {
+          const v0 = chalk[k], v1 = chalk[k + 1], v2 = chalk[k + 2], v3 = chalk[k + 3];
+          if (v0 > 127) { if (v0 < 160) d0[i] = (v0 - 127.5) / 32; else { d0[i] = 1e3; if (i < lo0) lo0 = i; hi0 = i; } }
+          if (v1 > 127) { if (v1 < 160) d1[i] = (v1 - 127.5) / 32; else { d1[i] = 1e3; if (i < lo1) lo1 = i; hi1 = i; } }
+          if (v2 > 127) { if (v2 < 160) d2[i] = (v2 - 127.5) / 32; else { d2[i] = 1e3; if (i < lo2) lo2 = i; hi2 = i; } }
+          if (v3 > 140) { if (v3 < 215) d3[i] = 0.5; else { d3[i] = 1e3; if (i < lo3) lo3 = i; hi3 = i; } }
+        }
+      }
+      depthLo[0] = lo0; depthHi[0] = hi0; depthLo[1] = lo1; depthHi[1] = hi1;
+      depthLo[2] = lo2; depthHi[2] = hi2; depthLo[3] = lo3; depthHi[3] = hi3;
     }
-    for (let i = W + 1; i < W * H - W - 1; i++) {
-      if (d[i] > 1) d[i] = Math.min(d[i], d[i - 1] + 1, d[i - W] + 1, d[i - W - 1] + 1.414, d[i - W + 1] + 1.414);
-    }
-    for (let i = W * H - W - 2; i > W; i--) {
-      if (d[i] > 1) d[i] = Math.min(d[i], d[i + 1] + 1, d[i + W] + 1, d[i + W + 1] + 1.414, d[i + W - 1] + 1.414);
+    const d = depthPool[channel], lo = depthLo[channel], hi = depthHi[channel];
+    if (lo <= hi) {
+      const start = lo > W + 1 ? lo : W + 1, end = hi < N - W - 2 ? hi : N - W - 2;
+      for (let i = start; i <= end; i++) {
+        let m = d[i];
+        if (m > 1) {
+          let t = d[i - 1] + 1; if (t < m) m = t;
+          t = d[i - W] + 1; if (t < m) m = t;
+          t = d[i - W - 1] + 1.414; if (t < m) m = t;
+          t = d[i - W + 1] + 1.414; if (t < m) m = t;
+          d[i] = m;
+        }
+      }
+      for (let i = end; i >= start; i--) {
+        let m = d[i];
+        if (m > 1) {
+          let t = d[i + 1] + 1; if (t < m) m = t;
+          t = d[i + W] + 1; if (t < m) m = t;
+          t = d[i + W + 1] + 1.414; if (t < m) m = t;
+          t = d[i + W - 1] + 1.414; if (t < m) m = t;
+          d[i] = m;
+        }
+      }
     }
     return d;
   };
 
-  // The closed curves along which d is `level` deep within a box, the
-  // inside on their left: marching squares, joined edge to edge.
+  // The curves along which d is `level` deep within a box, the inside on
+  // their left: marching squares, joined edge to edge. One that runs off
+  // the board is `open`, and is not closed across the shape.
   function contours(d, level, [x0, y0, x1, y1]) {
     const next = new Map();
     for (let j = Math.max(0, y0 - 1); j < Math.min(H - 1, y1 + 1); j++) {
@@ -4638,15 +3709,18 @@ function punchChalk(chalk, meta) {
       const t = Math.max(0, Math.min(1, (level - a) / (b - a)));
       return e & 1 ? [i + 0.5, j + 0.5 + t] : [i + 0.5 + t, j + 0.5];
     };
-    const loops = [];
-    for (const start of next.keys()) {
+    const loops = [], entered = new Set(next.values());
+    for (const start of [...[...next.keys()].filter(e => !entered.has(e)), ...next.keys()]) {
       const loop = [];
-      for (let e = start; next.has(e);) {
+      let e = start;
+      while (next.has(e)) {
         loop.push(point(e));
         const to = next.get(e);
         next.delete(e);
         e = to;
       }
+      loop.open = !entered.has(start);
+      if (loop.open && loop.length) loop.push(point(e));
       if (loop.length > 2) loops.push(loop);
     }
     return loops;
@@ -4654,9 +3728,9 @@ function punchChalk(chalk, meta) {
 
   // Needle holes every `step` round a loop, each with the way inward.
   function holes(loop, step) {
-    const pts = [loop[0]];
+    const pts = [loop[0]], open = loop.open ? 1 : 0;
     let need = step;
-    for (let i = 0; i < loop.length; i++) {
+    for (let i = 0; i < loop.length - open; i++) {
       let a = loop[i];
       const b = loop[(i + 1) % loop.length];
       let len = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -4669,11 +3743,14 @@ function punchChalk(chalk, meta) {
       need -= len;
     }
     const n = pts.length;
-    return pts.map(([x, y], i) => {
-      const p = pts[(i + n - 1) % n], q = pts[(i + 1) % n];
+    const holed = pts.map(([x, y], i) => {
+      const p = pts[open ? Math.max(0, i - 1) : (i + n - 1) % n], q = pts[open ? Math.min(n - 1, i + 1) : (i + 1) % n];
       const len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
       return { x, y, nx: -(q[1] - p[1]) / len, ny: (q[0] - p[0]) / len };
     });
+    // How many holes to go round it and back to the first, or along it if it is open.
+    holed.round = n + 1 - open;
+    return holed;
   }
   // How far in from a hole the shape keeps deepening, up to cap, and how
   // deep it is there: the middle of a narrow part, or the cap of a broad one.
@@ -4699,7 +3776,7 @@ function punchChalk(chalk, meta) {
         continue;
       }
       let sewing = false;
-      for (let i = 0; i <= pts.length; i++) {
+      for (let i = 0; i < pts.round; i++) {
         const p = pts[i % pts.length];
         const deep = reach(d, p, 3)[1];
         if (deep >= 2.4) { sewing = false; continue; }
@@ -4718,7 +3795,7 @@ function punchChalk(chalk, meta) {
       const pts = holes(loop, 2.2);
       if (pts.length < 4) continue;
       let sewing = false;
-      for (let i = 0; i <= pts.length; i++) {
+      for (let i = 0; i < pts.round; i++) {
         const p = pts[i % pts.length];
         const [far, deep] = reach(d, p, SATIN);
         if (deep < 2.4 || far < 2) { sewing = false; continue; }
@@ -4735,7 +3812,7 @@ function punchChalk(chalk, meta) {
     for (const level of [2.4, 7.1]) {
       for (const loop of contours(d, level, box)) {
         const pts = holes(loop, 7).map(p => [p.x, p.y]);
-        if (pts.length > 2) s.chainStitch([...pts, pts[0]], 3.0, silk, style);
+        if (pts.length > 2) s.chainStitch(loop.open ? pts : [...pts, pts[0]], 3.0, silk, style);
       }
     }
   }
@@ -4743,7 +3820,7 @@ function punchChalk(chalk, meta) {
   function outline(d, level, box, width, silk, style, step = 6) {
     for (const loop of contours(d, level, box)) {
       const pts = holes(loop, step).map(p => [p.x, p.y]);
-      s.run(pts.length > 1 ? [...pts, pts[0]] : [pts[0], [pts[0][0] + 1.5, pts[0][1]]], width, silk, false, style);
+      s.run(pts.length < 2 ? [pts[0], [pts[0][0] + 1.5, pts[0][1]]] : loop.open ? pts : [...pts, pts[0]], width, silk, false, style);
     }
   }
   // Places `gap` apart in a shape, at least `least` deep in it and each a
@@ -4781,31 +3858,56 @@ function punchChalk(chalk, meta) {
   function rows(d, least, [x0, y0, x1, y1], angle, gap, pitch, width, silk, style, join = 2 * gap + 3, under = 0) {
     const dx = Math.cos(angle), dy = Math.sin(angle);
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, half = Math.hypot(x1 - x0, y1 - y0) / 2;
-    const hole = (u, v) => [cx + u * dx - v * dy, cy + u * dy + v * dx];
-    const lit = typeof silk === 'function' ? silk : () => silk;
+    const hw = (x1 - x0) / 2, hh = (y1 - y0) / 2;
+    const vMax = hw * Math.abs(dy) + hh * Math.abs(dx) + 1e-6;
+    const isFn = typeof silk === 'function';
     let back = false, joined = false;
+    const runs = [];
     for (let v = -half, row = 0; v <= half; v += gap, row++) {
-      const runs = [];
+      if (v < -vMax || v > vMax) continue;
+      const vDy = v * dy, vDx = v * dx;
+      const bx = cx - vDy, by = cy + vDx;
+      let uLo = -half, uHi = half;
+      if (dx > 1e-12) {
+        const t0 = (x0 - bx) / dx, t1 = (x1 - bx) / dx;
+        if (t0 > uLo) uLo = t0; if (t1 < uHi) uHi = t1;
+      } else if (dx < -1e-12) {
+        const t0 = (x1 - bx) / dx, t1 = (x0 - bx) / dx;
+        if (t0 > uLo) uLo = t0; if (t1 < uHi) uHi = t1;
+      } else if (bx < x0 || bx >= x1) continue;
+      if (dy > 1e-12) {
+        const t0 = (y0 - by) / dy, t1 = (y1 - by) / dy;
+        if (t0 > uLo) uLo = t0; if (t1 < uHi) uHi = t1;
+      } else if (dy < -1e-12) {
+        const t0 = (y1 - by) / dy, t1 = (y0 - by) / dy;
+        if (t0 > uLo) uLo = t0; if (t1 < uHi) uHi = t1;
+      } else if (by < y0 || by >= y1) continue;
+      if (uLo > uHi + 1) continue;
+      runs.length = 0;
       let from = null;
-      for (let u = -half; u <= half + 0.5; u += 0.5) {
-        const [x, y] = hole(u, v);
-        const inside = u <= half && x >= x0 && x < x1 && y >= y0 && y < y1 && at(d, x, y) > least;
+      const k0 = Math.max(0, Math.floor((uLo - 1 + half) * 2));
+      const uStop = Math.min(half + 0.5, uHi + 1.5);
+      for (let u = -half + k0 * 0.5; u <= uStop; u += 0.5) {
+        const x = cx + u * dx - vDy, y = cy + u * dy + vDx;
+        const inside = u <= half && x >= x0 && x < x1 && y >= y0 && y < y1 && d[(y | 0) * W + (x | 0)] > least;
         if (inside && from === null) from = u;
-        if (!inside && from !== null) {
-          if (u - from >= 1) runs.push([from, u - 0.5]);
+        else if (!inside && from !== null) {
+          if (u - from >= 1) runs.push(from, u - 0.5);
           from = null;
         }
       }
       if (!runs.length) continue;
-      if (back) runs.reverse();
-      for (const [a, b] of runs) {
+      const nRuns = runs.length;
+      for (let ri = back ? nRuns - 2 : 0; back ? ri >= 0 : ri < nRuns; ri += back ? -2 : 2) {
+        const a = runs[ri], b = runs[ri + 1];
         if (under) {
           const period = pitch + under;
           for (let u = Math.floor((a - row * gap) / period) * period + (row * gap) % period - period; u < b; u += period) {
             const from_ = Math.max(a, u), to = Math.min(b, u + pitch);
             if (to - from_ < 1.5) continue;
-            s.move(hole(from_, v));
-            s.move(hole(to, v), width, lit(...hole(to, v)), style);
+            s.move([cx + from_ * dx - vDy, cy + from_ * dy + vDx]);
+            const pt = [cx + to * dx - vDy, cy + to * dy + vDx];
+            s.move(pt, width, isFn ? silk(pt[0], pt[1]) : silk, style);
           }
           continue;
         }
@@ -4814,10 +3916,13 @@ function punchChalk(chalk, meta) {
         for (let u = Math.ceil((a + 2 - phase) / pitch) * pitch + phase; u < b - 2; u += pitch) us.push(u);
         us.push(b);
         if (back) us.reverse();
-        const first = hole(us[0], v), [lx, ly] = s.at();
-        if (joined && Math.hypot(first[0] - lx, first[1] - ly) <= join) s.move(first, width, lit(...first), style);
+        const u0 = us[0], first = [cx + u0 * dx - vDy, cy + u0 * dy + vDx], [lx, ly] = s.at();
+        if (joined && Math.hypot(first[0] - lx, first[1] - ly) <= join) s.move(first, width, isFn ? silk(first[0], first[1]) : silk, style);
         else s.move(first);
-        for (const u of us.slice(1)) s.move(hole(u, v), width, lit(...hole(u, v)), style);
+        for (let k = 1; k < us.length; k++) {
+          const uk = us[k], pt = [cx + uk * dx - vDy, cy + uk * dy + vDx];
+          s.move(pt, width, isFn ? silk(pt[0], pt[1]) : silk, style);
+        }
         joined = true;
       }
       back = !back;
@@ -4849,23 +3954,25 @@ function punchChalk(chalk, meta) {
   // The pieces of the board, each with the box it lies in. A piece that
   // comes to the hoop's edge goes on into the padding.
   const pieces = [];
-  for (let y = PAD; y < H - PAD; y++) for (let x = PAD; x < W - PAD; x++) {
-    const i = (y * W + x) * 4, piece = meta[i] >> 4;
-    const p = pieces[piece] ||= {
-      piece, mode: meta[i] & 15, lay: meta[i + 1] & 3, metal: meta[i + 1] >> 2, pearls: meta[i + 2] > 0,
-      box: [x, y, x + 1, y + 1],
-    };
-    if (x < p.box[0]) p.box[0] = x;
-    if (x >= p.box[2]) p.box[2] = x + 1;
-    if (y >= p.box[3]) p.box[3] = y + 1;
-  }
-  for (const p of pieces) {
-    if (!p) continue;
-    if (p.box[0] === PAD) p.box[0] = 0;
-    if (p.box[1] === PAD) p.box[1] = 0;
-    if (p.box[2] === W - PAD) p.box[2] = W;
-    if (p.box[3] === H - PAD) p.box[3] = H;
-  }
+  const scanPieces = () => {
+    for (let y = PAD; y < H - PAD; y++) for (let x = PAD; x < W - PAD; x++) {
+      const i = (y * W + x) * 4, piece = meta[i] >> 4;
+      const p = pieces[piece] ||= {
+        piece, mode: meta[i] & 15, lay: meta[i + 1] & 3, metal: meta[i + 1] >> 2, pearls: meta[i + 2] > 0,
+        box: [x, y, x + 1, y + 1],
+      };
+      if (x < p.box[0]) p.box[0] = x;
+      if (x >= p.box[2]) p.box[2] = x + 1;
+      if (y >= p.box[3]) p.box[3] = y + 1;
+    }
+    for (const p of pieces) {
+      if (!p) continue;
+      if (p.box[0] === PAD) p.box[0] = 0;
+      if (p.box[1] === PAD) p.box[1] = 0;
+      if (p.box[2] === W - PAD) p.box[2] = W;
+      if (p.box[3] === H - PAD) p.box[3] = H;
+    }
+  };
   // The part of a piece a channel has anything in, if any, and the channel
   // there with what belongs to other pieces taken away.
   const within = (d, { piece, box: [x0, y0, x1, y1] }) => {
@@ -4882,109 +3989,138 @@ function punchChalk(chalk, meta) {
     }
     return right > left ? [own, [left, low, right, high]] : [own, null];
   };
-  const depths = [0, 1, 2, 3].map(depth);
+  const depths = [];
   const turn = Math.PI / 2;
-  for (const p of pieces) {
-    if (!p) continue;
-    const { mode, metal } = p;
-    const angle = 0.39 + 0.785 * p.lay;
-    const ore = mode === 4 || mode === 6 || mode === 15;
-    if (mode === 3) {
-      crosses(0, p, 0);
-      crosses(1, p, 1);
-      crosses(2, p, metal ? 2 : 1);
-      continue;
+  const queue = [];
+  const enqueuePieces = () => {
+    if (pieces.some(p => p && p.mode !== 3)) {
+      for (let c = 0; c < 4; c++) queue.push(() => { depths[c] = depth(c); });
     }
-    const [[white, inWhite], [linen, inLinen], [cord, inCord], [ink, inInk]] = depths.map(d => within(d, p));
-    let box = inWhite;
-    if (box) {
-      hairline(white, box, 1, ore ? 2 : 0);
+    for (const p of pieces) {
+      if (!p) continue;
+      const { mode, metal } = p;
+      const angle = 0.39 + 0.785 * p.lay;
+      const ore = mode === 4 || mode === 6 || mode === 15;
+      if (mode === 3) {
+        queue.push(() => { crosses(0, p, 0); crosses(1, p, 1); crosses(2, p, metal ? 2 : 1); });
+        continue;
+      }
+      let white, inWhite, linen, inLinen;
+      queue.push(() => {
+        [white, inWhite] = within(depths[0], p);
+        if (inWhite) hairline(white, inWhite, 1, ore ? 2 : 0);
+      });
       if (mode === 1) {
-        chains(white, box, 0.92, 0);
+        queue.push(() => { if (inWhite) chains(white, inWhite, 0.92, 0); });
       } else if (mode === 7) {
-        // Blackwork: a diaper of fine running stitches inside a doubled outline.
-        for (const way of [0.5, -0.5]) rows(white, 2.5, box, way * turn, 9, 6, 1.8, 0.95, 0);
-        outline(white, 1.2, box, 2.4, 1, 0, 5);
-        outline(white, 1.2, box, 2.4, 1, 0, 5);
+        queue.push(() => { if (inWhite) rows(white, 2.5, inWhite, 0.5 * turn, 9, 6, 1.8, 0.95, 0); });
+        queue.push(() => {
+          if (!inWhite) return;
+          rows(white, 2.5, inWhite, -0.5 * turn, 9, 6, 1.8, 0.95, 0);
+          outline(white, 1.2, inWhite, 2.4, 1, 0, 5);
+          outline(white, 1.2, inWhite, 2.4, 1, 0, 5);
+        });
       } else if (mode === 8) {
-        // Echo quilting: the outline again and again, each inside the last.
-        for (let n = 0; n < 9; n++) outline(white, 1.2 + 4.4 * n, box, 2.4, 1 - 0.04 * n, 0, 5);
+        for (const base of [0, 3, 6]) {
+          queue.push(() => {
+            if (!inWhite) return;
+            for (let n = base; n < base + 3; n++) outline(white, 1.2 + 4.4 * n, inWhite, 2.4, 1 - 0.04 * n, 0, 5);
+          });
+        }
       } else if (mode === 10) {
-        // Trellis couching: threads laid across the shape both ways, and tied where they cross.
-        const g = 11, [x0, y0, x1, y1] = box, half = Math.hypot(x1 - x0, y1 - y0) / 2;
-        for (const way of [0.5, -0.5]) rows(white, 2, box, way * turn, g, 30, 2.4, 0.9, metal ? 2 : 0);
-        for (let a = -half, k = 0; a <= half; a += g, k++) {
-          const ties = [];
-          for (let b = -half; b <= half; b += g) {
-            const x = (x0 + x1) / 2 + (b - a) * Math.SQRT1_2, y = (y0 + y1) / 2 + (a + b) * Math.SQRT1_2;
-            if (at(white, x, y) > 3) ties.push([x, y]);
+        queue.push(() => { if (inWhite) rows(white, 2, inWhite, 0.5 * turn, 11, 30, 2.4, 0.9, metal ? 2 : 0); });
+        queue.push(() => { if (inWhite) rows(white, 2, inWhite, -0.5 * turn, 11, 30, 2.4, 0.9, metal ? 2 : 0); });
+        queue.push(() => {
+          if (!inWhite) return;
+          const g = 11, [x0, y0, x1, y1] = inWhite, half = Math.hypot(x1 - x0, y1 - y0) / 2;
+          for (let a = -half, k = 0; a <= half; a += g, k++) {
+            const ties = [];
+            for (let b = -half; b <= half; b += g) {
+              const x = (x0 + x1) / 2 + (b - a) * Math.SQRT1_2, y = (y0 + y1) / 2 + (a + b) * Math.SQRT1_2;
+              if (at(white, x, y) > 3) ties.push([x, y]);
+            }
+            for (const [x, y] of k % 2 ? ties.reverse() : ties) s.run([[x - 2.6, y], [x + 2.6, y]], 2.2, 1, false, metal ? 0 : 1);
           }
-          for (const [x, y] of k % 2 ? ties.reverse() : ties) s.run([[x - 2.6, y], [x + 2.6, y]], 2.2, 1, false, metal ? 0 : 1);
-        }
-        outline(white, 1.4, box, 3.2, 0.9, metal ? 2 : 0);
+          outline(white, 1.4, inWhite, 3.2, 0.9, metal ? 2 : 0);
+        });
       } else if (mode === 11) {
-        // Seeding: the shape filled with French knots.
-        for (const [x, y] of dots(white, 2.6, box, 7.5)) s.knot(x, y, 2.9, 0);
-        outline(white, 1.2, box, 2.4, 0.9, 1, 5);
+        queue.push(() => {
+          if (!inWhite) return;
+          for (const [x, y] of dots(white, 2.6, inWhite, 7.5)) s.knot(x, y, 2.9, 0);
+          outline(white, 1.2, inWhite, 2.4, 0.9, 1, 5);
+        });
       } else if (mode === 12) {
-        // Pattern darning (nyz): rows of running stitch that step on like a twill.
-        rows(white, 1.2, box, 0, 3.3, 10, 3.2, 1, 0, 0, 4);
-        outline(white, 1.2, box, 2.2, 0.85, 1, 5);
+        queue.push(() => {
+          if (!inWhite) return;
+          rows(white, 1.2, inWhite, 0, 3.3, 10, 3.2, 1, 0, 0, 4);
+          outline(white, 1.2, inWhite, 2.2, 0.85, 1, 5);
+        });
       } else if (mode === 14) {
-        // Spangles: discs of metal, each tied down, inside a laid cord.
-        outline(white, 1.6, box, 3.2, 0.9, 2);
-        for (const [x, y] of dots(white, 5.5, box, 12)) {
-          s.knot(x, y, 4.4, 3);
-          s.run([[x - 4.2, y], [x, y]], 1.8, 1, false, 0);
-        }
+        queue.push(() => {
+          if (!inWhite) return;
+          outline(white, 1.6, inWhite, 3.2, 0.9, 2);
+          for (const [x, y] of dots(white, 5.5, inWhite, 12)) {
+            s.knot(x, y, 4.4, 3);
+            s.run([[x - 4.2, y], [x, y]], 1.8, 1, false, 0);
+          }
+        });
       } else {
-        rows(white, 1, box, angle + turn, 16, 14, 2.8, 0.46, 1);
-        if (mode === 2) {
-          // Applique: a patch of plain weave under a satin edge.
-          rows(white, DEEP, box, 0, 4.2, 9, 3.6, 0.78, 0);
-          rows(white, DEEP, box, turn, 8.4, 9, 3.0, 0.7, 0);
-        } else if (mode === 4) {
-          // Or nue: laid gold, tied down with silk.
-          rows(white, DEEP, box, angle, 3.3, 22, 3.3, 0.88, 3);
-          rows(white, DEEP, box, angle + turn, 10, 30, 2.2, 0.95, 0);
-        } else if (mode === 15) {
-          // Basket stitch: laid gold, the ties over two cords and under two, like wicker.
-          rows(white, DEEP, box, angle, 3.3, 30, 3.3, 0.9, 3);
-          rows(white, DEEP, box, angle + turn, 12, 6.6, 2.2, 0.95, 0, 0, 6.6);
-        } else if (mode === 9) {
-          // Long and short (glad'): the silk shaded from the edge to the middle.
-          rows(white, DEEP, box, angle, 3.0, 11, 3.4, (x, y) => 0.5 + 0.5 * Math.min(1, at(white, x, y) / 22), 0);
-        } else {
-          rows(white, DEEP, box, angle, 3.2, 14, 3.5, mode === 6 ? 0.92 : 1, mode === 6 ? 2 : 0);
+        queue.push(() => {
+          if (!inWhite) return;
+          rows(white, 1, inWhite, angle + turn, 16, 14, 2.8, 0.46, 1);
+          if (mode === 2) rows(white, DEEP, inWhite, 0, 4.2, 9, 3.6, 0.78, 0);
+          else if (mode === 4) rows(white, DEEP, inWhite, angle, 3.3, 22, 3.3, 0.88, 3);
+          else if (mode === 15) rows(white, DEEP, inWhite, angle, 3.3, 30, 3.3, 0.9, 3);
+          else if (mode === 9) rows(white, DEEP, inWhite, angle, 3.0, 11, 3.4, (x, y) => 0.5 + 0.5 * Math.min(1, at(white, x, y) / 22), 0);
+          else rows(white, DEEP, inWhite, angle, 3.2, 14, 3.5, mode === 6 ? 0.92 : 1, mode === 6 ? 2 : 0);
+        });
+        if (mode === 2 || mode === 4 || mode === 15) {
+          queue.push(() => {
+            if (!inWhite) return;
+            if (mode === 2) rows(white, DEEP, inWhite, turn, 8.4, 9, 3.0, 0.7, 0);
+            else if (mode === 4) rows(white, DEEP, inWhite, angle + turn, 10, 30, 2.2, 0.95, 0);
+            else rows(white, DEEP, inWhite, angle + turn, 12, 6.6, 2.2, 0.95, 0, 0, 6.6);
+          });
         }
-        if (mode === 5) pearls(white, 2.4, box, 9, 3.6, 0);
-        else if (mode === 9) satin(white, box, 0.6, 0);
-        // Fishbone leans every throw forward, bullion leans them as coils lie.
-        else satin(white, box, ore ? 0.92 : 1, mode === 6 ? 3 : (ore ? 2 : 0), mode === 13 ? 0.9 : (mode === 6 ? 0.45 : 0));
+        queue.push(() => {
+          if (!inWhite) return;
+          if (mode === 5) pearls(white, 2.4, inWhite, 9, 3.6, 0);
+          else if (mode === 9) satin(white, inWhite, 0.6, 0);
+          else satin(white, inWhite, ore ? 0.92 : 1, mode === 6 ? 3 : (ore ? 2 : 0), mode === 13 ? 0.9 : (mode === 6 ? 0.45 : 0));
+        });
       }
-    }
-    if ((box = inLinen)) {
-      hairline(linen, box, 0.9, 1);
-      if (mode === 1) {
-        chains(linen, box, 0.88, 1);
-      } else {
-        rows(linen, DEEP, box, angle, 3.2, 14, 3.5, 0.9, 1);
-        satin(linen, box, 0.9, 1);
+      queue.push(() => {
+        [linen, inLinen] = within(depths[1], p);
+        if (!inLinen) return;
+        hairline(linen, inLinen, 0.9, 1);
+        if (mode === 1) chains(linen, inLinen, 0.88, 1);
+        else rows(linen, DEEP, inLinen, angle, 3.2, 14, 3.5, 0.9, 1);
+      });
+      if (mode !== 1) {
+        queue.push(() => { if (inLinen) satin(linen, inLinen, 0.9, 1); });
       }
+      queue.push(() => {
+        const [cord, inCord] = within(depths[2], p);
+        if (!inCord) return;
+        hairline(cord, inCord, 0.8, metal ? 2 : 1);
+        for (const level of [1.6, 4.8]) outline(cord, level, inCord, 3.4, 0.78, metal ? 2 : 1);
+        rows(cord, 5.6, inCord, angle, 3.2, 14, 3.5, 0.78, metal ? 2 : 1);
+        if (p.pearls) pearls(cord, 1.2, inCord, 8, 3, metal ? 3 : 0);
+      });
+      queue.push(() => {
+        const [ink, inInk] = within(depths[3], p);
+        if (inInk) rows(ink, 0, inInk, 0.35, 1.5, 9, 2.0, 1.3, 0, 2.2);
+      });
     }
-    if ((box = inCord)) {
-      hairline(cord, box, 0.8, metal ? 2 : 1);
-      // Laid cord: a ring inside the edge and another inside that.
-      for (const level of [1.6, 4.8]) outline(cord, level, box, 3.4, 0.78, metal ? 2 : 1);
-      rows(cord, 5.6, box, angle, 3.2, 14, 3.5, 0.78, metal ? 2 : 1);
-      if (p.pearls) pearls(cord, 1.2, box, 8, 3, metal ? 3 : 0);
-    }
-    // Letters are small: a fine thread, close rows, and no thread carried between strokes.
-    if ((box = inInk)) rows(ink, 0, box, 0.35, 1.5, 9, 2.0, 1.3, 0, 2.2);
-  }
-  s.tape.technique = MODES[pieces.find(Boolean)?.mode ?? 0];
-  s.tape.ore = pieces.reduce((ore, p) => ore || (p ? p.metal : 0), 0);
-  return placed(s.tape, 1, -PAD, -PAD);
+    queue.push(() => {
+      s.tape.technique = MODES[pieces.find(Boolean)?.mode ?? 0];
+      s.tape.ore = pieces.reduce((ore, p) => ore || (p ? p.metal : 0), 0);
+      return placed(s.tape, 1, -PAD, -PAD);
+    });
+  };
+  queue.push(() => { scanPieces(); enqueuePieces(); });
+  let stepIndex = 0;
+  return () => queue[stepIndex++]();
 }
 
 // A tape moved and scaled, as a design is laid out in its hoop.
@@ -5211,40 +4347,64 @@ function punchBorders(x, y, part, lettered, whole = false) {
 
   // A word: close rows of a fine thread, none carried between strokes.
   function written(mask, cx, cy, high) {
-    const k = high / mask.h, wide = mask.w * k;
-    const inside = (px, py) => {
-      const i = Math.floor((px - cx + wide / 2) / k), j = Math.floor((cy + high / 2 - py) / k);
-      return i >= 0 && i < mask.w && j >= 0 && j < mask.h && mask.a[j * mask.w + i] > 110;
-    };
+    const mw = mask.w, mh = mask.h, ma = mask.a;
+    const k = high / mh, wide = mw * k;
+    const hw = wide / 2, hh = high / 2;
     const dx = Math.cos(0.35), dy = Math.sin(0.35), half = Math.hypot(wide, high) / 2;
+    const vMax = hw * dy + hh * dx + 1e-6;
+    const runs = [];
     let back = false;
     for (let v = -half; v <= half; v += 1.5) {
-      const runs = [];
+      if (v < -vMax || v > vMax) continue;
+      const vDy = v * dy, vDx = v * dx;
+      const uLo = Math.max(-half, (-hw + vDy) / dx, (-hh - vDx) / dy);
+      const uHi = Math.min(half, (hw + vDy) / dx, (hh - vDx) / dy);
+      if (uLo > uHi + 1) continue;
+      runs.length = 0;
       let from = null;
-      for (let u = -half; u <= half + 0.5; u += 0.5) {
-        const within = u <= half && inside(cx + u * dx - v * dy, cy + u * dy + v * dx);
+      const k0 = Math.max(0, Math.floor((uLo - 1 + half) * 2));
+      const uStop = Math.min(half + 0.5, uHi + 1.5);
+      for (let u = -half + k0 * 0.5; u <= uStop; u += 0.5) {
+        let within = false;
+        if (u <= half) {
+          const px = cx + u * dx - vDy, py = cy + u * dy + vDx;
+          const i = Math.floor((px - cx + hw) / k);
+          if (i >= 0 && i < mw) {
+            const j = Math.floor((cy + hh - py) / k);
+            if (j >= 0 && j < mh && ma[j * mw + i] > 110) within = true;
+          }
+        }
         if (within && from === null) from = u;
-        if (!within && from !== null) {
-          if (u - from >= 1) runs.push([from, u - 0.5]);
+        else if (!within && from !== null) {
+          if (u - from >= 1) runs.push(from, u - 0.5);
           from = null;
         }
       }
       if (!runs.length) continue;
-      if (back) runs.reverse();
-      for (const [p, q] of runs) {
+      const nRuns = runs.length;
+      for (let ri = back ? nRuns - 2 : 0; back ? ri >= 0 : ri < nRuns; ri += back ? -2 : 2) {
+        const p = runs[ri], q = runs[ri + 1];
         const us = [p];
         for (let u = p + 9; u < q - 2; u += 9) us.push(u);
         us.push(q);
         if (back) us.reverse();
-        const place = (u) => [cx + u * dx - v * dy, cy + u * dy + v * dx];
-        const first = place(us[0]), [lx, ly] = s.at();
+        const u0 = us[0], first = [cx + u0 * dx - vDy, cy + u0 * dy + vDx], [lx, ly] = s.at();
         if (Math.hypot(first[0] - lx, first[1] - ly) <= 2.2) s.move(first, 2.0, 1.3, 0);
         else s.move(first);
-        for (const u of us.slice(1)) s.move(place(u), 2.0, 1.3, 0);
+        for (let t = 1; t < us.length; t++) {
+          const ut = us[t];
+          s.move([cx + ut * dx - vDy, cy + ut * dy + vDx], 2.0, 1.3, 0);
+        }
       }
       back = !back;
     }
   }
+
+  // What the frame is trimmed with. The two halves of a cartouche are in
+  // two hoops and must agree, in the trim and in its metal: so theirs is
+  // asked of the lower one's place, and before anything else is.
+  const trimmed = () => metals(chance(x, span ? Math.floor(y / 2) * 2 : y, part, 12), span ? 0.42 : 0.18, 0)[1];
+  let trim = span ? trimmed() : null;
 
   // The band under the panel, from clasp to clasp. A cartouche has none
   // across its middle.
@@ -5317,7 +4477,7 @@ function punchBorders(x, y, part, lettered, whole = false) {
   }
 
   // The frame.
-  const [, trim] = metals(chance(x, y, part, 12), span ? 0.42 : 0.18, 0);
+  trim ??= trimmed();
   const gem = trim === 2 ? 3 : 0;
   if (span) {
     // A cartouche two panels tall: what of it is in this hoop. Its corners
@@ -5339,8 +4499,8 @@ function punchBorders(x, y, part, lettered, whole = false) {
       if (span === 2) s.knot(CX + side * FX, waist, 5.4, gem);
     }
   } else {
-    const k = chance(x, y, part, 13);
-    const split = !motif && cut < 0.42;
+    // A panel that is cut has a plain frame, which the cords round its pieces clear.
+    const split = !motif && cut < 0.42, k = split ? 0 : chance(x, y, part, 13);
     const box = (hx, hy, cx = CX, cy = CY) => [[cx - hx, cy - hy], [cx + hx, cy - hy], [cx + hx, cy + hy], [cx - hx, cy + hy], [cx - hx, cy - hy], [cx - hx + 6, cy - hy]];
     if (k < 0.38) {
       // A plain rule of satin.
@@ -5352,7 +4512,7 @@ function punchBorders(x, y, part, lettered, whole = false) {
         path.push(...arc(CX + sx * FX, CY + sy * FY, 20, 20, a0 + Math.PI / 2, a0));
       }
       satin([...path, path[0], path[1]], 3.4);
-      if (!split) for (const sx of [-1, 1]) for (const sy of [-1, 1]) s.knot(CX + sx * (FX - 4.8), CY + sy * (FY - 4.8), 4.8, gem);
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) s.knot(CX + sx * (FX - 4.8), CY + sy * (FY - 4.8), 4.8, gem);
     } else if (k < 0.84) {
       // Corners cut off, and a fine cord within.
       const eight = (hx, hy, c) => {
@@ -5360,7 +4520,7 @@ function punchBorders(x, y, part, lettered, whole = false) {
         return [...p, [-hx + c + 6, -hy]].map(([u, v]) => [CX + u, CY + v]);
       };
       satin(eight(FX, FY, 24), 3.4);
-      if (!split) cord(eight(FX - 8.8, FY - 8.8, 20.4), trim, 3.0);
+      cord(eight(FX - 8.8, FY - 8.8, 20.4), trim, 3.0);
     } else {
       // A galloon beaded with pearls.
       satin(box(FX, FY), 3.0);
@@ -5417,9 +4577,10 @@ function hoop(tape) {
   let next = 0, elapsed = 0, low = 0, high = 600;
   function lay({ from: [x, y], to: [u, v], width, silk, style }) {
     if (!width) return;
-    const length = Math.hypot(u - x, v - y);
+    const ux = u - x, vy = v - y;
+    const length = Math.sqrt(ux * ux + vy * vy);
     if (length < 1e-4) return;
-    const dx = (u - x) / length, dy = (v - y) / length;
+    const dx = ux / length, dy = vy / length;
     const r = width / 2;
     // The thread dives to its holes over a short way; a short stitch dives
     // less far and less deep, and sits on the cloth like a bead.
@@ -5429,23 +4590,44 @@ function hoop(tape) {
     const pad = r + 2.0;
     const j0 = Math.max(0, Math.floor(Math.min(y, v) - pad)), j1 = Math.min(599, Math.ceil(Math.max(y, v) + pad));
     const i0 = Math.max(0, Math.floor(Math.min(x, u) - pad)), i1 = Math.min(399, Math.ceil(Math.max(x, u) + pad));
+    if (j0 > j1 || i0 > i1) return;
+    if (j0 < low) low = j0;
+    if (j1 + 1 > high) high = j1 + 1;
     const mR = style === 1 ? 255 : 0;
     const mG = style >= 2 ? 255 : 0;
     const mB = style === 3 ? 255 : 0;
+    const pR = 128 + 127 * dx, pG = 128 + 127 * dy;
+    const skirt2 = skirt * skirt, band = r + skirt;
+    const beadPow = Math.pow(bead, 0.72);
+    const invDy = Math.abs(dy) > 1e-9 ? 1 / dy : 0;
     for (let j = j0; j <= j1; j++) {
-      for (let i = i0; i <= i1; i++) {
-        const t = (i - x) * dx + (j - y) * dy;
-        const fAbs = (j - y) * dx - (i - x) * dy;
+      const dyj = j - y, jDy = dyj * dy, jDx = dyj * dx;
+      let ri0 = i0, ri1 = i1;
+      if (invDy) {
+        let a = x + (jDx - band) * invDy, b = x + (jDx + band) * invDy;
+        if (a > b) { const tmp = a; a = b; b = tmp; }
+        const c0 = Math.floor(a - 1e-4), c1 = Math.ceil(b + 1e-4);
+        if (c0 > ri0) ri0 = c0;
+        if (c1 < ri1) ri1 = c1;
+        if (ri0 > ri1) continue;
+      } else if (Math.abs(jDx) >= band) continue;
+      const dv = j - v, dv2 = dv * dv, dyj2 = dyj * dyj;
+      for (let i = ri0, k = (j * 400 + ri0) * 4; i <= ri1; i++, k += 4) {
+        const dxi = i - x;
+        const t = dxi * dx + jDy;
+        const fAbs = jDx - dxi * dy;
         const f = fAbs / r;
-        const endD = Math.max(-t, t - length, 0);
-        const crest = 1 - f * f - (endD / r) ** 2;
-        const k = (j * 400 + i) * 4;
+        const endD = t < 0 ? -t : (t > length ? t - length : 0);
+        const er = endD / r;
+        const crest = 1 - f * f - er * er;
         if (crest > 0) {
-          const dive = Math.min(1, Math.max(bead, Math.min(t, length - t) / plunge));
-          const lift = Math.sqrt(crest) * Math.pow(dive, 0.72);
+          const edge = t < length - t ? t : length - t;
+          const ratio = edge / plunge;
+          const divePow = ratio >= 1 ? 1 : (ratio <= bead ? beadPow : Math.pow(ratio, 0.72));
+          const lift = Math.sqrt(crest) * divePow;
           const ply = 0.87 + 0.13 * Math.sin(1.45 * t + 4.4 * f);
-          pixels[k] = 128 + 127 * dx;
-          pixels[k + 1] = 128 + 127 * dy;
+          pixels[k] = pR;
+          pixels[k + 1] = pG;
           pixels[k + 2] = Math.min(255, silk * (26 + lift * (202 * ply)));
           pixels[k + 3] = Math.min(255, 16 + 164 * lift + pixels[k + 3] * 0.28);
           matPixels[k] = mR;
@@ -5455,11 +4637,14 @@ function hoop(tape) {
         } else if (pixels[k + 3] > 0) {
           // Cast a soft inter-layer contact shadow skirt onto already-laid threads beneath,
           // deepened right at the needle-entry / exit puncture pits.
-          const dist = Math.hypot(Math.max(0, Math.abs(fAbs) - r), endD);
-          if (dist < skirt) {
-              let ao = 0.54 + 0.46 * (dist / skirt);
-            const hD = Math.min(Math.hypot(i - x, j - y), Math.hypot(i - u, j - v));
-            if (hD < 1.8) ao *= 0.68 + 0.32 * (hD / 1.8);
+          const df = Math.abs(fAbs) - r, dfp = df > 0 ? df : 0;
+          const d2 = dfp * dfp + endD * endD;
+          if (d2 < skirt2) {
+            let ao = 0.54 + 0.46 * (Math.sqrt(d2) / skirt);
+            const h1 = dxi * dxi + dyj2;
+            const du = i - u, h2 = du * du + dv2;
+            const hMin2 = h1 < h2 ? h1 : h2;
+            if (hMin2 < 3.24) ao *= 0.68 + 0.32 * (Math.sqrt(hMin2) / 1.8);
             pixels[k + 2] = Math.round(pixels[k + 2] * ao);
           }
         }
@@ -5469,13 +4654,11 @@ function hoop(tape) {
   // Sew as far as `progress` of the tape, hand `upload` the rows that changed,
   // and say where the needle is, if it still has work.
   return (progress, upload) => {
-    const target = Math.max(0, Math.min(1, progress)) * duration;
+    // What is sewn stays sewn: if less is asked for than is done, the needle waits.
+    const target = Math.max(elapsed, Math.min(1, progress) * duration);
     while (next < tape.length && elapsed + tape[next].beats <= target) {
       const s = tape[next++];
-      const pad = Math.ceil(s.width / 2) + 4;
-      low = Math.max(0, Math.min(low, Math.floor(Math.min(s.from[1], s.to[1]) - pad)));
-      high = Math.min(600, Math.max(high, Math.ceil(Math.max(s.from[1], s.to[1]) + pad)));
-      lay(s);
+      if (s.width) lay(s);
       elapsed += s.beats;
     }
     if (high > low) {
@@ -5494,7 +4677,7 @@ function hoop(tape) {
     // Feed only with the needle clear; dwell at the new hole for penetration and take-up.
     const t = s.width ? Math.max(0, Math.min(1, (phase - 0.18) / 0.44)) : phase;
     const feed = t * t * (3 - 2 * t);
-    const tip = s.from.map((x, i) => x + feed * (s.to[i] - x));
+    const tip = [s.from[0] + feed * (s.to[0] - s.from[0]), s.from[1] + feed * (s.to[1] - s.from[1])];
     return {
       tip,
       anchor: s.width ? s.from : tip,
@@ -5508,25 +4691,31 @@ function hoop(tape) {
 }
 
 // Every panel round the camera has a hoop: three rows of six, reused as the
-// cloth climbs. Slices 0..HOOPS-1 carry stitch geometry, the next HOOPS
+// eye climbs the cloth. Slices 0..HOOPS-1 carry stitch geometry, the next HOOPS
 // material weights (linen/metal/sheen). A panel's tape is its borders, as
 // punchBorders sews them, and then its design: a motif of punchCross where
 // laidOut says so, what `chalked` gives for the panel elsewhere.
 const HOOPS = 18;
 function embroidery(gl, chalked, lettered) {
   const slots = [];
-  let making = null;   // the panel whose tape is being made: one step a frame, so none is felt
+  let making = null;   // the panel whose tape is being made: a few steps a frame, so none is felt
+  let ear = -1;        // the hoop whose needle is heard, until its work is done
   const addresses = new Float32Array(HOOPS * 4), heads = new Float32Array(HOOPS * 4), styles = new Float32Array(HOOPS);
   gl.activeTexture(gl.TEXTURE1);
   gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture());
   gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 400, 600, 2 * HOOPS);
   gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   const sew = (seconds, since, part, aspect) => {
     gl.activeTexture(gl.TEXTURE1);
     addresses.fill(0);
     styles.fill(0);
-    let heard = null, steps = still ? Infinity : 1;
+    let heard = null;
+    // Tapes are made for this long in a frame, and the rest in the next.
+    const due = still ? Infinity : performance.now() + 4;
+    const spare = () => performance.now() < due;
     const row = Math.floor(seconds * SCROLL / 1.5);
     const half = 0.775 * aspect + 0.3;
     for (let y = row - 1; y <= row + 1; y++) for (let x = -2; x <= 3; x++) {
@@ -5537,13 +4726,16 @@ function embroidery(gl, chalked, lettered) {
       const key = `${x},${y},${part}`;
       if (slots[index]?.key !== key) {
         if (making?.key !== key) {
-          if (steps-- <= 0) continue;
+          if (!spare()) continue;
           const plan = laidOut(x, y, part);
           // A motif of punchCross is cut for a hoop of its own, and made to fit the frame.
           const design = plan.motif ? () => placed(punchCross(seed), 0.86, EDGE + 28, EDGE + 42) : chalked(x, y, part, plan);
           making = { key, steps: [() => punchBorders(x, y, part, lettered), design], tapes: [] };
         }
-        while (making.tapes.length < making.steps.length && steps-- > 0) making.tapes.push(making.steps[making.tapes.length]());
+        while (making.tapes.length < making.steps.length && spare()) {
+          const out = making.steps[making.tapes.length]();
+          if (out) making.tapes.push(out);
+        }
         if (making.tapes.length < making.steps.length) continue;
         const [borders, design] = making.tapes;
         // The needle goes from the one to the other without a thread.
@@ -5560,9 +4752,11 @@ function embroidery(gl, chalked, lettered) {
         heads.set([...needle.anchor, ...needle.tip], k);
         // Pack integer material style (0..3) + fractional stitch phase (0..0.99) for take-up cinch.
         styles[index] = needle.style + Math.min(0.99, Math.max(0, needle.phase || 0));
-        heard ||= { seed: index, index: needle.index, finished: false, needle };
+        if (ear < 0) ear = index;
       }
+      if (index === ear) heard = { seed: index, index: needle ? needle.index : 0, finished: !needle, needle };
     }
+    if (!heard?.needle) ear = -1;
     return { addresses, heads, styles, heard };
   };
   // Forget what is punched, as when the letters' face has loaded.
@@ -6936,14 +6130,14 @@ function samplerPanel(x, y, part, palette, lettered) {
 }
 
 // The cloth by Canvas 2D, for where WebGL is missing or cannot be trusted:
-// the borders and the motifs of punchCross in the same hoops, sewn as they climb into view
+// the borders and the motifs of punchCross in the same hoops, sewn as they come into view
 // and kept until they have left it.
 function canvasCloth(canvas, look) {
   const ctx = canvas.getContext('2d', { alpha: false });
   const panels = new Map(), lettered = lettering();
-  document.fonts?.load('51px Monomakh').then(() => { lettered.forget(); panels.clear(); });
   let part = 0, since = performance.now() / 1000;
   function draw(now) {
+    if (canvas.hidden || !innerWidth || !innerHeight) return;
     const seconds = still ? 7 : now / 1000;
     const scale = Math.min(2, Math.sqrt(2.5e6 / (innerWidth * innerHeight)));
     const w = Math.round(innerWidth * scale), h = Math.round(innerHeight * scale);
@@ -6976,11 +6170,17 @@ function canvasCloth(canvas, look) {
       look.capture(canvas);
     }
   }
+  // The letters are sewn again once their face has come.
+  document.fonts?.load('51px Monomakh').then(() => {
+    lettered.forget();
+    panels.clear();
+    if (still) draw(0);
+  }, () => {});
   if (still) window.addEventListener('resize', () => draw(0));
   else {
     let previous = 0;
     function frame(now) {
-      if (!canvas.hidden && now - previous >= 1000 / 30) {
+      if (!document.hidden && now - previous >= 1000 / 30) {
         draw(now);
         previous = now;
       }
@@ -6990,18 +6190,19 @@ function canvasCloth(canvas, look) {
   }
   return {
     setPart(index) {
+      if (index !== part) since = performance.now() / 1000;
       part = index;
-      since = performance.now() / 1000;
       if (still) draw(0);
     },
     redraw() { draw(performance.now()); },
   };
 }
 
-// The cloth by WebGL: nine small programs, each drawing a full screen from
+// The cloth by WebGL: seven small programs, each drawing a full screen from
 // what the one before left. Nothing is returned if the browser has no
 // WebGL 2, cannot draw to half floats, or gives a wrong answer when asked
-// a known one; `lost` is called if the context is taken away later.
+// a known one, or cannot draw its first picture; `lost` is called if the
+// context is taken away later.
 function glCloth(canvas, lost, insist, look) {
   // Some graphics drivers compile a big shader into one that halts the
   // GPU. So each program is first asked for a known colour on a few
@@ -7148,15 +6349,14 @@ function glCloth(canvas, lost, insist, look) {
       gl.readBuffer(gl.COLOR_ATTACHMENT0 + attachment);
       gl.readPixels(0, 0, ...BOARD, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
     });
-    return () => punchChalk(...read);
+    return punchChalkSteps(...read);
   };
   const lettered = lettering();
   const sew = embroidery(gl, chalked, lettered);
 
   // Live 80x56 anisotropic Verlet cloth physics solver uploaded to UNITS.drapeTex.
   // Models structural/shear/bending stiffness (higher on embroidered medallions,
-  // supple in wool gutters), candle thermal draft, pointer billowing, and in
-  // ?view=embroidery an oval hoop Dirichlet clamp with needle-plunge elastic dimples.
+  // supple in wool gutters), candle thermal draft and pointer billowing.
   const CW = 80, CH = 56, CN = CW * CH;
   const DOMAIN_X = 2.30, DOMAIN_Y = 1.30;
   const DX = DOMAIN_X / (CW - 1), DY = DOMAIN_Y / (CH - 1);
@@ -7378,7 +6578,7 @@ function glCloth(canvas, lost, insist, look) {
   let candleX = -0.55, candleY = 0.42;
 
   const draw = (now) => {
-    if (over) return;
+    if (over || canvas.hidden) return;
     fit();
     const { width, height } = canvas;
     const seconds = now / 1000;
@@ -7438,25 +6638,28 @@ function glCloth(canvas, lost, insist, look) {
       const err = gl.getError();
       if (err !== gl.NO_ERROR || gl.isContextLost()) {
         console.warn(`cloth: first frame error ${err}; sewing with Canvas 2D instead`);
-        over = true;
-        remember();
-        lost();
+        quit(true);
       }
     }
   };
 
-  let over = false;
+  // The cloth is given up: once, however it came to that. `lost` is told
+  // only once there is a cloth to replace: before that, nothing is returned.
+  let over = false, begun = false;
   const once = () => { if (!over) draw(7000); };
-  canvas.addEventListener('webglcontextlost', (event) => {
-    event.preventDefault();
+  const quit = (blame) => {
     if (over) return;
     over = true;
     window.removeEventListener('resize', once);
     window.removeEventListener('pointermove', onMove);
     window.removeEventListener('pointerleave', onLeave);
     window.removeEventListener('blur', onLeave);
-    if (performance.now() - born < 5000) remember();
-    lost();
+    if (blame) remember();
+    if (begun) lost();
+  };
+  canvas.addEventListener('webglcontextlost', (event) => {
+    event.preventDefault();
+    quit(performance.now() - born < 5000);
   });
 
   const face = `${Math.round(atlasRow * 0.72)}px Monomakh`;
@@ -7500,10 +6703,11 @@ function glCloth(canvas, lost, insist, look) {
     requestAnimationFrame(next);
   }
 
-  return {
+  begun = true;
+  return over ? null : {
     setPart(index) {
+      if (index !== part) arrived = performance.now() / 1000;
       part = index;
-      arrived = performance.now() / 1000;
       if (still) once();
     },
     redraw() { if (still) once(); },
