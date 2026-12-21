@@ -6,6 +6,9 @@
 const still = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 import { GLYPHS } from './glyphs.js';
 import { chalkBoard } from './chalk.js';
+import { punchGrammar, TRADITION_NAMES } from './grammar.js';
+import { CORPUS } from './corpus.js';
+import { encodeDST } from './dst.js';
 
 // ═══════════════════════════════════════════════════════════════════════
 // The cloth: a stitch planner and a few fragment shaders that embroider an endless great-schema
@@ -2537,6 +2540,17 @@ function pickDressing(seed, override = null) {
   return { fill: BAND_FILLS[fillIdx], thread: BAND_THREADS[threadIdx] };
 }
 
+// Punch one of the MAP-Elites curated vestment motifs from the compiled corpus.
+function punchCorpus(seed) {
+  const g = CORPUS[Math.floor(chance(seed, 0, 0, 41) * CORPUS.length)];
+  const dressing = { fill: BAND_FILLS[g[7]], thread: BAND_THREADS[g[8]] };
+  const tools = stitcher(dressing);
+  punchGrammar(g, tools);
+  tools.tape.name = TRADITION_NAMES[g[0]];
+  tools.tape.technique = `${dressing.fill.name} in ${dressing.thread.name}, ${TRADITION_NAMES[g[0]]}`;
+  return tools.tape;
+}
+
 // Punch one of the families: the crosses and Great Schema motifs below, or one of MORE_MOTIFS.
 function punchCross(seed, override = null) {
   const dressing = pickDressing(seed, override);
@@ -4374,15 +4388,21 @@ function chance(x, y, part, salt) {
   return ((h ^ h >>> 16) >>> 0) / 4294967296;
 }
 // How the panel at (x, y) is laid out, for its borders and its design alike.
-// span: 1 and 2 are the lower and upper halves of a cartouche two panels
-// tall, in the even columns. cut: under 0.2 the panel is quartered, under
-// 0.42 halved. motif: its design is a hoop motif of punchCross, not chalked.
+// span: 1 and 2 are the lower and upper halves of a 1x2 Calvary cartouche
+// in the even columns; 3..6 are the BL, BR, TL, TR quadrants of a 2x2
+// monumental spanning icon on 2x2-aligned blocks. cut: under 0.2 the panel
+// is quartered, under 0.42 halved. motif: its design is a hoop motif
+// (corpus or punchCross), not chalked.
 function laidOut(x, y, part) {
   let span = 0;
-  const foot = Math.floor(y / 2) * 2;
-  if (!(x & 1) && chance(x, foot, part, 1) < 0.38) span = y === foot ? 1 : 2;
+  const bx = Math.floor(x / 2) * 2, by = Math.floor(y / 2) * 2;
+  if (chance(bx, by, part, 29) < 0.16) {
+    span = 3 + (x !== bx ? 1 : 0) + (y !== by ? 2 : 0);
+  } else if (!(x & 1) && chance(x, by, part, 1) < 0.38) {
+    span = y === by ? 1 : 2;
+  }
   const cut = chance(x, y, part, 2);
-  return { span, cut, motif: !!(x & 1) || (!span && cut >= 0.42 && chance(x, y, part, 3) < 0.45) };
+  return { span, cut, motif: !span && (!!(x & 1) || (cut >= 0.42 && chance(x, y, part, 3) < 0.45)) };
 }
 
 // Which prayer mask to send with this panel, if any.
@@ -4459,8 +4479,10 @@ function punchBorders(x, y, part, whole = false) {
 
   // A frieze from a to b along a line: L(t, u) is the place t along it and
   // u across. k is which of twelve, hw its half width; `main` and `line`
-  // are the threads of its body and of its cords.
-  function frieze(k, L, a, b, hw, main, line) {
+  // are the threads of its body and of its cords. With `continuous`, vines
+  // carry their stem and tendrils right to the clasps so adjacent panels
+  // weave one unbroken botanical border.
+  function frieze(k, L, a, b, hw, main, line, continuous = false) {
     const z = hw / 20;
     const P = (t, u) => L(t, u * z);
     const fit = (p) => { const n = Math.max(1, Math.round((b - a) / p)); return [n, (b - a) / n]; };
@@ -4515,12 +4537,18 @@ function punchBorders(x, y, part, whole = false) {
     } else if (k === 4) {
       // A vine (rinceau): a stem that winds, a leaf at each turn and grapes beside it.
       const [n, p] = fit(74);
+      const t0 = continuous ? a - 5 : a, t1 = continuous ? b + 5 : b;
       const stem = (t) => 8.8 * Math.sin(TAU * (t - a) / p);
-      s.chainStitch(s.samples(Math.ceil((b - a) / 7), t => P(a + (b - a) * t, stem(a + (b - a) * t))), 2.4, 0.9, line);
+      s.chainStitch(s.samples(Math.ceil((t1 - t0) / 7), t => P(t0 + (t1 - t0) * t, stem(t0 + (t1 - t0) * t))), 2.4, 0.9, line);
       for (let i = 0; i < 2 * n; i++) {
         const t = a + (i + 0.5) * p / 2, side = i % 2 ? -1 : 1;
         leaf(P(t - 3, side * 9), P(t + 11, side * 18.4), 4.6, 1, main);
         for (const [dt, u] of [[-4, 4.6], [-9, 9], [1, 9.6]]) pearl(t + dt, -side * u, 3.3, main ? line : 1);
+      }
+      if (continuous) {
+        // Fine tendrils reaching to the clasps at both ends to thread panels together.
+        leaf(P(a + 2, -2), P(a - 5, -10.5), 2.8, 0.92, main);
+        leaf(P(b - 2, 2), P(b + 5, 10.5), 2.8, 0.92, main);
       }
     } else if (k === 5) {
       // Crosses in diamonds (a galloon).
@@ -4583,15 +4611,21 @@ function punchBorders(x, y, part, whole = false) {
     }
   }
 
-  // What the frame is trimmed with. The two halves of a cartouche are in
-  // two hoops and must agree, in the trim and in its metal: so theirs is
-  // asked of the lower one's place, and before anything else is.
-  const trimmed = () => metals(chance(x, span ? Math.floor(y / 2) * 2 : y, part, 12), span ? 0.42 : 0.18, 0)[1];
+  // What the frame is trimmed with. Spanning compositions (1x2 cartouches
+  // and 2x2 monuments) live in multiple hoops and must agree in trim and metal,
+  // so theirs is asked of the anchor corner before anything else is.
+  const bx = Math.floor(x / 2) * 2, by = Math.floor(y / 2) * 2;
+  let trimOre = 0;
+  const trimmed = () => {
+    const [, line] = metals(chance(span >= 3 ? bx : x, span ? by : y, part, 12), span ? 0.42 : 0.18, 0);
+    trimOre = ore;
+    return line;
+  };
   let trim = span ? trimmed() : null;
 
-  // The band under the panel, from clasp to clasp. A cartouche has none
-  // across its middle.
-  if (span !== 2) {
+  // The band under the panel, from clasp to clasp. Spanning compositions
+  // omit interior horizontal bands across their middle.
+  if (span !== 2 && span !== 5 && span !== 6) {
     const a = O + 31, b = 395;
     const style = chance(0, y, part, 4);
     const [main, line] = metals(chance(0, y, part, 5), 0.34, style < 0.55 ? 0 : 0.14);
@@ -4600,11 +4634,15 @@ function punchBorders(x, y, part, whole = false) {
     // A whole phrase between two clasps, the next one after the next clasp:
     // sewn directly from compiled Monomakh vector outlines, never cut.
     if (row !== null) s.sewText(SEWN_WORDS[row], (a + b) / 2, O, 30, b - a - 20, 0, 1.3);
-    else frieze(Math.floor(chance(0, y, part, 7) * 12), (t, u) => [t, O + u], a + 4, b - 4, 16.5, main, line);
+    else {
+      const fk = Math.floor(chance(0, y, part, 7) * 12);
+      frieze(fk, (t, u) => [t, O + u], a + 4, b - 4, 16.5, main, line, fk === 4);
+    }
   }
 
-  // The clasp at the crossroads, in a square of cord.
-  {
+  // The clasp at the crossroads, in a square of cord. Omitted at the shared
+  // interior center (span 6) of a 2x2 monument.
+  if (span !== 6) {
     const [main, line] = metals(chance(x, y, part, 8), 0.45, 0.18);
     const at = (u, v) => [O + u, O + v];
     cord([at(-21, -21), at(21, -21), at(21, 21), at(-21, 21), at(-21, -21)], line, 3.0);
@@ -4652,15 +4690,41 @@ function punchBorders(x, y, part, whole = false) {
   }
 
   // The ribbon on the panel's left, from its clasp to the next one up.
-  {
-    const [main, line] = metals(chance(x, y, part, 10), 0.28, 0.1);
-    frieze(Math.floor(chance(x, y, part, 11) * 12), (t, u) => [O + u, t], O + 33, 593, 20, main, line);
+  // Omitted across the interior vertical seam of a 2x2 monument (span 4, 6).
+  // Roughly a quarter of columns carry a continuous phase-coherent climbing vine.
+  if (span !== 4 && span !== 6) {
+    const vineCol = chance(x, 0, part, 31) < 0.26;
+    const [main, line] = vineCol
+      ? metals(chance(x, 0, part, 32), 0.30, 0.10)
+      : metals(chance(x, y, part, 10), 0.28, 0.1);
+    const fk = vineCol ? 4 : Math.floor(chance(x, y, part, 11) * 12);
+    frieze(fk, (t, u) => [O + u, t], O + 33, 593, 20, main, line, vineCol || fk === 4);
   }
 
   // The frame.
   trim ??= trimmed();
   const gem = trim === 2 ? 3 : 0;
-  if (span) {
+  if (span >= 3) {
+    // One quadrant of a 2x2 monumental spanning icon: continuous bitten-out
+    // outer frame, twin inner cord, corner pearl and midpoint waist pearls.
+    const right = span === 4 || span === 6, top = span === 5 || span === 6;
+    const sx = right ? 1 : -1, sy = top ? 1 : -1;
+    const outX = CX + sx * FX, outY = CY + sy * FY;
+    const seamX = right ? 0 : 400, seamY = top ? 0 : 600;
+    for (const [inset, sew] of [[0, (p) => satin(p, 3.6)], [9.6, (p) => cord(p, trim, 3.0)]]) {
+      const r = 21.6 + inset, lean = Math.asin(inset / r);
+      const aVert = Math.atan2(-sy * Math.cos(lean), -sx * Math.sin(lean));
+      const aHoriz = Math.atan2(-sy * Math.sin(lean), -sx * Math.cos(lean));
+      sew([
+        [outX - sx * inset, seamY],
+        ...arc(outX, outY, r, r, aVert, aHoriz),
+        [seamX, outY - sy * inset],
+      ]);
+    }
+    s.knot(outX - sx * 5.6, outY - sy * 5.6, 5.4, gem);
+    if (top) s.knot(outX, CY - 300, 5.6, gem);
+    if (right) s.knot(CX - 200, outY, 5.6, gem);
+  } else if (span) {
     // A cartouche two panels tall: what of it is in this hoop. Its corners
     // are bitten out, with a pearl in each, and one at each side of its waist.
     const waist = span === 1 ? CY + 300 : CY - 300, sy = span === 1 ? -1 : 1, far = span === 1 ? 600 : 0;
@@ -4719,6 +4783,7 @@ function punchBorders(x, y, part, whole = false) {
     }
   }
   s.tape.ore = ore;
+  s.tape.trimOre = trimOre;
   return s.tape;
 }
 
@@ -4731,7 +4796,7 @@ function digitise({ x, y, part, whole = false }) {
   const plan = whole ? { span: 0, cut: 1, motif: true } : laidOut(x, y, part);
   const borders = punchBorders(x, y, part, whole);
   const design = plan.motif
-    ? placed(punchCross(seed), 0.86, EDGE + 28, EDGE + 42)
+    ? placed(chance(x, y, part, 43) < 0.68 ? punchCorpus(seed) : punchCross(seed), 0.86, EDGE + 28, EDGE + 42)
     : punchChalk(...chalkBoard(x, y, part, plan, PRAYERS_INFO));
   if (borders.length && design.length && !design[0].width) design[0].from = borders.at(-1).to;
   const count = borders.length + design.length;
@@ -4742,7 +4807,11 @@ function digitise({ x, y, part, whole = false }) {
     clock[i + 1] = clock[i] + s.beats;
     i++;
   }
-  return { moves, clock, ore: design.ore || borders.ore || 1 + ((seed >>> 10) % 3) };
+  const ax = plan.span >= 3 ? Math.floor(x / 2) * 2 : x;
+  const ay = plan.span ? Math.floor(y / 2) * 2 : y;
+  const aSeed = (Math.imul(ax, 73856093) ^ Math.imul(ay, 19349663) ^ Math.imul(part, 83492791)) >>> 0;
+  const ore = design.ore || (plan.span ? borders.trimOre : borders.ore) || 1 + ((aSeed >>> 10) % 3);
+  return { moves, clock, ore };
 }
 
 // Sew only the newly completed moves. Neither the work nor the needle rewinds.
@@ -5562,10 +5631,11 @@ if (typeof window === 'undefined' && typeof self !== 'undefined') {
 function canvasCloth(canvas, look) {
   const ctx = canvas.getContext('2d', { alpha: false });
   const panels = new Map();
-  let part = 0, since = performance.now() / 1000;
+  let part = 0, since = performance.now() / 1000, lastSec = still ? 7 : 0;
   function draw(now) {
     if (canvas.hidden || document.hidden || !innerWidth || !innerHeight) return;
     const seconds = still ? 7 : now / 1000;
+    lastSec = seconds;
     const scale = Math.min(2, Math.sqrt(2.5e6 / (innerWidth * innerHeight)));
     const w = Math.round(innerWidth * scale), h = Math.round(innerHeight * scale);
     if (canvas.width !== w || canvas.height !== h) {
@@ -5622,6 +5692,13 @@ function canvasCloth(canvas, look) {
       if (still) draw(0);
     },
     redraw() { draw(performance.now()); },
+    centerPanel() {
+      const scale = Math.min(2, Math.sqrt(2.5e6 / Math.max(innerWidth * innerHeight, 1)));
+      const w = Math.round(innerWidth * scale), h = Math.round(innerHeight * scale);
+      const wide = Math.min(w, Math.max(h / 3, (w - 980 * scale) / 2));
+      const half = h / (2 * wide), middle = lastSec * SCROLL;
+      return [Math.floor(w * (0.5 + look.panX) / wide), Math.floor((middle - 2 * half * look.panY) / 1.5)];
+    },
   };
 }
 
@@ -5953,13 +6030,14 @@ function glCloth(canvas, lost, insist, look) {
     for (const f of glows) cut(f, Math.ceil(width / 4), Math.ceil(height / 4));
   };
 
-  let candleX = -0.55, candleY = 0.42;
+  let candleX = -0.55, candleY = 0.42, lastSec = still ? 7 : 0;
 
   const draw = (now) => {
     if (over || canvas.hidden || document.hidden || !innerWidth || !innerHeight) return;
     fit();
     const { width, height } = canvas;
     const seconds = now / 1000;
+    lastSec = seconds;
     const field = Math.min(1.55, 6 * height / width);
     const hoops = sew(seconds, arrived, part, width / height, field / 2);
     if (still && !hoops.ready) return;
@@ -6081,14 +6159,28 @@ function glCloth(canvas, lost, insist, look) {
       if (still) once();
     },
     redraw() { if (still) once(); },
+    centerPanel() {
+      const { width, height } = canvas;
+      const field = Math.min(1.55, 6 * height / Math.max(width, 1));
+      const cx = field * (width / Math.max(height, 1)) * look.panX + 0.5 + 0.2 * Math.sin(lastSec * 0.017);
+      const cy = -field * look.panY + lastSec * SCROLL;
+      return [Math.floor(cx + EDGE / 400), Math.floor((cy + EDGE / 400) / 1.5)];
+    },
   };
+}
+
+// Export any panel's stitch tape as a spec-compliant Tajima .dst binary.
+export function exportPanelDST(x, y, part = 0) {
+  const tape = digitise({ x, y, part });
+  return encodeDST(tape, `GS_P${part}_${x}_${y}`);
 }
 
 // The cloth, and the button that shows it alone. WebGL sews it if it can be
 // trusted to, Canvas 2D if not; ?view=canvas, ?view=webgl and ?view=plain
 // choose by hand, and ?view=embroidery opens on the cloth with the page put
 // away. There, P changes the vestment's palette, L takes the candle in
-// hand, S saves a picture and Escape brings the page back.
+// hand, S saves a picture, D downloads the centered panel as a Tajima .dst
+// embroidery file, and Escape brings the page back.
 export function startCloth(foley) {
   let canvas = document.getElementById('fx');
   const watch = document.getElementById('stitches');
@@ -6114,7 +6206,9 @@ export function startCloth(foley) {
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
         a.download = 'great-schema.png';
+        document.body.appendChild(a);
         a.click();
+        a.remove();
         setTimeout(() => URL.revokeObjectURL(a.href), 5000);
       }, 'image/png');
     },
@@ -6198,6 +6292,17 @@ export function startCloth(foley) {
     else if (k === 'p') { look.palette = (look.palette + 1) % PALETTES.length; setView(true); }
     else if (k === 'l') { look.handCandle = !look.handCandle; cloth.redraw(); }
     else if (k === 's') { look.snap = true; cloth.redraw(); }
+    else if (k === 'd') {
+      const [px, py] = cloth.centerPanel();
+      const dst = exportPanelDST(px, py, part);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([dst], { type: 'application/octet-stream' }));
+      a.download = `great-schema-p${part}_${px}_${py}.dst`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }
   });
 
   setView(look.watching);
