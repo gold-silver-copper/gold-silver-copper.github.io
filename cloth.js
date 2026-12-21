@@ -3,7 +3,7 @@
 // where the page has one and done without where it does not, so other pages
 // of the site, such as /ruthenian/, hang the same cloth.
 
-const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const still = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ═══════════════════════════════════════════════════════════════════════
 // The cloth: a stitch planner and a few fragment shaders that embroider an endless great-schema
@@ -3610,10 +3610,6 @@ const MODES = [
 // as a digitiser would have it: the white with its underlay, fill and edge,
 // then the linen, the cord and the letters.
 function punchChalk(chalk, meta) {
-  const step = punchChalkSteps(chalk, meta);
-  for (;;) { const res = step(); if (res) return res; }
-}
-function punchChalkSteps(chalk, meta) {
   const W = 400 + 2 * PAD, H = 600 + 2 * PAD, SATIN = 9.6, DEEP = SATIN - 1.2;
   const s = stitcher();
   const at = (d, x, y) => (x >= 0 && x < W && y >= 0 && y < H ? d[(y | 0) * W + (x | 0)] : 0);
@@ -3954,25 +3950,23 @@ function punchChalkSteps(chalk, meta) {
   // The pieces of the board, each with the box it lies in. A piece that
   // comes to the hoop's edge goes on into the padding.
   const pieces = [];
-  const scanPieces = () => {
-    for (let y = PAD; y < H - PAD; y++) for (let x = PAD; x < W - PAD; x++) {
-      const i = (y * W + x) * 4, piece = meta[i] >> 4;
-      const p = pieces[piece] ||= {
-        piece, mode: meta[i] & 15, lay: meta[i + 1] & 3, metal: meta[i + 1] >> 2, pearls: meta[i + 2] > 0,
-        box: [x, y, x + 1, y + 1],
-      };
-      if (x < p.box[0]) p.box[0] = x;
-      if (x >= p.box[2]) p.box[2] = x + 1;
-      if (y >= p.box[3]) p.box[3] = y + 1;
-    }
-    for (const p of pieces) {
-      if (!p) continue;
-      if (p.box[0] === PAD) p.box[0] = 0;
-      if (p.box[1] === PAD) p.box[1] = 0;
-      if (p.box[2] === W - PAD) p.box[2] = W;
-      if (p.box[3] === H - PAD) p.box[3] = H;
-    }
-  };
+  for (let y = PAD; y < H - PAD; y++) for (let x = PAD; x < W - PAD; x++) {
+    const i = (y * W + x) * 4, piece = meta[i] >> 4;
+    const p = pieces[piece] ||= {
+      piece, mode: meta[i] & 15, lay: meta[i + 1] & 3, metal: meta[i + 1] >> 2, pearls: meta[i + 2] > 0,
+      box: [x, y, x + 1, y + 1],
+    };
+    if (x < p.box[0]) p.box[0] = x;
+    if (x >= p.box[2]) p.box[2] = x + 1;
+    if (y >= p.box[3]) p.box[3] = y + 1;
+  }
+  for (const p of pieces) {
+    if (!p) continue;
+    if (p.box[0] === PAD) p.box[0] = 0;
+    if (p.box[1] === PAD) p.box[1] = 0;
+    if (p.box[2] === W - PAD) p.box[2] = W;
+    if (p.box[3] === H - PAD) p.box[3] = H;
+  }
   // The part of a piece a channel has anything in, if any, and the channel
   // there with what belongs to other pieces taken away.
   const within = (d, { piece, box: [x0, y0, x1, y1] }) => {
@@ -3989,138 +3983,109 @@ function punchChalkSteps(chalk, meta) {
     }
     return right > left ? [own, [left, low, right, high]] : [own, null];
   };
-  const depths = [];
+  const depths = pieces.some(p => p && p.mode !== 3) ? [0, 1, 2, 3].map(depth) : [];
   const turn = Math.PI / 2;
-  const queue = [];
-  const enqueuePieces = () => {
-    if (pieces.some(p => p && p.mode !== 3)) {
-      for (let c = 0; c < 4; c++) queue.push(() => { depths[c] = depth(c); });
+  for (const p of pieces) {
+    if (!p) continue;
+    const { mode, metal } = p;
+    const angle = 0.39 + 0.785 * p.lay;
+    const ore = mode === 4 || mode === 6 || mode === 15;
+    if (mode === 3) {
+      crosses(0, p, 0);
+      crosses(1, p, 1);
+      crosses(2, p, metal ? 2 : 1);
+      continue;
     }
-    for (const p of pieces) {
-      if (!p) continue;
-      const { mode, metal } = p;
-      const angle = 0.39 + 0.785 * p.lay;
-      const ore = mode === 4 || mode === 6 || mode === 15;
-      if (mode === 3) {
-        queue.push(() => { crosses(0, p, 0); crosses(1, p, 1); crosses(2, p, metal ? 2 : 1); });
-        continue;
-      }
-      let white, inWhite, linen, inLinen;
-      queue.push(() => {
-        [white, inWhite] = within(depths[0], p);
-        if (inWhite) hairline(white, inWhite, 1, ore ? 2 : 0);
-      });
+    const [[white, inWhite], [linen, inLinen], [cord, inCord], [ink, inInk]] = depths.map(d => within(d, p));
+    let box = inWhite;
+    if (box) {
+      hairline(white, box, 1, ore ? 2 : 0);
       if (mode === 1) {
-        queue.push(() => { if (inWhite) chains(white, inWhite, 0.92, 0); });
+        chains(white, box, 0.92, 0);
       } else if (mode === 7) {
-        queue.push(() => { if (inWhite) rows(white, 2.5, inWhite, 0.5 * turn, 9, 6, 1.8, 0.95, 0); });
-        queue.push(() => {
-          if (!inWhite) return;
-          rows(white, 2.5, inWhite, -0.5 * turn, 9, 6, 1.8, 0.95, 0);
-          outline(white, 1.2, inWhite, 2.4, 1, 0, 5);
-          outline(white, 1.2, inWhite, 2.4, 1, 0, 5);
-        });
+        // Blackwork: a diaper of fine running stitches inside a doubled outline.
+        for (const way of [0.5, -0.5]) rows(white, 2.5, box, way * turn, 9, 6, 1.8, 0.95, 0);
+        outline(white, 1.2, box, 2.4, 1, 0, 5);
+        outline(white, 1.2, box, 2.4, 1, 0, 5);
       } else if (mode === 8) {
-        for (const base of [0, 3, 6]) {
-          queue.push(() => {
-            if (!inWhite) return;
-            for (let n = base; n < base + 3; n++) outline(white, 1.2 + 4.4 * n, inWhite, 2.4, 1 - 0.04 * n, 0, 5);
-          });
-        }
+        // Echo quilting: the outline again and again, each inside the last.
+        for (let n = 0; n < 9; n++) outline(white, 1.2 + 4.4 * n, box, 2.4, 1 - 0.04 * n, 0, 5);
       } else if (mode === 10) {
-        queue.push(() => { if (inWhite) rows(white, 2, inWhite, 0.5 * turn, 11, 30, 2.4, 0.9, metal ? 2 : 0); });
-        queue.push(() => { if (inWhite) rows(white, 2, inWhite, -0.5 * turn, 11, 30, 2.4, 0.9, metal ? 2 : 0); });
-        queue.push(() => {
-          if (!inWhite) return;
-          const g = 11, [x0, y0, x1, y1] = inWhite, half = Math.hypot(x1 - x0, y1 - y0) / 2;
-          for (let a = -half, k = 0; a <= half; a += g, k++) {
-            const ties = [];
-            for (let b = -half; b <= half; b += g) {
-              const x = (x0 + x1) / 2 + (b - a) * Math.SQRT1_2, y = (y0 + y1) / 2 + (a + b) * Math.SQRT1_2;
-              if (at(white, x, y) > 3) ties.push([x, y]);
-            }
-            for (const [x, y] of k % 2 ? ties.reverse() : ties) s.run([[x - 2.6, y], [x + 2.6, y]], 2.2, 1, false, metal ? 0 : 1);
+        // Trellis couching: threads laid across the shape both ways, and tied where they cross.
+        const g = 11, [x0, y0, x1, y1] = box, half = Math.hypot(x1 - x0, y1 - y0) / 2;
+        for (const way of [0.5, -0.5]) rows(white, 2, box, way * turn, g, 30, 2.4, 0.9, metal ? 2 : 0);
+        for (let a = -half, k = 0; a <= half; a += g, k++) {
+          const ties = [];
+          for (let b = -half; b <= half; b += g) {
+            const x = (x0 + x1) / 2 + (b - a) * Math.SQRT1_2, y = (y0 + y1) / 2 + (a + b) * Math.SQRT1_2;
+            if (at(white, x, y) > 3) ties.push([x, y]);
           }
-          outline(white, 1.4, inWhite, 3.2, 0.9, metal ? 2 : 0);
-        });
-      } else if (mode === 11) {
-        queue.push(() => {
-          if (!inWhite) return;
-          for (const [x, y] of dots(white, 2.6, inWhite, 7.5)) s.knot(x, y, 2.9, 0);
-          outline(white, 1.2, inWhite, 2.4, 0.9, 1, 5);
-        });
-      } else if (mode === 12) {
-        queue.push(() => {
-          if (!inWhite) return;
-          rows(white, 1.2, inWhite, 0, 3.3, 10, 3.2, 1, 0, 0, 4);
-          outline(white, 1.2, inWhite, 2.2, 0.85, 1, 5);
-        });
-      } else if (mode === 14) {
-        queue.push(() => {
-          if (!inWhite) return;
-          outline(white, 1.6, inWhite, 3.2, 0.9, 2);
-          for (const [x, y] of dots(white, 5.5, inWhite, 12)) {
-            s.knot(x, y, 4.4, 3);
-            s.run([[x - 4.2, y], [x, y]], 1.8, 1, false, 0);
-          }
-        });
-      } else {
-        queue.push(() => {
-          if (!inWhite) return;
-          rows(white, 1, inWhite, angle + turn, 16, 14, 2.8, 0.46, 1);
-          if (mode === 2) rows(white, DEEP, inWhite, 0, 4.2, 9, 3.6, 0.78, 0);
-          else if (mode === 4) rows(white, DEEP, inWhite, angle, 3.3, 22, 3.3, 0.88, 3);
-          else if (mode === 15) rows(white, DEEP, inWhite, angle, 3.3, 30, 3.3, 0.9, 3);
-          else if (mode === 9) rows(white, DEEP, inWhite, angle, 3.0, 11, 3.4, (x, y) => 0.5 + 0.5 * Math.min(1, at(white, x, y) / 22), 0);
-          else rows(white, DEEP, inWhite, angle, 3.2, 14, 3.5, mode === 6 ? 0.92 : 1, mode === 6 ? 2 : 0);
-        });
-        if (mode === 2 || mode === 4 || mode === 15) {
-          queue.push(() => {
-            if (!inWhite) return;
-            if (mode === 2) rows(white, DEEP, inWhite, turn, 8.4, 9, 3.0, 0.7, 0);
-            else if (mode === 4) rows(white, DEEP, inWhite, angle + turn, 10, 30, 2.2, 0.95, 0);
-            else rows(white, DEEP, inWhite, angle + turn, 12, 6.6, 2.2, 0.95, 0, 0, 6.6);
-          });
+          for (const [x, y] of k % 2 ? ties.reverse() : ties) s.run([[x - 2.6, y], [x + 2.6, y]], 2.2, 1, false, metal ? 0 : 1);
         }
-        queue.push(() => {
-          if (!inWhite) return;
-          if (mode === 5) pearls(white, 2.4, inWhite, 9, 3.6, 0);
-          else if (mode === 9) satin(white, inWhite, 0.6, 0);
-          else satin(white, inWhite, ore ? 0.92 : 1, mode === 6 ? 3 : (ore ? 2 : 0), mode === 13 ? 0.9 : (mode === 6 ? 0.45 : 0));
-        });
+        outline(white, 1.4, box, 3.2, 0.9, metal ? 2 : 0);
+      } else if (mode === 11) {
+        // Seeding: the shape filled with French knots.
+        for (const [x, y] of dots(white, 2.6, box, 7.5)) s.knot(x, y, 2.9, 0);
+        outline(white, 1.2, box, 2.4, 0.9, 1, 5);
+      } else if (mode === 12) {
+        // Pattern darning (nyz): rows of running stitch that step on like a twill.
+        rows(white, 1.2, box, 0, 3.3, 10, 3.2, 1, 0, 0, 4);
+        outline(white, 1.2, box, 2.2, 0.85, 1, 5);
+      } else if (mode === 14) {
+        // Spangles: discs of metal, each tied down, inside a laid cord.
+        outline(white, 1.6, box, 3.2, 0.9, 2);
+        for (const [x, y] of dots(white, 5.5, box, 12)) {
+          s.knot(x, y, 4.4, 3);
+          s.run([[x - 4.2, y], [x, y]], 1.8, 1, false, 0);
+        }
+      } else {
+        rows(white, 1, box, angle + turn, 16, 14, 2.8, 0.46, 1);
+        if (mode === 2) {
+          // Applique: a patch of plain weave under a satin edge.
+          rows(white, DEEP, box, 0, 4.2, 9, 3.6, 0.78, 0);
+          rows(white, DEEP, box, turn, 8.4, 9, 3.0, 0.7, 0);
+        } else if (mode === 4) {
+          // Or nue: laid gold, tied down with silk.
+          rows(white, DEEP, box, angle, 3.3, 22, 3.3, 0.88, 3);
+          rows(white, DEEP, box, angle + turn, 10, 30, 2.2, 0.95, 0);
+        } else if (mode === 15) {
+          // Basket stitch: laid gold, the ties over two cords and under two, like wicker.
+          rows(white, DEEP, box, angle, 3.3, 30, 3.3, 0.9, 3);
+          rows(white, DEEP, box, angle + turn, 12, 6.6, 2.2, 0.95, 0, 0, 6.6);
+        } else if (mode === 9) {
+          // Long and short (glad'): the silk shaded from the edge to the middle.
+          rows(white, DEEP, box, angle, 3.0, 11, 3.4, (x, y) => 0.5 + 0.5 * Math.min(1, at(white, x, y) / 22), 0);
+        } else {
+          rows(white, DEEP, box, angle, 3.2, 14, 3.5, mode === 6 ? 0.92 : 1, mode === 6 ? 2 : 0);
+        }
+        if (mode === 5) pearls(white, 2.4, box, 9, 3.6, 0);
+        else if (mode === 9) satin(white, box, 0.6, 0);
+        // Fishbone leans every throw forward, bullion leans them as coils lie.
+        else satin(white, box, ore ? 0.92 : 1, mode === 6 ? 3 : (ore ? 2 : 0), mode === 13 ? 0.9 : (mode === 6 ? 0.45 : 0));
       }
-      queue.push(() => {
-        [linen, inLinen] = within(depths[1], p);
-        if (!inLinen) return;
-        hairline(linen, inLinen, 0.9, 1);
-        if (mode === 1) chains(linen, inLinen, 0.88, 1);
-        else rows(linen, DEEP, inLinen, angle, 3.2, 14, 3.5, 0.9, 1);
-      });
-      if (mode !== 1) {
-        queue.push(() => { if (inLinen) satin(linen, inLinen, 0.9, 1); });
-      }
-      queue.push(() => {
-        const [cord, inCord] = within(depths[2], p);
-        if (!inCord) return;
-        hairline(cord, inCord, 0.8, metal ? 2 : 1);
-        for (const level of [1.6, 4.8]) outline(cord, level, inCord, 3.4, 0.78, metal ? 2 : 1);
-        rows(cord, 5.6, inCord, angle, 3.2, 14, 3.5, 0.78, metal ? 2 : 1);
-        if (p.pearls) pearls(cord, 1.2, inCord, 8, 3, metal ? 3 : 0);
-      });
-      queue.push(() => {
-        const [ink, inInk] = within(depths[3], p);
-        if (inInk) rows(ink, 0, inInk, 0.35, 1.5, 9, 2.0, 1.3, 0, 2.2);
-      });
     }
-    queue.push(() => {
-      s.tape.technique = MODES[pieces.find(Boolean)?.mode ?? 0];
-      s.tape.ore = pieces.reduce((ore, p) => ore || (p ? p.metal : 0), 0);
-      return placed(s.tape, 1, -PAD, -PAD);
-    });
-  };
-  queue.push(() => { scanPieces(); enqueuePieces(); });
-  let stepIndex = 0;
-  return () => queue[stepIndex++]();
+    if ((box = inLinen)) {
+      hairline(linen, box, 0.9, 1);
+      if (mode === 1) {
+        chains(linen, box, 0.88, 1);
+      } else {
+        rows(linen, DEEP, box, angle, 3.2, 14, 3.5, 0.9, 1);
+        satin(linen, box, 0.9, 1);
+      }
+    }
+    if ((box = inCord)) {
+      hairline(cord, box, 0.8, metal ? 2 : 1);
+      // Laid cord: a ring inside the edge and another inside that.
+      for (const level of [1.6, 4.8]) outline(cord, level, box, 3.4, 0.78, metal ? 2 : 1);
+      rows(cord, 5.6, box, angle, 3.2, 14, 3.5, 0.78, metal ? 2 : 1);
+      if (p.pearls) pearls(cord, 1.2, box, 8, 3, metal ? 3 : 0);
+    }
+    // Letters are small: a fine thread, close rows, and no thread carried between strokes.
+    if ((box = inInk)) rows(ink, 0, box, 0.35, 1.5, 9, 2.0, 1.3, 0, 2.2);
+  }
+  s.tape.technique = MODES[pieces.find(Boolean)?.mode ?? 0];
+  s.tape.ore = pieces.reduce((ore, p) => ore || (p ? p.metal : 0), 0);
+  return placed(s.tape, 1, -PAD, -PAD);
 }
 
 // A tape moved and scaled, as a design is laid out in its hoop.
@@ -4151,6 +4116,13 @@ function laidOut(x, y, part) {
   if (!(x & 1) && chance(x, foot, part, 1) < 0.38) span = y === foot ? 1 : 2;
   const cut = chance(x, y, part, 2);
   return { span, cut, motif: !!(x & 1) || (!span && cut >= 0.42 && chance(x, y, part, 3) < 0.45) };
+}
+
+// Which prayer mask to send with this panel, if any.
+function prayerRow(x, y, part) {
+  if (chance(0, y, part, 4) >= 0.55) return null;
+  const i = Math.floor(chance(0, y, part, 6) * PRAYERS.length), n = PRAYERS[i].length;
+  return WORDS.length + PRAYERS.slice(0, i).flat().length + ((x % n) + n) % n;
 }
 
 // Punch what goes round the panel at (x, y), stitch by stitch: the band
@@ -4413,9 +4385,8 @@ function punchBorders(x, y, part, lettered, whole = false) {
     const style = chance(0, y, part, 4);
     const [main, line] = metals(chance(0, y, part, 5), 0.34, style < 0.55 ? 0 : 0.14);
     for (const u of [-23.2, 23.2]) cord([[a, O + u], [b, O + u]], line);
-    const said = style < 0.55 && lettered ? PRAYERS[Math.floor(chance(0, y, part, 6) * PRAYERS.length)] : null;
-    const row = said && WORDS.length + PRAYERS.slice(0, PRAYERS.indexOf(said)).flat().length + ((x % said.length) + said.length) % said.length;
-    const mask = said && lettered(row);
+    const row = prayerRow(x, y, part);
+    const mask = row !== null && lettered?.(row);
     // A whole phrase between two clasps, the next one after the next clasp:
     // as tall as the band allows, and smaller if it is long, never cut.
     if (mask) written(mask, (a + b) / 2, O, Math.min(36, (b - a - 20) * mask.h / mask.w));
@@ -4566,142 +4537,50 @@ function lettering() {
   return lettered;
 }
 
-// Sew a tape into a hoop, a stitch at a time: what is sewn stays sewn.
-// Keep only the exposed ply at each texel.
-// pixels: RG tangent, B silk value, A relief.
-// matPixels: R linen weight, G metallic weight, B high-sheen boost, A valid weight (255).
-// With `press`, the stitches are not laid here: press(a, b) is told which
-// of the tape's moves have been made, and lays them itself.
-function hoop(tape, press) {
-  const duration = tape.reduce((sum, s) => sum + s.beats, 0);
-  const pixels = press ? null : new Uint8ClampedArray(400 * 600 * 4);
-  const matPixels = press ? null : new Uint8ClampedArray(400 * 600 * 4);
-  let next = 0, elapsed = 0, low = 0, high = 600;
-  function lay({ from: [x, y], to: [u, v], width, silk, style }) {
-    if (!width) return;
-    const ux = u - x, vy = v - y;
-    const length = Math.sqrt(ux * ux + vy * vy);
-    if (length < 1e-4) return;
-    const dx = ux / length, dy = vy / length;
-    const r = width / 2;
-    // The thread dives to its holes over a short way; a short stitch dives
-    // less far and less deep, and sits on the cloth like a bead.
-    const plunge = Math.min(2.6, length * 0.3), bead = Math.max(0, Math.min(0.6, 1 - length / 8));
-    // The shadow it casts beside itself is no wider than a fine thread is.
-    const skirt = Math.min(1.9, r);
-    const pad = r + 2.0;
-    const j0 = Math.max(0, Math.floor(Math.min(y, v) - pad)), j1 = Math.min(599, Math.ceil(Math.max(y, v) + pad));
-    const i0 = Math.max(0, Math.floor(Math.min(x, u) - pad)), i1 = Math.min(399, Math.ceil(Math.max(x, u) + pad));
-    if (j0 > j1 || i0 > i1) return;
-    if (j0 < low) low = j0;
-    if (j1 + 1 > high) high = j1 + 1;
-    const mR = style === 1 ? 255 : 0;
-    const mG = style >= 2 ? 255 : 0;
-    const mB = style === 3 ? 255 : 0;
-    const pR = 128 + 127 * dx, pG = 128 + 127 * dy;
-    const skirt2 = skirt * skirt, band = r + skirt;
-    const beadPow = Math.pow(bead, 0.72);
-    const invDy = Math.abs(dy) > 1e-9 ? 1 / dy : 0;
-    for (let j = j0; j <= j1; j++) {
-      const dyj = j - y, jDy = dyj * dy, jDx = dyj * dx;
-      let ri0 = i0, ri1 = i1;
-      if (invDy) {
-        let a = x + (jDx - band) * invDy, b = x + (jDx + band) * invDy;
-        if (a > b) { const tmp = a; a = b; b = tmp; }
-        const c0 = Math.floor(a - 1e-4), c1 = Math.ceil(b + 1e-4);
-        if (c0 > ri0) ri0 = c0;
-        if (c1 < ri1) ri1 = c1;
-        if (ri0 > ri1) continue;
-      } else if (Math.abs(jDx) >= band) continue;
-      const dv = j - v, dv2 = dv * dv, dyj2 = dyj * dyj;
-      for (let i = ri0, k = (j * 400 + ri0) * 4; i <= ri1; i++, k += 4) {
-        const dxi = i - x;
-        const t = dxi * dx + jDy;
-        const fAbs = jDx - dxi * dy;
-        const f = fAbs / r;
-        const endD = t < 0 ? -t : (t > length ? t - length : 0);
-        const er = endD / r;
-        const crest = 1 - f * f - er * er;
-        if (crest > 0) {
-          const edge = t < length - t ? t : length - t;
-          const ratio = edge / plunge;
-          const divePow = ratio >= 1 ? 1 : (ratio <= bead ? beadPow : Math.pow(ratio, 0.72));
-          const lift = Math.sqrt(crest) * divePow;
-          const ply = 0.87 + 0.13 * Math.sin(1.45 * t + 4.4 * f);
-          pixels[k] = pR;
-          pixels[k + 1] = pG;
-          pixels[k + 2] = Math.min(255, silk * (26 + lift * (202 * ply)));
-          pixels[k + 3] = Math.min(255, 16 + 164 * lift + pixels[k + 3] * 0.28);
-          matPixels[k] = mR;
-          matPixels[k + 1] = mG;
-          matPixels[k + 2] = mB;
-          matPixels[k + 3] = 255;
-        } else if (pixels[k + 3] > 0) {
-          // Cast a soft inter-layer contact shadow skirt onto already-laid threads beneath,
-          // deepened right at the needle-entry / exit puncture pits.
-          const df = Math.abs(fAbs) - r, dfp = df > 0 ? df : 0;
-          const d2 = dfp * dfp + endD * endD;
-          if (d2 < skirt2) {
-            let ao = 0.54 + 0.46 * (Math.sqrt(d2) / skirt);
-            const h1 = dxi * dxi + dyj2;
-            const du = i - u, h2 = du * du + dv2;
-            const hMin2 = h1 < h2 ? h1 : h2;
-            if (hMin2 < 3.24) ao *= 0.68 + 0.32 * (Math.sqrt(hMin2) / 1.8);
-            pixels[k + 2] = Math.round(pixels[k + 2] * ao);
-          }
-        }
-      }
-    }
+// A tape travels as the vertex buffer itself, plus the clock at each hole.
+// Keep jumps: the head follows them, but their quads have no area.
+function digitise({ x, y, part, mask, board, whole }) {
+  const seed = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(part, 83492791)) >>> 0;
+  const borders = punchBorders(x, y, part, () => mask, whole);
+  const design = board ? punchChalk(...board) : placed(punchCross(seed), 0.86, EDGE + 28, EDGE + 42);
+  if (borders.length && design.length && !design[0].width) design[0].from = borders.at(-1).to;
+  const count = borders.length + design.length;
+  const moves = new Float32Array(7 * count), clock = new Float64Array(count + 1);
+  let i = 0;
+  for (const tape of [borders, design]) for (const s of tape) {
+    moves.set([...s.from, ...s.to, s.width, s.silk, s.style || 0], i * 7);
+    clock[i + 1] = clock[i] + s.beats;
+    i++;
   }
-  // Sew as far as `progress` of the tape, hand `upload` the rows that changed,
-  // and say where the needle is, if it still has work.
-  return (progress, upload) => {
-    // What is sewn stays sewn: if less is asked for than is done, the needle waits.
-    const target = Math.max(elapsed, Math.min(1, progress) * duration);
+  return { moves, clock, ore: design.ore || borders.ore || 1 + ((seed >>> 10) % 3) };
+}
+
+// Sew only the newly completed moves. Neither the work nor the needle rewinds.
+function hoop({ moves, clock }, lay) {
+  let next = 0, target = 0;
+  return progress => {
+    target = Math.max(target, Math.min(1, progress) * clock.at(-1));
     const done = next;
-    while (next < tape.length && elapsed + tape[next].beats <= target) {
-      const s = tape[next++];
-      if (s.width && !press) lay(s);
-      elapsed += s.beats;
-    }
-    if (press) {
-      if (next > done) press(done, next);
-    } else if (high > low) {
-      upload(
-        low,
-        high - low,
-        new Uint8Array(pixels.buffer, low * 1600, (high - low) * 1600),
-        new Uint8Array(matPixels.buffer, low * 1600, (high - low) * 1600),
-      );
-    }
-    low = 600;
-    high = 0;
-    const s = tape[next];
-    if (!s) return null;
-    const phase = (target - elapsed) / s.beats;
-    // Feed only with the needle clear; dwell at the new hole for penetration and take-up.
-    const t = s.width ? Math.max(0, Math.min(1, (phase - 0.18) / 0.44)) : phase;
+    while (next + 1 < clock.length && clock[next + 1] <= target) next++;
+    if (next > done) lay(done, next);
+    if (next + 1 === clock.length) return null;
+    const phase = (target - clock[next]) / (clock[next + 1] - clock[next]);
+    const k = next * 7, width = moves[k + 4];
+    const t = width ? Math.max(0, Math.min(1, (phase - 0.18) / 0.44)) : phase;
     const feed = t * t * (3 - 2 * t);
-    const tip = [s.from[0] + feed * (s.to[0] - s.from[0]), s.from[1] + feed * (s.to[1] - s.from[1])];
+    const x = moves[k], y = moves[k + 1];
+    const tip = [x + feed * (moves[k + 2] - x), y + feed * (moves[k + 3] - y)];
     return {
-      tip,
-      anchor: s.width ? s.from : tip,
-      lift: s.width ? Math.max(0, Math.sin(Math.PI * phase / 0.8)) : 1,
-      style: s.style || 0,
-      index: next,
-      phase,
-      isJump: !s.width,
+      tip, anchor: width ? [x, y] : tip,
+      lift: width ? Math.max(0, Math.sin(Math.PI * phase / 0.8)) : 1,
+      style: moves[k + 6], index: next, phase, isJump: !width,
     };
   };
 }
 
-// The hoops' work laid by the GPU instead: a tape is a buffer of stitches,
-// each drawn as a small quad, in the tape's order, onto its hoop's own
-// sheets. A thread covers what is under it, takes up a part of its height,
-// and darkens what lies beside it: one blend does all three, the colour a
-// stitch gives added to what is there times the alpha it gives. So the
-// height, the brightness and the rest each have a sheet, and `pressed`
-// copies them into the two slices of `work` that the cloth is lit from.
+// One blend, source + destination * source alpha, in tape order. Separate
+// targets let a ply replace direction and material, darken the silk beside
+// it, and inherit part of the height beneath it, all in the same draw.
 const STITCH_VERTEX = `#version 300 es
 in vec4 ends;     // where the thread goes in and comes out
 in vec3 thread;   // its width, its silk and its style
@@ -4761,105 +4640,61 @@ void main() {
   rises = vec4(0.0, 0.0, 0.0, 1.0);
   ores = vec4(0.0, 0.0, 0.0, 1.0);
 }`;
-const PRESSED = `#version 300 es
-precision highp float;
-precision highp sampler2DArray;
-uniform sampler2DArray lies, shines, rises, ores;
-uniform int slice;
-layout(location = 0) out vec4 geometry;
-layout(location = 1) out vec4 material;
-void main() {
-  ivec3 at = ivec3(gl_FragCoord.xy, slice);
-  vec4 l = texelFetch(lies, at, 0), o = texelFetch(ores, at, 0);
-  geometry = vec4(l.rg, texelFetch(shines, at, 0).r, texelFetch(rises, at, 0).r);
-  material = vec4(l.b, o.rgb);
-}`;
-function presser(gl, work) {
-  const built = (vertex, fragment, names) => {
-    const program = gl.createProgram();
-    for (const [type, text] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
-      const shader = gl.createShader(type);
-      gl.shaderSource(shader, text);
-      gl.compileShader(shader);
-      gl.attachShader(program, shader);
-    }
-    names.forEach((name, at) => gl.bindAttribLocation(program, at, name));
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
-    return program;
-  };
-  const stitch = built(STITCH_VERTEX, STITCH, ['ends', 'thread']);
-  const pressed = built(VERTEX, PRESSED, ['corner']);
-  const sheets = [gl.RGBA8, gl.R8, gl.R8, gl.RGBA8].map((kind, i) => {
-    const sheet = gl.createTexture();
-    gl.activeTexture(gl.TEXTURE2 + i);
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY, sheet);
+// Seven columns cover 32:9 with room for the drift. Beyond that, narrow
+// the vertical field of view rather than aliasing opposite ends of a row.
+const COLUMNS = 7;
+const HOOPS = 3 * COLUMNS;
+const sheetUnits = { lies: 1, shines: 2, rises: 3, ores: 4 };
+function presser(gl, program) {
+  const sheets = Object.values(sheetUnits).map((unit, i) => {
+    const texture = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, texture);
+    const kind = i === 1 || i === 2 ? gl.R8 : gl.RGBA8;
     gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, kind, 400, 600, HOOPS);
-    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    return sheet;
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return texture;
   });
-  gl.useProgram(pressed);
-  ['lies', 'shines', 'rises', 'ores'].forEach((name, i) => gl.uniform1i(gl.getUniformLocation(pressed, name), 2 + i));
-  const slice = gl.getUniformLocation(pressed, 'slice');
-  const framed = (textures, layer) => {
-    const buffer = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
-    textures.forEach((t, i) => gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, t, 0, layer(i)));
-    gl.drawBuffers(textures.map((_, i) => gl.COLOR_ATTACHMENT0 + i));
-    return buffer;
-  };
-  const hoops = Array.from({ length: HOOPS }, (_, index) => ({
-    laid: framed(sheets, () => index),
-    lit: framed([work, work], i => index + i * HOOPS),
-    tape: gl.createBuffer(),
-    stitches: gl.createVertexArray(),
-  }));
-  for (const h of hoops) {
-    gl.bindVertexArray(h.stitches);
-    gl.bindBuffer(gl.ARRAY_BUFFER, h.tape);
-    for (const at of [0, 1]) {
-      gl.enableVertexAttribArray(at);
-      gl.vertexAttribDivisor(at, 1);
+  const hoops = [];
+  for (let i = 0; i < HOOPS; i++) {
+    const frame = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+    sheets.forEach((texture, j) => gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + j, texture, 0, i));
+    gl.drawBuffers(sheets.map((_, j) => gl.COLOR_ATTACHMENT0 + j));
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+      gl.deleteFramebuffer(frame);
+      for (const hoop of hoops) {
+        gl.deleteFramebuffer(hoop.frame);
+        gl.deleteBuffer(hoop.buffer);
+      }
+      for (const sheet of sheets) gl.deleteTexture(sheet);
+      return null;
     }
+    hoops.push({ frame, buffer: gl.createBuffer() });
+  }
+  const quad = gl.createVertexArray();
+  gl.bindVertexArray(quad);
+  for (const at of [0, 1]) {
+    gl.enableVertexAttribArray(at);
+    gl.vertexAttribDivisor(at, 1);
   }
   gl.bindVertexArray(null);
-  // Put a tape in the hoop at `index`; what is returned lays its moves from a to b.
-  const press = (index, tape) => {
-    const h = hoops[index], moves = new Float32Array(tape.length * 7);
-    tape.forEach((s, i) => moves.set([s.from[0], s.from[1], s.to[0], s.to[1], s.width, s.silk, s.style || 0], i * 7));
-    gl.bindBuffer(gl.ARRAY_BUFFER, h.tape);
+  return (index, { moves }) => {
+    const { frame, buffer } = hoops[index];
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferData(gl.ARRAY_BUFFER, moves, gl.STATIC_DRAW);
-    const copy = (low, high) => {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, h.lit);
-      gl.useProgram(pressed);
-      gl.uniform1i(slice, index);
-      gl.enable(gl.SCISSOR_TEST);
-      gl.scissor(0, low, 400, high - low);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.disable(gl.SCISSOR_TEST);
-    };
-    gl.viewport(0, 0, 400, 600);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, h.laid);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    copy(0, 600);
     return (a, b) => {
-      let low = 600, high = 0;
-      for (let i = a * 7; i < b * 7; i += 7) {
-        if (!moves[i + 4]) continue;
-        const pad = 0.5 * moves[i + 4] + 3;
-        low = Math.min(low, moves[i + 1] - pad, moves[i + 3] - pad);
-        high = Math.max(high, moves[i + 1] + pad, moves[i + 3] + pad);
-      }
-      low = Math.max(0, Math.floor(low));
-      high = Math.min(600, Math.ceil(high) + 1);
-      if (high <= low) return;
       gl.viewport(0, 0, 400, 600);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, h.laid);
-      gl.useProgram(stitch);
-      gl.bindVertexArray(h.stitches);
-      gl.bindBuffer(gl.ARRAY_BUFFER, h.tape);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+      gl.useProgram(program);
+      gl.bindVertexArray(quad);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 28, a * 28);
       gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 28, a * 28 + 16);
       gl.enable(gl.BLEND);
@@ -4867,123 +4702,77 @@ function presser(gl, work) {
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, b - a);
       gl.disable(gl.BLEND);
       gl.bindVertexArray(null);
-      copy(low, high);
+      return frame;
     };
   };
-  // What the hoop at `index` holds, as the two slices of `work` would be read.
-  press.read = (index) => [0, 1].map((slice) => {
-    const bytes = new Uint8Array(400 * 600 * 4);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, hoops[index].lit);
-    gl.readBuffer(gl.COLOR_ATTACHMENT0 + slice);
-    gl.readPixels(0, 0, 400, 600, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
-    return bytes;
-  });
-  return press;
 }
 
-// Every panel round the camera has a hoop: three rows of six, reused as the
-// eye climbs the cloth. Slices 0..HOOPS-1 carry stitch geometry, the next HOOPS
-// material weights (linen/metal/sheen). A panel's tape is its borders, as
-// punchBorders sews them, and then its design: a motif of punchCross where
-// laidOut says so, what `chalked` gives for the panel elsewhere.
-const HOOPS = 18;
-function embroidery(gl, chalked, lettered, laid) {
+// One board in flight. Only the draw loop touches GL; a reply for an old
+// font, tab or row can never paint over the panel that took its place.
+function embroidery(press, chalked, lettered, wake) {
   const slots = [];
-  let making = null;   // the panel whose tape is being made: a few steps a frame, so none is felt
-  let ear = -1;        // the hoop whose needle is heard, until its work is done
+  let worker, pending, ear = -1;
   const addresses = new Float32Array(HOOPS * 4), heads = new Float32Array(HOOPS * 4), styles = new Float32Array(HOOPS);
-  const work = gl.createTexture();
-  gl.activeTexture(gl.TEXTURE1);
-  gl.bindTexture(gl.TEXTURE_2D_ARRAY, work);
-  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 400, 600, 2 * HOOPS);
-  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  // `laid` is 'gpu' for the stitches to be laid by the GPU, and 'both' for
-  // the CPU to lay them too, apart, and the two to be compared.
-  const press = laid && presser(gl, work);
-  let frames = 0;
-  const compare = () => {
-    let most = 0, sum = 0, off = 0, hoopsRead = 0, stitches = 0;
-    const by = [0, 0, 0, 0, 0, 0, 0, 0];
-    slots.forEach((slot, index) => {
-      if (!slot?.twin) return;
-      hoopsRead += 1;
-      stitches += slot.at;
-      press.read(index).forEach((gpu, which) => {
-        const cpu = new Uint8Array(slot.twin[which]);
-        for (let k = 0; k < gpu.length; k++) {
-          const d = Math.abs(gpu[k] - cpu[k]);
-          if (d) {
-            sum += d;
-            if (d > most) most = d;
-            if (d > 2) { off += 1; by[which * 4 + (k & 3)] += 1; }
-          }
-        }
-      });
-    });
-    console.warn(`cloth: laid by both, ${hoopsRead} hoops, ${stitches} moves: bytes differ by at most ${most}, by ${(sum / (hoopsRead * 1920000)).toFixed(4)} on average; ${off} by more than 2 (${by})`);
+  const stop = () => {
+    worker?.terminate();
+    worker = pending = null;
   };
-  const sew = (seconds, since, part, aspect) => {
-    gl.activeTexture(gl.TEXTURE1);
+  try {
+    worker = digitiser();
+    worker.onmessage = ({ data }) => {
+      if (!worker) return;
+      pending.tape = data;
+      pending = null;
+      wake();
+    };
+    worker.onerror = worker.onmessageerror = () => {
+      if (!worker) return;
+      if (pending && slots[pending.index] === pending) slots[pending.index] = null;
+      stop();
+      wake();
+    };
+  } catch { stop(); } // Local files or a policy forbidding workers: punch here.
+
+  const sew = (seconds, since, part, aspect, half) => {
     addresses.fill(0);
     styles.fill(0);
-    let heard = null;
-    // Tapes are made for this long in a frame, and the rest in the next.
-    const due = still ? Infinity : performance.now() + 4;
-    const spare = () => performance.now() < due;
+    let heard = null, ready = true, started = false;
     const row = Math.floor(seconds * SCROLL / 1.5);
-    const half = 0.775 * aspect + 0.3;
-    for (let y = row - 1; y <= row + 1; y++) for (let x = -2; x <= 3; x++) {
-      if (x + 1 < 0.5 - half || x > 0.5 + half) continue;
-      const index = (((y % 3) + 3) % 3) * 6 + (((x % 6) + 6) % 6);
+    const radius = Math.min(3, Math.floor(half * aspect + 0.9));
+    for (let y = row - 1; y <= row + 1; y++) for (let x = -radius; x <= radius; x++) {
+      const index = ((y % 3 + 3) % 3) * COLUMNS + x + 3;
       const k = index * 4;
-      const seed = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(part, 83492791)) >>> 0;
-      const key = `${x},${y},${part}`;
-      if (slots[index]?.key !== key) {
-        if (making?.key !== key) {
-          if (!spare()) continue;
-          const plan = laidOut(x, y, part);
-          // A motif of punchCross is cut for a hoop of its own, and made to fit the frame.
-          const design = plan.motif ? () => placed(punchCross(seed), 0.86, EDGE + 28, EDGE + 42) : chalked(x, y, part, plan);
-          making = { key, steps: [() => punchBorders(x, y, part, lettered), design], tapes: [] };
+      let slot = slots[index];
+      if (!slot || slot.x !== x || slot.y !== y || slot.part !== part) {
+        if (pending || (started && !still)) { ready = false; continue; }
+        const plan = laidOut(x, y, part), phrase = prayerRow(x, y, part);
+        const board = plan.motif ? null : chalked(x, y, part, plan);
+        const job = { x, y, part, board, mask: phrase === null ? null : lettered(phrase) };
+        slots[index] = slot = { index, x, y, part };
+        started = true;
+        if (worker) {
+          pending = slot;
+          try {
+            worker.postMessage(job, board ? board.map(a => a.buffer) : []);
+          } catch { stop(); }
         }
-        while (making.tapes.length < making.steps.length && spare()) {
-          const out = making.steps[making.tapes.length]();
-          if (out) making.tapes.push(out);
-        }
-        if (making.tapes.length < making.steps.length) continue;
-        const [borders, design] = making.tapes;
-        // The needle goes from the one to the other without a thread.
-        if (borders.length && design.length && !design[0].width) design[0].from = borders.at(-1).to;
-        const tape = [...borders, ...design];
-        slots[index] = { key, ore: design.ore || borders.ore || 1 + ((seed >>> 10) % 3), sew: hoop(tape, press && press(index, tape)) };
-        if (laid === 'both') slots[index].also = hoop(tape);
-        making = null;
+        if (!worker) slot.tape = digitise(job);
       }
-      const slot = slots[index];
-      slot.also?.(sewn(seconds, since, x, y, 0.775), (start, count, data, matData) => { slot.twin = [data.buffer, matData.buffer]; });
-      const needle = slot.sew(sewn(seconds, since, x, y, 0.775), (start, count, data, matData) => {
-        gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, start, index, 400, count, 1, gl.RGBA, gl.UNSIGNED_BYTE, data);
-        gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, start, HOOPS + index, 400, count, 1, gl.RGBA, gl.UNSIGNED_BYTE, matData);
-      });
-      if (needle) slot.at = needle.index;
-      addresses.set([x, y, needle ? needle.lift : -1, slot.ore], k);
+      if (!slot.tape) { ready = false; continue; }
+      slot.sew ??= hoop(slot.tape, press(index, slot.tape));
+      const needle = slot.sew(sewn(seconds, since, x, y, half));
+      addresses.set([x, y, needle ? needle.lift : -1, slot.tape.ore], k);
       if (needle) {
         heads.set([...needle.anchor, ...needle.tip], k);
-        // Pack integer material style (0..3) + fractional stitch phase (0..0.99) for take-up cinch.
-        styles[index] = needle.style + Math.min(0.99, Math.max(0, needle.phase || 0));
+        styles[index] = needle.style + Math.min(0.99, needle.phase);
         if (ear < 0) ear = index;
       }
       if (index === ear) heard = { seed: index, index: needle ? needle.index : 0, finished: !needle, needle };
     }
     if (!heard?.needle) ear = -1;
-    if (laid === 'both' && ++frames % 300 === 0) compare();
-    return { addresses, heads, styles, heard };
+    return { addresses, heads, styles, heard, ready };
   };
-  // Forget what is punched, as when the letters' face has loaded.
-  sew.forget = () => { slots.length = 0; making = null; };
+  sew.stop = stop;
   return sew;
 }
 
@@ -5003,7 +4792,7 @@ uniform vec4 address[${HOOPS}];  // which panel each hoop is on, its needle's li
 uniform sampler2D drapeTex;// live 2D Verlet cloth heightfield: (h, dh/dx, dh/dy, strain)
 
 const vec4 KNOWN = vec4(0.25, 0.5, 0.75, 1.0);
-const float ZOOM = 1.55;           // cloth units to the screen's height
+uniform vec3 camera; // cloth units per screen height and offset from the drifting centre
 const vec2 PANEL = vec2(1.0, 1.5);
 const float EDGE = ${EDGE}.0 / 400.0;   // of the gutters, what a panel's hoop takes in on its left and under it
 const vec3 GOLD = vec3(0.624, 0.462, 0.043);
@@ -5046,8 +4835,11 @@ mat2 rot(float a) {
 // Driven by a live 80x56 anisotropic Verlet cloth solver uploaded to drapeTex:
 // R = height, GB = (dh/dx, dh/dy), A = local cloth tension / strain.
 vec4 drapeData(vec2 p) {
-  vec2 duv = clamp(p * vec2(1.0 / 2.30, 1.0 / 1.30) + 0.5, 0.002, 0.998);
-  return textureLod(drapeTex, duv, 0.0);
+  float stretch = min(1.0, 2.30 * size.y / size.x);
+  vec2 duv = clamp(p * vec2(stretch / 2.30, 1.0 / 1.30) + 0.5, 0.002, 0.998);
+  vec4 d = textureLod(drapeTex, duv, 0.0);
+  d.g *= stretch;
+  return d;
 }
 float drape(vec2 p) {
   return drapeData(p).r;
@@ -5057,12 +4849,15 @@ float drape(vec2 p) {
 vec2 cloth(vec2 p) {
   vec4 d = drapeData(p);
   vec2 taken = d.gb * (d.r * 0.48);
-  return (p + taken) * ZOOM + vec2(0.5 + 0.2 * sin(time * 0.017), time * ${SCROLL});
+  // Keep the pull within the extra column margin: 0.565 centre +
+  // 0.2 drift + 1.55 * 0.08 pull < 0.9 in embroidery().
+  taken.x = clamp(taken.x, -0.08, 0.08);
+  return (p + taken) * camera.x + camera.yz + vec2(0.5 + 0.2 * sin(time * 0.017), time * ${SCROLL});
 }
 // Where this pixel is on the screen, and (c) on the cloth.
 vec2 look(out vec2 c) {
   vec2 p = (gl_FragCoord.xy - 0.5 * size) / size.y;
-  pix = ZOOM / size.y;
+  pix = camera.x / size.y;
   c = cloth(p);
   return p;
 }
@@ -5070,7 +4865,8 @@ vec2 look(out vec2 c) {
 int hoopAt(vec2 c, out vec2 local) {
   vec2 id = floor((c + EDGE) / PANEL);
   local = c + EDGE - id * PANEL;
-  int i = int(mod(id.y, 3.0)) * 6 + int(mod(id.x, 6.0));
+  int i = int(mod(id.y, 3.0)) * ${COLUMNS} + int(id.x) + 3;
+  if (abs(id.x) > 3.0) return -1;
   vec4 a = address[i];
   return a.w > 0.0 && all(equal(id, a.xy)) ? i : -1;
 }
@@ -5884,7 +5680,7 @@ const GROUND = `// ── the ground ──────────────�
 // Black wool twill, and on it what each hoop's needle has laid so far:
 // everything that is embroidered is in a hoop's work.
 
-uniform sampler2DArray work;   // the hoops' work: stitch geometry, then material
+uniform sampler2DArray lies, shines, rises, ores;
 layout(location = 0) out vec4 sewnTone;   // colour (its square root), how much is thread
 layout(location = 1) out vec4 sewnLie;    // the surface's own tilt, the fibre's angle, height
 layout(location = 2) out vec4 sewnSheen;  // gloss, metal id, how open to the room, metallic amount
@@ -5975,8 +5771,9 @@ void main() {
   int hoop = hoopAt(c, local);
   if (hoop >= 0) {
     vec3 uv = vec3(local / PANEL, float(hoop));
-    vec4 ply = textureLod(work, uv, 0.0);
-    vec4 mat = textureLod(work, vec3(uv.xy, uv.z + ${HOOPS}.0), 0.0);
+    vec4 l = textureLod(lies, uv, 0.0);
+    vec4 ply = vec4(l.rg, textureLod(shines, uv, 0.0).r, textureLod(rises, uv, 0.0).r);
+    vec4 mat = vec4(l.b, textureLod(ores, uv, 0.0).rgb);
     vec2 axis = normalize(ply.rg * 255.0 - 128.0 + 0.001);
     float cover = smoothstep(0.0, 0.12, ply.a);
     float mw = max(mat.a, 1e-4);
@@ -5987,8 +5784,8 @@ void main() {
     thread(cover, tint * ply.b, axis, vec2(-axis.y, axis.x), 0.5, 0.0, 0.0, ply.a * 0.011, sheen, ore);
     if (ore > 0.5) albedo = was + (albedo - was) * mix(0.38, 1.15, ply.b);
     vec2 by = vec2(2.5 / 400.0, 2.5 / 600.0);
-    float beside = max(max(textureLod(work, uv + vec3(by.x, 0.0, 0.0), 0.0).a, textureLod(work, uv - vec3(by.x, 0.0, 0.0), 0.0).a),
-                       max(textureLod(work, uv + vec3(0.0, by.y, 0.0), 0.0).a, textureLod(work, uv - vec3(0.0, by.y, 0.0), 0.0).a));
+    float beside = max(max(textureLod(rises, uv + vec3(by.x, 0.0, 0.0), 0.0).r, textureLod(rises, uv - vec3(by.x, 0.0, 0.0), 0.0).r),
+                       max(textureLod(rises, uv + vec3(0.0, by.y, 0.0), 0.0).r, textureLod(rises, uv - vec3(0.0, by.y, 0.0), 0.0).r));
     open = 1.0 - min(1.0, 1.3 * beside) * (1.0 - cover);
   }
 
@@ -6305,33 +6102,42 @@ const PASSES = {
 
 // A Canvas panel: a hoop sewn onto a picture of wool.
 function samplerPanel(x, y, part, palette, lettered) {
-  const seed = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(part, 83492791)) >>> 0;
+  const phrase = prayerRow(x, y, part);
+  const tape = digitise({ x, y, part, whole: true, mask: phrase === null ? null : lettered(phrase) });
   const canvas = document.createElement('canvas');
   canvas.width = 400;
   canvas.height = 600;
   const ctx = canvas.getContext('2d');
-  const cloth = ctx.createImageData(400, 600);
-  for (let i = 0; i < 400 * 600; i++) {
-    const wool = 14 + ((i % 400 + Math.floor(i / 400)) % 4 < 2 ? 7 : 0);
-    cloth.data.set([wool, wool, wool * 0.96, 255], (599 - Math.floor(i / 400)) * 1600 + (i % 400) * 4);
+  const backing = canvas.cloneNode(false), pen = backing.getContext('2d');
+  pen.fillStyle = '#0e0e0d';
+  pen.fillRect(0, 0, 400, 600);
+  pen.strokeStyle = '#151514';
+  pen.beginPath();
+  for (let x = -600; x < 400; x += 4) {
+    pen.moveTo(x, 0); pen.lineTo(x + 600, 600);
   }
-  const ore = [[230, 190, 92], [218, 222, 232], [212, 130, 82]][(seed >>> 10) % 3];
-  const { silk: silkTint, ore: oreTint } = PALETTES[palette];
-  const sew = hoop([...punchBorders(x, y, part, lettered, true), ...placed(punchCross(seed), 0.86, EDGE + 28, EDGE + 42)]);
-  function upload(row, count, data, matData) {
-    for (let i = 0; i < data.length; i += 4) {
-      if (!data[i + 3]) continue;
-      const k = ((599 - row - Math.floor(i / 1600)) * 400 + (i / 4) % 400) * 4;
-      const lum = Math.min(1, (data[i + 2] + data[i + 3] * 0.16) / 255);
-      const metal = matData[i + 1] > 127;
-      const c = metal ? ore : (matData[i] > 127 ? [178, 174, 165] : [242, 238, 228]);
-      const t = metal ? oreTint : silkTint;
-      for (let j = 0; j < 3; j++) cloth.data[k + j] = Math.min(255, c[j] * lum * t[j]);
+  pen.stroke();
+  const ore = [[230, 190, 92], [218, 222, 232], [212, 130, 82]][tape.ore - 1];
+  const { silk, ore: metal } = PALETTES[palette];
+  const colours = [[242, 238, 228], [178, 174, 165], ore, ore].map((rgb, i) =>
+    `rgb(${rgb.map((c, j) => Math.round(c * (i < 2 ? silk : metal)[j]))})`);
+  pen.lineCap = 'round';
+  const m = tape.moves;
+  const sew = hoop(tape, (a, b) => {
+    for (let i = a * 7; i < b * 7; i += 7) {
+      if (!m[i + 4]) continue;
+      pen.beginPath();
+      pen.moveTo(m[i], 599 - m[i + 1]);
+      pen.lineTo(m[i + 2], 599 - m[i + 3]);
+      pen.lineWidth = m[i + 4];
+      pen.strokeStyle = colours[m[i + 6]];
+      pen.globalAlpha = Math.min(1, m[i + 5] * 0.8);
+      pen.stroke();
     }
-  }
+  });
   return (progress) => {
-    const needle = sew(progress, upload);
-    ctx.putImageData(cloth, 0, 0);
+    const needle = sew(progress);
+    ctx.drawImage(backing, 0, 0);
     if (needle) {
       const { tip: [x, y], anchor: [u, v], lift, style } = needle;
       ctx.beginPath();
@@ -6352,6 +6158,18 @@ function samplerPanel(x, y, part, palette, lettered) {
   };
 }
 
+// Load this very module in a dedicated worker. No second asset for pages
+// embedding cloth.js; the only DOM work is taking an ink mask on the page.
+function digitiser() {
+  return new Worker(import.meta.url, { type: 'module', name: 'cloth' });
+}
+if (typeof window === 'undefined' && typeof self !== 'undefined') {
+  self.onmessage = ({ data }) => {
+    const tape = digitise(data);
+    self.postMessage(tape, [tape.moves.buffer, tape.clock.buffer]);
+  };
+}
+
 // The cloth by Canvas 2D, for where WebGL is missing or cannot be trusted:
 // the borders and the motifs of punchCross in the same hoops, sewn as they come into view
 // and kept until they have left it.
@@ -6359,8 +6177,10 @@ function canvasCloth(canvas, look) {
   const ctx = canvas.getContext('2d', { alpha: false });
   const panels = new Map(), lettered = lettering();
   let part = 0, since = performance.now() / 1000;
+  const face = '51px Monomakh';
+  let fontReady = !document.fonts || document.fonts.check(face);
   function draw(now) {
-    if (canvas.hidden || !innerWidth || !innerHeight) return;
+    if (!fontReady || canvas.hidden || document.hidden || !innerWidth || !innerHeight) return;
     const seconds = still ? 7 : now / 1000;
     const scale = Math.min(2, Math.sqrt(2.5e6 / (innerWidth * innerHeight)));
     const w = Math.round(innerWidth * scale), h = Math.round(innerHeight * scale);
@@ -6374,6 +6194,10 @@ function canvasCloth(canvas, look) {
     const wide = Math.min(w, Math.max(h / 3, (w - 980 * scale) / 2));
     const half = h / (2 * wide), middle = seconds * SCROLL;
     const seen = new Set();
+    ctx.save();
+    ctx.translate(w / 2, h / 2);
+    ctx.scale(look.zoom, look.zoom);
+    ctx.translate(-w * (0.5 + look.panX), -h * (0.5 + look.panY));
     ctx.globalAlpha = look.watching ? 1 : 0.68;
     for (let y = Math.floor((middle - half) / 1.5); y * 1.5 < middle + half; y++) {
       for (let x = 0; x * wide < w; x++) {
@@ -6387,18 +6211,17 @@ function canvasCloth(canvas, look) {
       }
     }
     for (const key of panels.keys()) if (!seen.has(key)) panels.delete(key);
-    ctx.globalAlpha = 1;
+    ctx.restore();
     if (look.snap) {
       look.snap = false;
       look.capture(canvas);
     }
   }
-  // The letters are sewn again once their face has come.
-  document.fonts?.load('51px Monomakh').then(() => {
-    lettered.forget();
-    panels.clear();
+  if (!fontReady) document.fonts.load(face).catch(() => {}).then(() => {
+    fontReady = true;
+    since = performance.now() / 1000;
     if (still) draw(0);
-  }, () => {});
+  });
   if (still) window.addEventListener('resize', () => draw(0));
   else {
     let previous = 0;
@@ -6421,8 +6244,8 @@ function canvasCloth(canvas, look) {
   };
 }
 
-// The cloth by WebGL: seven small programs, each drawing a full screen from
-// what the one before left. Nothing is returned if the browser has no
+// The cloth by WebGL: an instanced stitch pass and seven small
+// full-screen programs. Nothing is returned if the browser has no
 // WebGL 2, cannot draw to half floats, or gives a wrong answer when asked
 // a known one, or cannot draw its first picture; `lost` is called if the
 // context is taken away later.
@@ -6432,7 +6255,7 @@ function glCloth(canvas, lost, insist, look) {
   // pixels, and a wrong answer is remembered for as long as the shaders
   // stay the same.
   let said = 0x811c9dc5;
-  for (const source of Object.values(PASSES)) {
+  for (const source of [VERTEX, STITCH_VERTEX, STITCH, ...Object.values(PASSES)]) {
     for (let i = 0; i < source.length; i++) said = Math.imul(said ^ source.charCodeAt(i), 0x01000193);
   }
   const verdict = 'cloth:' + (said >>> 0).toString(36);
@@ -6443,21 +6266,22 @@ function glCloth(canvas, lost, insist, look) {
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false });
   if (!gl) return null;
   if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) return null;
-  if (gl.getParameter(gl.MAX_COLOR_ATTACHMENTS) < 3 || gl.getParameter(gl.MAX_DRAW_BUFFERS) < 3
-      || gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) < 15 || gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) < 2 * HOOPS) {
+  if (gl.getParameter(gl.MAX_COLOR_ATTACHMENTS) < 4 || gl.getParameter(gl.MAX_DRAW_BUFFERS) < 4
+      || gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) < 15 || gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) < HOOPS) {
     return null;
   }
 
   // Each sampler has a unit of its own, so textures are bound once.
   const UNITS = {
-    atlas: 0, work: 1,
+    atlas: 0, ...sheetUnits,
     tone: 8, lie: 9, sheen: 10, scene: 11, glow: 12,
     drapeTex: 14,
   };
   const programs = {};
-  for (const [name, source] of Object.entries(PASSES)) {
+  for (const [name, source] of Object.entries({ ...PASSES, stitch: STITCH })) {
     const program = gl.createProgram();
-    for (const [type, text] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, source]]) {
+    const stitching = name === 'stitch';
+    for (const [type, text] of [[gl.VERTEX_SHADER, stitching ? STITCH_VERTEX : VERTEX], [gl.FRAGMENT_SHADER, source]]) {
       const shader = gl.createShader(type);
       gl.shaderSource(shader, text);
       gl.compileShader(shader);
@@ -6467,7 +6291,8 @@ function glCloth(canvas, lost, insist, look) {
       }
       gl.attachShader(program, shader);
     }
-    gl.bindAttribLocation(program, 0, 'corner');
+    gl.bindAttribLocation(program, 0, stitching ? 'ends' : 'corner');
+    if (stitching) gl.bindAttribLocation(program, 1, 'thread');
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
       console.error(name, gl.getProgramInfoLog(program));
@@ -6555,11 +6380,9 @@ function glCloth(canvas, lost, insist, look) {
     return pass;
   };
 
-  // A panel's design: chalked by the GPU and read back. What is returned
-  // punches it into a tape.
+  // The two chalk attachments travel to the digitiser by transfer.
   const BOARD = [400 + 2 * PAD, 600 + 2 * PAD];
   cut(board, ...BOARD);
-  const read = [0, 1].map(() => new Uint8Array(BOARD[0] * BOARD[1] * 4));
   const chalked = (x, y, part, plan) => {
     const pass = programs.chalk;
     gl.useProgram(pass.program);
@@ -6568,14 +6391,16 @@ function glCloth(canvas, lost, insist, look) {
     gl.uniform1i(pass.at('span'), plan.span);
     gl.uniform1f(pass.at('cutAt'), plan.cut);
     run('chalk', board, ...BOARD);
-    read.forEach((bytes, attachment) => {
+    return [0, 1].map(attachment => {
+      const bytes = new Uint8Array(BOARD[0] * BOARD[1] * 4);
       gl.readBuffer(gl.COLOR_ATTACHMENT0 + attachment);
       gl.readPixels(0, 0, ...BOARD, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+      return bytes;
     });
-    return punchChalkSteps(...read);
   };
   const lettered = lettering();
-  const sew = embroidery(gl, chalked, lettered, look.laid);
+  const press = presser(gl, programs.stitch.program);
+  if (!press) return null;
 
   // Live 80x56 anisotropic Verlet cloth physics solver uploaded to UNITS.drapeTex.
   // Models structural/shear/bending stiffness (higher on embroidered medallions,
@@ -6601,7 +6426,7 @@ function glCloth(canvas, lost, insist, look) {
   const stepCloth = (seconds, ptrClientX, ptrClientY, substeps = 2) => {
     // Pointer position in p-space and brush velocity.
     const asp = Math.max(0.5, window.innerWidth / Math.max(1, window.innerHeight));
-    const ppx = ptrClientX * 0.5 * asp;
+    const ppx = ptrClientX * 0.5 * Math.min(asp, DOMAIN_X);
     const ppy = ptrClientY * 0.5;
     const pvx = ppx - prevPtrPx, pvy = ppy - prevPtrPy;
     prevPtrPx = ppx; prevPtrPy = ppy;
@@ -6697,7 +6522,7 @@ function glCloth(canvas, lost, insist, look) {
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, CW, CH, gl.RGBA, gl.FLOAT, clothTexData);
   };
   // Pre-settle initial folds before startup probes & static reduced-motion frames.
-  stepCloth(7.0, 0, 0, 24);
+  stepCloth(7.0, 0, 0, still ? 48 : 24);
 
   // The words are written with the page's Church Slavonic face onto a
   // canvas, one to a row, and the chalk reads them from there.
@@ -6762,6 +6587,16 @@ function glCloth(canvas, lost, insist, look) {
     }
   }
 
+  // Probe a real stitch too: a horizontal linen thread points right.
+  const sample = press(0, { moves: new Float32Array([1, 2, 9, 2, 2, 1, 1]) })(0, 1);
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, sample);
+  gl.readPixels(4, 2, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, answer);
+  if (gl.getError() !== gl.NO_ERROR || answer[0] !== 255 || answer[1] !== 128 || answer[2] !== 255) {
+    remember();
+    return null;
+  }
+  const sew = embroidery(press, chalked, lettered, () => { if (still) once(); });
+
   // The cloth is drawn at the screen's own resolution, up to a budget of
   // pixels, and at less if the frames come slowly.
   const PIXELS = 2.5e6;
@@ -6801,18 +6636,19 @@ function glCloth(canvas, lost, insist, look) {
   let candleX = -0.55, candleY = 0.42;
 
   const draw = (now) => {
-    if (over || canvas.hidden) return;
+    if (over || canvas.hidden || document.hidden || !innerWidth || !innerHeight || !fontReady) return;
     fit();
     const { width, height } = canvas;
     const seconds = now / 1000;
-    const began = performance.now();
-    const hoops = sew(seconds, arrived, part, width / height);
-    const sewed = performance.now() - began;
+    const field = Math.min(1.55, 6 * height / width);
+    const hoops = sew(seconds, arrived, part, width / height, field / 2);
+    if (still && !hoops.ready) return;
     if (hoops.heard) look.onNeedle(hoops.heard);
     for (const name of ['ground', 'light', 'machine']) {
       const pass = programs[name];
       gl.useProgram(pass.program);
       gl.uniform1f(pass.at('time'), seconds);
+      gl.uniform3f(pass.at('camera'), field / look.zoom, field * width / height * look.panX, -field * look.panY);
       gl.uniform4fv(pass.at('address'), hoops.addresses);
     }
     ptrX += (tgtX - ptrX) * 0.07;
@@ -6824,7 +6660,7 @@ function glCloth(canvas, lost, insist, look) {
     candleX += (tgtCx - candleX) * 0.12;
     candleY += (tgtCy - candleY) * 0.12;
     const pal = PALETTES[look.palette];
-    stepCloth(seconds, still ? 0 : ptrX, still ? 0 : ptrY, still ? 8 : 2);
+    if (!still) stepCloth(seconds, ptrX, ptrY);
     gl.useProgram(programs.light.program);
     gl.uniform2f(programs.light.at('pointer'), ptrX, ptrY);
     gl.uniform2f(programs.light.at('candleXY'), candleX, candleY);
@@ -6858,16 +6694,6 @@ function glCloth(canvas, lost, insist, look) {
       gl.finish();
       look.capture(canvas);
     }
-    if (look.bench) {
-      // A trial's measure: the sewing alone, and the whole frame with the GPU's work done.
-      gl.finish();
-      const b = look.bench, whole = performance.now() - began;
-      b.push([sewed, whole]);
-      if (b.length % 600 === 0) {
-        const of = (i, q) => b.slice(-600).map(v => v[i]).sort((x, y) => x - y)[Math.floor(q * 599)].toFixed(2);
-        console.warn(`cloth: bench ${look.laid || 'cpu'} ${width}x${height} frames ${b.length - 600}-${b.length}: sewing median ${of(0, 0.5)} p95 ${of(0, 0.95)} worst ${of(0, 1)} ms; frame median ${of(1, 0.5)} p95 ${of(1, 0.95)} worst ${of(1, 1)} ms`);
-      }
-    }
     if (!checkedFirst) {
       checkedFirst = true;
       const err = gl.getError();
@@ -6885,6 +6711,7 @@ function glCloth(canvas, lost, insist, look) {
   const quit = (blame) => {
     if (over) return;
     over = true;
+    sew.stop();
     window.removeEventListener('resize', once);
     window.removeEventListener('pointermove', onMove);
     window.removeEventListener('pointerleave', onLeave);
@@ -6897,22 +6724,20 @@ function glCloth(canvas, lost, insist, look) {
     quit(performance.now() - born < 5000);
   });
 
+  // Do not start a second set of tapes when the font arrives.
   const face = `${Math.round(atlasRow * 0.72)}px Monomakh`;
+  let fontReady = !document.fonts || document.fonts.check(face);
+  if (!fontReady) document.fonts.load(face).catch(() => {}).then(() => {
+    if (over) return;
+    write();
+    fontReady = true;
+    arrived = performance.now() / 1000;
+    if (still) once();
+  });
   if (still) {
     window.addEventListener('resize', once);
-    document.fonts.load(face).then(() => {
-      if (over) return;
-      write();
-      sew.forget();
-      once();
-    });
     once();
   } else {
-    document.fonts.load(face).then(() => {
-      if (over) return;
-      write();
-      sew.forget();
-    });
     let last = 0;
     let pace = 16;
     let counted = 0;
@@ -6969,9 +6794,8 @@ export function startCloth(foley) {
   let part = 0, cloth = null;
   const look = {
     watching: mode === 'embroidery',
-    laid: mode === 'inst' ? 'gpu' : (mode === 'both' ? 'both' : null),   // a trial: see presser
+    zoom: 1, panX: 0, panY: 0,
     palette: Math.max(0, Math.min(PALETTES.length - 1, Number(params.get('palette')) | 0)),
-    bench: params.has('bench') ? [] : null,   // a trial: see glCloth's draw
     handCandle: false,
     snap: false,   // a picture of the cloth is wanted
     capture(target) {
@@ -6996,9 +6820,47 @@ export function startCloth(foley) {
     cloth = canvasCloth(canvas, look);
     cloth.setPart(part);
   };
-  if (mode !== 'canvas') cloth = glCloth(canvas, fallBack, mode === 'webgl' || !!look.laid, look);
+  if (mode !== 'canvas') cloth = glCloth(canvas, fallBack, mode === 'webgl', look);
   if (!cloth) fallBack();
 
+  // Pan within the original view, in fractions of the viewport. Zooming
+  // around the pointer leaves the point under it in place.
+  let drag = null;
+  const focus = (zoom, x, y) => {
+    const edge = (1 - 1 / zoom) / 2;
+    look.zoom = zoom;
+    look.panX = Math.max(-edge, Math.min(edge, x));
+    look.panY = Math.max(-edge, Math.min(edge, y));
+    cloth.redraw();
+  };
+  const magnify = (factor, x = 0, y = 0) => {
+    const zoom = Math.max(1, Math.min(4, look.zoom * factor));
+    const d = 1 / look.zoom - 1 / zoom;
+    focus(zoom, look.panX + x * d, look.panY + y * d);
+  };
+  window.addEventListener('wheel', e => {
+    if (!look.watching || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    magnify(Math.exp(-e.deltaY * (e.deltaMode ? 0.06 : 0.002)), e.clientX / innerWidth - 0.5, e.clientY / innerHeight - 0.5);
+  }, { passive: false });
+  window.addEventListener('pointerdown', e => {
+    if (!look.watching || look.zoom === 1 || e.button || e.target.closest?.('button,a')) return;
+    drag = e;
+  });
+  window.addEventListener('pointermove', e => {
+    if (drag?.pointerId !== e.pointerId) return;
+    if (!e.buttons) { drag = null; return; }
+    focus(look.zoom, look.panX + (drag.clientX - e.clientX) / innerWidth / look.zoom,
+      look.panY + (drag.clientY - e.clientY) / innerHeight / look.zoom);
+    drag = e;
+  });
+  const release = () => { drag = null; };
+  for (const event of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(event, release);
+  if (still) {
+    const resume = () => { if (!canvas.hidden && !document.hidden) cloth.redraw(); };
+    document.addEventListener('visibilitychange', resume);
+    new MutationObserver(resume).observe(document.body, { attributes: true, attributeFilter: ['hidden'], subtree: true });
+  }
   const setView = (active) => {
     look.watching = active;
     document.body.classList.toggle('watching', active);
@@ -7012,13 +6874,17 @@ export function startCloth(foley) {
     if (look.palette) url.searchParams.set('palette', String(look.palette));
     else url.searchParams.delete('palette');
     try { history.replaceState(null, '', url); } catch { /* the address stays as it was */ }
-    cloth.redraw();
+    if (active) cloth.redraw();
+    else { release(); focus(1, 0, 0); }
   };
   watch?.addEventListener('click', () => setView(!look.watching));
   window.addEventListener('keydown', (event) => {
     if (!look.watching || event.ctrlKey || event.metaKey || event.altKey) return;
     const k = event.key.toLowerCase();
     if (k === 'escape') setView(false);
+    else if (k === '+' || k === '=') magnify(1.4);
+    else if (k === '-') magnify(1 / 1.4);
+    else if (k === '0') focus(1, 0, 0);
     else if (k === 'p') { look.palette = (look.palette + 1) % PALETTES.length; setView(true); }
     else if (k === 'l') { look.handCandle = !look.handCandle; cloth.redraw(); }
     else if (k === 's') { look.snap = true; cloth.redraw(); }
