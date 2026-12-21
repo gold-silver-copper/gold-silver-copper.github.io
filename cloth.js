@@ -4,11 +4,11 @@
 // of the site, such as /ruthenian/, hang the same cloth.
 
 const still = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-import { GLYPHS } from './glyphs.js?v=6';
-import { chalkBoard } from './chalk.js?v=6';
-import { punchGrammar, TRADITION_NAMES } from './grammar.js?v=6';
-import { CORPUS } from './corpus.js?v=6';
-import { encodeDST } from './dst.js?v=6';
+import { GLYPHS } from './glyphs.js?v=7';
+import { chalkBoard } from './chalk.js?v=7';
+import { punchGrammar, TRADITION_NAMES } from './grammar.js?v=7';
+import { CORPUS } from './corpus.js?v=7';
+import { encodeDST } from './dst.js?v=7';
 
 // ═══════════════════════════════════════════════════════════════════════
 // The cloth: a stitch planner and a few fragment shaders that embroider an endless great-schema
@@ -6438,12 +6438,14 @@ function glCloth(canvas, lost, insist, look) {
               f -= pSpeed * 0.055 * Math.exp(-r2 / 0.024);
             }
           }
-          // Live needle-plunge dimples: plunging needles pull the wool taut during cinch.
-          for (let ni = 0; ni < nNeedles; ni += 3) {
-            const dx = px - needles[ni], dy = py - needles[ni + 1];
-            const r2 = dx * dx + dy * dy;
-            if (r2 < 0.011) {
-              f -= needles[ni + 2] * Math.exp(-r2 / 0.0016);
+          // Subtle needle-plunge micro-tug during take-up cinch (applied once per frame).
+          if (step === 0) {
+            for (let ni = 0; ni < nNeedles; ni += 3) {
+              const dx = px - needles[ni], dy = py - needles[ni + 1];
+              const r2 = dx * dx + dy * dy;
+              if (r2 < 0.005) {
+                f -= needles[ni + 2] * Math.exp(-r2 / 0.00075);
+              }
             }
           }
           const next = c + (c - clothPrev[k]) * 0.945 + f;
@@ -6614,7 +6616,7 @@ function glCloth(canvas, lost, insist, look) {
         const npx = ((cx - camX) / viewField) * stretch;
         const npy = (cy - camY) / viewField;
         if (Math.abs(npx) < DOMAIN_X * 0.5 && Math.abs(npy) < DOMAIN_Y * 0.5) {
-          needles.push(npx, npy, 0.016 * cinch);
+          needles.push(npx, npy, 0.0014 * cinch);
         }
       }
       stepCloth(seconds, clothSec, ptrX, ptrY, 2, sew.densityAt, needles);
