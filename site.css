@@ -1,122 +1,51 @@
 /* grift.rs: the great schema, white on black. Gold, silver and copper are
    kept for a few small things. */
 
-@font-face {
-  font-family: 'Monomakh';
-  src: url('./fonts/MonomakhUnicode.otf') format('opentype');
-  font-display: swap;
-}
-@font-face {
-  font-family: 'JetBrains Mono';
-  src: url('./fonts/JetBrainsMono-Regular.woff2') format('woff2');
-  font-weight: 400;
-  font-display: swap;
-}
-@font-face {
-  font-family: 'JetBrains Mono';
-  src: url('./fonts/JetBrainsMono-Bold.woff2') format('woff2');
-  font-weight: 700;
-  font-display: swap;
-}
+@font-face { font-family: 'Monomakh'; src: url('./fonts/MonomakhUnicode.otf') format('opentype'); font-display: swap; }
+@font-face { font-family: 'JetBrains Mono'; src: url('./fonts/JetBrainsMono-Regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'JetBrains Mono'; src: url('./fonts/JetBrainsMono-Bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
 
 :root {
-  --black: #050404;
-  --soot: #0e0d0c;
-  --iron: #3d3b38;
-  --bone: #e8e2d2;
-  --ash: #b8b0a0;
-  --dust: #786e62;
-  --gold: #cfb53b;
-  --silver: #d6d0c4;
-  --copper: #b87333;
+  --black: #050404; --soot: #0e0d0c; --iron: #3d3b38;
+  --bone: #e8e2d2; --ash: #b8b0a0; --dust: #786e62;
+  --gold: #cfb53b; --silver: #d6d0c4; --copper: #b87333;
   --mono: 'JetBrains Mono', ui-monospace, 'DejaVu Sans Mono', monospace;
   --ustav: 'Monomakh', 'JetBrains Mono', serif;
 }
 
-* {
-  box-sizing: border-box;
-}
+* { box-sizing: border-box; }
+html { background: var(--black); color-scheme: dark; scrollbar-color: var(--iron) var(--black); }
+body { margin: 0; min-height: 100vh; padding-bottom: 24px; color: var(--ash); font: 15px/1.6 var(--mono); }
+#fx { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: -1; }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
-html {
-  background: var(--black);
-  color-scheme: dark;
-  scrollbar-color: var(--iron) var(--black);
-}
+/* ── header & navigation ────────────────────────────────────────────── */
 
-body {
-  margin: 0;
-  min-height: 100vh;
-  padding-bottom: 24px;
-  color: var(--ash);
-  font: 15px/1.6 var(--mono);
-}
-
-/* The cloth hangs behind everything. */
-#fx {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
-  z-index: -1;
-}
-
-/* ── header ─────────────────────────────────────────────────────────── */
-
-header {
-  text-align: center;
-  padding: 18px 12px 0;
-}
+header { text-align: center; padding: 18px 12px 0; }
 
 .logo {
   margin: 0;
   font: 400 clamp(44px, 9vw, 84px) / 1 var(--ustav);
   letter-spacing: 0.06em;
   color: var(--bone);
-  text-shadow:
-    0 0 1px var(--black),
-    3px 3px 0 var(--black),
-    0 0 22px rgba(0, 0, 0, 0.9);
+  text-shadow: 0 0 1px var(--black), 3px 3px 0 var(--black), 0 0 22px rgba(0, 0, 0, 0.9);
+  & span {
+    display: inline-block;
+    animation: sine 2.6s ease-in-out infinite;
+    animation-delay: calc(var(--i, 0) * -0.22s);
+    &.dot { color: var(--gold); }
+  }
 }
+@keyframes sine { 0%, 100% { transform: translateY(-0.07em); } 50% { transform: translateY(0.07em); } }
 
-.logo span {
-  display: inline-block;
-  animation: sine 2.6s ease-in-out infinite;
-}
-.logo span:nth-child(2) { animation-delay: -0.22s; }
-.logo span:nth-child(3) { animation-delay: -0.44s; }
-.logo span:nth-child(4) { animation-delay: -0.66s; }
-.logo span:nth-child(5) { animation-delay: -0.88s; }
-.logo span:nth-child(6) { animation-delay: -1.1s; color: var(--gold); }
-.logo span:nth-child(7) { animation-delay: -1.32s; }
-.logo span:nth-child(8) { animation-delay: -1.54s; }
-
-@keyframes sine {
-  0%, 100% { transform: translateY(-0.07em); }
-  50% { transform: translateY(0.07em); }
-}
-
-.metals {
-  margin: 2px 0 14px;
-  font-weight: 700;
-  letter-spacing: 0.3em;
-  color: var(--dust);
-  text-shadow: 2px 2px 0 var(--black);
-}
+.metals { margin: 2px 0 14px; font-weight: 700; letter-spacing: 0.3em; color: var(--dust); text-shadow: 2px 2px 0 var(--black); }
 .gold { color: var(--gold); }
 .silver { color: var(--silver); }
 .copper { color: var(--copper); }
 
-nav {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
-}
+nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 
-nav a,
-nav button,
-.chips button,
-.repl-line button {
+:is(nav a, nav button, .chips button, .repl-line button) {
   font: 700 13px/1 var(--mono);
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -126,41 +55,14 @@ nav button,
   border: 1px solid var(--iron);
   padding: 9px 13px;
   cursor: pointer;
+  &:hover { color: var(--bone); border-color: var(--bone); box-shadow: 0 0 12px rgba(232, 226, 210, 0.25); }
 }
+nav a[aria-current='page'] { color: var(--black); background: var(--bone); border-color: var(--bone); box-shadow: 4px 4px 0 var(--dust); }
+nav button[aria-pressed='true'] { color: var(--gold); border-color: var(--gold); }
 
-nav a:hover,
-nav button:hover,
-.chips button:hover,
-.repl-line button:hover {
-  color: var(--bone);
-  border-color: var(--bone);
-  box-shadow: 0 0 12px rgba(232, 226, 210, 0.25);
-}
+/* ── panels & typography ────────────────────────────────────────────── */
 
-nav a[aria-current='page'] {
-  color: var(--black);
-  background: var(--bone);
-  border-color: var(--bone);
-  box-shadow: 4px 4px 0 var(--dust);
-}
-
-nav button[aria-pressed='true'] {
-  color: var(--gold);
-  border-color: var(--gold);
-}
-
-:focus-visible {
-  outline: 2px solid var(--gold);
-  outline-offset: 2px;
-}
-
-/* ── panels ─────────────────────────────────────────────────────────── */
-
-main {
-  max-width: 980px;
-  margin: 22px auto 0;
-  padding: 0 12px;
-}
+main { max-width: 980px; margin: 22px auto 0; padding: 0 12px; }
 
 .panel {
   position: relative;
@@ -170,24 +72,19 @@ main {
   outline: 1px solid rgba(61, 59, 56, 0.6);
   outline-offset: 4px;
   box-shadow: 0 0 60px rgba(0, 0, 0, 0.9);
-}
-
-.panel::before,
-.panel::after {
-  content: '╬';
-  position: absolute;
-  top: -0.85em;
-  color: var(--bone);
-  background: var(--black);
-  padding: 0 4px;
-  line-height: 1.6;
-}
-.panel::before { left: 14px; }
-.panel::after { right: 14px; }
-
-/* A panel arrives the way a picture decrunches: in coarse rows. */
-.panel.enter {
-  animation: decrunch 0.45s steps(14, end);
+  &::before, &::after {
+    content: '╬';
+    position: absolute;
+    top: -0.85em;
+    color: var(--bone);
+    background: var(--black);
+    padding: 0 4px;
+    line-height: 1.6;
+  }
+  &::before { left: 14px; }
+  &::after { right: 14px; }
+  &.enter { animation: decrunch 0.42s steps(14, end); }
+  & > h2:first-child { margin-top: 0; }
 }
 @keyframes decrunch {
   from { clip-path: inset(0 0 100% 0); filter: brightness(2.2) saturate(0.2); }
@@ -199,30 +96,19 @@ h2 {
   font: 400 27px/1.2 var(--ustav);
   letter-spacing: 0.03em;
   color: var(--bone);
+  &::before { content: '╬ '; font-family: var(--mono); font-size: 0.7em; vertical-align: 0.15em; }
+  & .hint { font: 400 12px/1 var(--mono); color: var(--dust); letter-spacing: 0.04em; margin-left: 6px; }
 }
-h2::before {
-  content: '╬ ';
-  color: var(--bone);
-  font-family: var(--mono);
-  font-size: 0.7em;
-  vertical-align: 0.15em;
-}
-.panel > h2:first-child { margin-top: 0; }
 
 p { margin: 0 0 14px; }
 .dim { color: var(--dust); }
-
 a { color: var(--bone); text-decoration-color: var(--bone); text-underline-offset: 3px; }
 a:hover { color: var(--black); background: var(--bone); text-decoration: none; }
 
-code {
-  font-family: var(--mono);
-  color: var(--bone);
-  background: var(--soot);
-  padding: 0 3px;
-}
+code { font-family: var(--mono); color: var(--bone); background: var(--soot); padding: 0 3px; }
 
 pre {
+  position: relative;
   margin: 0 0 16px;
   padding: 12px 14px;
   overflow-x: auto;
@@ -230,214 +116,156 @@ pre {
   border-left: 3px solid var(--bone);
   font-size: 13px;
   line-height: 1.5;
+  & code { padding: 0; background: none; color: var(--bone); }
+  & .copy-btn {
+    position: absolute; top: 6px; right: 6px;
+    font: 700 11px/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--dust); background: var(--black); border: 1px solid var(--iron);
+    padding: 4px 7px; cursor: pointer; opacity: 0.45; transition: opacity 0.2s, color 0.2s;
+    &:hover { opacity: 1; color: var(--gold); border-color: var(--gold); }
+  }
+  &:hover .copy-btn { opacity: 1; }
 }
-pre code { padding: 0; background: none; color: var(--bone); }
 
-ul.works { list-style: none; margin: 0 0 16px; padding: 0; }
-ul.works li { margin: 0 0 8px; padding-left: 1.4em; text-indent: -1.4em; color: var(--dust); }
-ul.works li::before { content: '• '; color: var(--iron); }
-ul.works li > a:first-child { font-weight: 700; margin-right: 0.5em; color: var(--bone); }
+/* Executable Grift tutorial lines & Lisp syntax tokens */
+.runnable { padding: 8px 10px; }
+.run-line {
+  display: block; width: 100%; text-align: left;
+  font: inherit; color: var(--bone); background: none; border: none;
+  padding: 2px 6px; cursor: pointer; white-space: pre;
+  &:hover { background: rgba(207, 181, 59, 0.10); box-shadow: inset 2px 0 0 var(--gold); }
+}
+.op { color: var(--gold); }
+.st { color: var(--copper); }
+.nu { color: var(--silver); }
+.cm { color: var(--dust); font-style: italic; }
+.pn { color: var(--dust); }
+.sy { color: var(--bone); }
+
+ul.works {
+  list-style: none; margin: 0 0 16px; padding: 0;
+  & li {
+    margin: 0 0 8px; padding-left: 1.4em; text-indent: -1.4em; color: var(--dust);
+    &::before { content: '• '; color: var(--iron); }
+    & > a:first-child { font-weight: 700; margin-right: 0.5em; color: var(--bone); }
+  }
+}
 
 dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 18px; margin: 0 0 16px; }
 dt { font-weight: 700; color: var(--bone); }
 dd { margin: 0; color: var(--dust); }
-dl.rooms dt a { color: var(--bone); text-transform: uppercase; letter-spacing: 0.1em; }
-dl.rooms dt a:hover { color: var(--black); }
-dl.legend dt { font-family: var(--ustav); font-size: 18px; line-height: 1.3; }
+dl.rooms dt a { text-transform: uppercase; letter-spacing: 0.1em; }
+dl.legend {
+  & dt { font-family: var(--ustav); font-size: 18px; line-height: 1.3; cursor: pointer; transition: color 0.18s; }
+  & dd { cursor: pointer; transition: color 0.18s; }
+  & .lit { color: var(--gold); }
+}
 
-/* ── home ───────────────────────────────────────────────────────────── */
+/* ── home analav & tables ───────────────────────────────────────────── */
 
 .analav {
-  display: block;
-  width: min(300px, 78vw);
-  margin: 0 auto;
-  overflow: visible;
+  display: block; width: min(300px, 78vw); margin: 0 auto; overflow: visible;
+  & .cross { fill: none; stroke: var(--bone); stroke-width: 4; stroke-linecap: square; filter: drop-shadow(0 0 5px rgba(232, 226, 210, 0.35)); }
+  & .cross .eye { fill: var(--bone); stroke: none; }
+  & .arms { stroke: var(--ash); stroke-width: 2; fill: var(--ash); }
+  & .letters {
+    fill: var(--bone); font: 21px var(--ustav); text-anchor: middle;
+    & text { cursor: pointer; transition: fill 0.18s, filter 0.18s; }
+    & text.lit { fill: var(--gold); filter: drop-shadow(0 0 6px rgba(207, 181, 59, 0.7)); }
+  }
 }
-.analav .cross { fill: none; stroke: var(--bone); stroke-width: 4; stroke-linecap: square; filter: drop-shadow(0 0 5px rgba(232, 226, 210, 0.35)); }
-.analav .cross .eye { fill: var(--bone); stroke: none; }
-.analav .arms { stroke: var(--ash); stroke-width: 2; fill: var(--ash); }
-.analav .letters { fill: var(--bone); font: 21px var(--ustav); text-anchor: middle; }
-
-.rope {
-  text-align: center;
-  color: var(--iron);
-  white-space: nowrap;
-  overflow: hidden;
-  margin: 6px 0 4px;
-}
-
-/* ── tables ─────────────────────────────────────────────────────────── */
+.rope { text-align: center; color: var(--iron); white-space: nowrap; overflow: hidden; margin: 6px 0 4px; }
 
 .scroll-x { overflow-x: auto; margin: 0 0 14px; }
-
 table { border-collapse: collapse; width: 100%; font-size: 14px; }
 caption { caption-side: top; text-align: left; color: var(--dust); padding-bottom: 6px; }
 th, td { padding: 5px 10px; border: 1px solid var(--iron); text-align: left; white-space: nowrap; }
 thead th { color: var(--bone); background: var(--iron); }
 tbody th { color: var(--dust); font-weight: 400; }
-td { color: var(--ash); }
-/* ── inputs ─────────────────────────────────────────────────────────── */
 
-input,
-textarea {
-  font: 700 15px/1.5 var(--mono);
-  color: var(--bone);
-  background: var(--soot);
-  border: 1px solid var(--iron);
-  border-radius: 0;
-  padding: 6px 9px;
+/* ── inputs, chips, REPL & terminal ─────────────────────────────────── */
+
+input, textarea {
+  font: 700 15px/1.5 var(--mono); color: var(--bone); background: var(--soot);
+  border: 1px solid var(--iron); border-radius: 0; padding: 6px 9px;
+  &:focus { outline: none; border-color: var(--bone); }
 }
-input:focus,
-textarea:focus { outline: none; border-color: var(--bone); }
 
-.chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 0 16px; }
-.chips button { text-transform: none; letter-spacing: 0; font-weight: 400; padding: 6px 9px; color: var(--dust); }
+.chips {
+  display: flex; flex-wrap: wrap; gap: 5px; margin: 0 0 16px;
+  & button { text-transform: none; letter-spacing: 0; font-weight: 400; padding: 6px 9px; color: var(--dust); }
+}
 
-/* ── repl ───────────────────────────────────────────────────────────── */
-
-.repl { border: 1px solid var(--iron); background: var(--soot); margin: 0 0 12px; }
-.repl-log { height: 260px; overflow-y: auto; padding: 10px 12px; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.repl-log .in { color: var(--dust); }
-.repl-log .in::before { content: '> '; color: var(--bone); }
-.repl-log .out { color: var(--bone); }
-.repl-log .err { color: var(--copper); }
-.repl-log .note { color: var(--dust); font-style: italic; }
-.repl-line { display: flex; align-items: stretch; border-top: 1px solid var(--iron); }
-.repl-line .prompt { padding: 7px 0 0 12px; color: var(--bone); font-weight: 700; }
-.repl-line textarea { flex: 1; min-width: 0; border: none; background: transparent; resize: none; font-weight: 400; }
-.repl-line textarea:focus { box-shadow: none; }
-.repl-line button { border: none; border-left: 1px solid var(--iron); }
-
-/* ── the terminal tab ───────────────────────────────────────────────── */
+.repl {
+  border: 1px solid var(--iron); background: var(--soot); margin: 0 0 12px;
+  & .repl-log {
+    height: 260px; overflow-y: auto; padding: 10px 12px; font-size: 14px;
+    white-space: pre-wrap; overflow-wrap: anywhere;
+    & .in { color: var(--dust); &::before { content: '> '; color: var(--bone); } }
+    & .out {
+      color: var(--bone); cursor: pointer;
+      &:hover { background: rgba(232, 226, 210, 0.06); }
+      &.copied::after { content: '  copied'; color: var(--gold); font-size: 11px; }
+    }
+    & .err { color: var(--copper); }
+    & .note { color: var(--dust); font-style: italic; }
+  }
+  & .repl-line {
+    display: flex; align-items: stretch; border-top: 1px solid var(--iron);
+    & .prompt { padding: 7px 0 0 12px; color: var(--bone); font-weight: 700; }
+    & textarea { flex: 1; min-width: 0; border: none; background: transparent; resize: none; font-weight: 400; }
+    & button { border: none; border-left: 1px solid var(--iron); }
+  }
+}
 
 .panel.terminal { padding: 10px; }
 .terminal-note { margin: 0 4px 8px; font-size: 13px; }
-#tui {
-  display: block;
-  width: 100%;
-  height: max(420px, calc(100vh - 300px));
-  border: 1px solid var(--iron);
-  background: var(--black);
-}
+#tui { display: block; width: 100%; height: max(420px, calc(100vh - 300px)); border: 1px solid var(--iron); background: var(--black); }
 
 @media (max-width: 560px) {
   body { font-size: 14px; }
   dl { grid-template-columns: 1fr; gap: 0; }
   dd { margin-bottom: 8px; }
 }
-
 @media (prefers-reduced-motion: reduce) {
-  .logo span,
-  .panel.enter { animation: none; }
+  .logo span, .panel.enter { animation: none; }
 }
 
-/* Leave the cloth and a way back, without losing the reader's place. */
+/* ── embroidery viewing mode & overlays ─────────────────────────────── */
+
 body.watching { overflow: hidden; }
-.watching header, .watching main { visibility: hidden; }
-.watching #stitches {
-  visibility: visible;
-  position: fixed;
-  top: 12px;
-  right: 12px;
-  color: var(--bone);
-  border-color: var(--dust);
+.watching :is(header, main) { visibility: hidden; }
+.watching :is(#stitches, #ison) { visibility: visible; position: fixed; top: 12px; }
+.watching #stitches { right: 12px; color: var(--bone); border-color: var(--dust); }
+.watching #ison { left: 12px; color: var(--ash); border-color: var(--iron); }
+
+:is(#cloth-hud, #cloth-help, #cloth-inspect) {
+  display: none; position: fixed; bottom: 14px; z-index: 5;
+  font: 12px/1.55 var(--mono); background: rgba(14, 13, 12, 0.86);
+  border: 1px solid var(--iron); opacity: 0; pointer-events: none;
+  transition: opacity 0.35s ease;
 }
-.watching #ison {
-  visibility: visible;
-  position: fixed;
-  top: 12px;
-  left: 12px;
-  color: var(--ash);
-  border-color: var(--iron);
-}
-#cloth-hud,
+.watching :is(#cloth-hud, #cloth-help, #cloth-inspect) { display: block; }
+.watching :is(#cloth-hud, #cloth-help).show { opacity: 1; }
+#cloth-hud { right: 14px; color: var(--bone); letter-spacing: 0.03em; padding: 5px 10px; }
 #cloth-help {
-  display: none;
-  position: fixed;
-  z-index: 5;
-  font: 12px/1.55 var(--mono);
-  letter-spacing: 0.03em;
-  color: var(--bone);
-  background: rgba(14, 13, 12, 0.82);
-  border: 1px solid var(--iron);
-  padding: 5px 10px;
-  pointer-events: none;
-  transition: opacity 0.45s ease;
-}
-.watching #cloth-hud {
-  display: block;
-  bottom: 14px;
-  right: 14px;
-  opacity: 0;
-}
-.watching #cloth-hud.show { opacity: 1; }
-.watching #cloth-help {
-  display: block;
-  bottom: 14px;
-  left: 14px;
-  color: var(--ash);
-  opacity: 0;
-}
-.watching #cloth-help.show { opacity: 1; }
-#cloth-help kbd {
-  font: 700 11px/1 var(--mono);
-  color: var(--bone);
-  border: 1px solid var(--iron);
-  padding: 1px 4px;
-  margin-right: 3px;
+  left: 14px; color: var(--ash); padding: 5px 10px;
+  & kbd { font: 700 11px/1 var(--mono); color: var(--bone); border: 1px solid var(--iron); padding: 1px 4px; margin-right: 3px; }
 }
 #cloth-inspect {
-  display: none;
-  position: fixed;
-  z-index: 6;
-  bottom: 14px;
-  left: 14px;
-  max-width: min(360px, calc(100vw - 28px));
-  font: 12px/1.55 var(--mono);
-  color: var(--ash);
-  background: rgba(10, 9, 9, 0.90);
-  border: 1px solid var(--iron);
-  padding: 10px 12px;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.25s ease;
+  left: 14px; z-index: 6; max-width: min(360px, calc(100vw - 28px));
+  color: var(--ash); background: rgba(10, 9, 9, 0.92); padding: 10px 12px;
+  .watching &.show { opacity: 1; pointer-events: auto; }
+  & .insp-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 3px; }
+  & strong { color: var(--bone); font-size: 13px; }
+  & .insp-sub { color: var(--gold); margin-bottom: 2px; }
+  & .insp-tech { color: var(--dust); margin-bottom: 8px; }
+  & .insp-x { background: none; border: none; color: var(--dust); font: 16px/1 var(--mono); padding: 0 2px; cursor: pointer; &:hover { color: var(--bone); } }
+  & .insp-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  & :is(.insp-dst, .insp-replay) {
+    font: 700 11px/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--bone); background: var(--soot); border: 1px solid var(--dust);
+    padding: 5px 9px; cursor: pointer;
+    &:hover { border-color: var(--gold); color: var(--gold); }
+  }
 }
-.watching #cloth-inspect { display: block; }
-.watching #cloth-inspect.show { opacity: 1; pointer-events: auto; }
-#cloth-inspect .insp-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 3px;
-}
-#cloth-inspect strong { color: var(--bone); font-size: 13px; }
-#cloth-inspect .insp-sub { color: var(--gold); margin-bottom: 2px; }
-#cloth-inspect .insp-tech { color: var(--dust); margin-bottom: 8px; }
-#cloth-inspect .insp-x {
-  background: none;
-  border: none;
-  color: var(--dust);
-  font: 16px/1 var(--mono);
-  padding: 0 2px;
-  cursor: pointer;
-}
-#cloth-inspect .insp-x:hover { color: var(--bone); }
-#cloth-inspect .insp-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-#cloth-inspect .insp-dst,
-#cloth-inspect .insp-replay {
-  font: 700 11px/1 var(--mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--bone);
-  background: var(--soot);
-  border: 1px solid var(--dust);
-  padding: 5px 9px;
-  cursor: pointer;
-}
-#cloth-inspect .insp-dst:hover,
-#cloth-inspect .insp-replay:hover { border-color: var(--gold); color: var(--gold); }

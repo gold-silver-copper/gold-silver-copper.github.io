@@ -1,94 +1,123 @@
-// grift.rs: the tabs and the grift interpreter one of them talks to. The
-// embroidered cloth behind them is cloth.js. The Ruthenian tab is a site of
-// its own, Slovnik, at ./ruthenian/.
+// grift.rs: tabs, interactive analav, executable Grift WASM REPL, and ison
+// audio + sewing Foley. The embroidered cloth behind them is cloth.js.
+// The Ruthenian tab is a site of its own, Slovnik, at ./ruthenian/.
 
 import { startCloth } from './cloth.js?v=9';
 
 const TABS = ['home', 'grift', 'linguistics', 'ratatui'];
-// Which cloth each tab hangs. 2 is Slovnik's, at ./ruthenian/.
 const CLOTH = { home: 0, grift: 1, linguistics: 3, ratatui: 4 };
-
-// ═══════════════════════════════════════════════════════════════════════
-// Tabs. The address's fragment says which one is open.
-// ═══════════════════════════════════════════════════════════════════════
-
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const opened = new Set();
 const onFirstOpen = {};
 
+// ── Tabs (hash-routed, ViewTransition-enhanced, zero forced reflow) ────
 function startTabs(setPart) {
-  const links = [...document.querySelectorAll('nav a[data-tab]')];
-
-  const show = (name) => {
+  const links = $$('nav a[data-tab]');
+  const apply = (name) => {
     for (const tab of TABS) {
-      const panel = document.getElementById(tab);
-      panel.hidden = tab !== name;
-      panel.classList.remove('enter');
+      const el = document.getElementById(tab);
+      el.hidden = tab !== name;
+      el.classList.toggle('enter', tab === name);
     }
-    const panel = document.getElementById(name);
-    void panel.offsetWidth; // so the arrival plays again
-    panel.classList.add('enter');
     for (const link of links) {
       if (link.dataset.tab === name) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
     }
     setPart(CLOTH[name]);
-    if (!opened.has(name)) {
-      opened.add(name);
-      onFirstOpen[name]?.();
-    }
+    if (!opened.has(name)) { opened.add(name); onFirstOpen[name]?.(); }
   };
-
+  const show = (name) => {
+    if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      document.startViewTransition(() => apply(name));
+    } else apply(name);
+  };
   const fromAddress = () => {
-    const name = window.location.hash.slice(1);
-    // The Ruthenian tab used to be a panel here; old links follow it.
-    if (name === 'ruthenian') {
-      window.location.replace('./ruthenian/');
-      return;
-    }
+    const raw = location.hash.slice(1);
+    const name = raw.split('?')[0];
+    if (name === 'ruthenian') { location.replace('./ruthenian/'); return; }
     show(TABS.includes(name) ? name : 'home');
   };
-  window.addEventListener('hashchange', () => {
-    fromAddress();
-    window.scrollTo(0, 0);
-  });
+  addEventListener('hashchange', () => { fromAddress(); scrollTo(0, 0); });
   fromAddress();
 }
 
-// ═══════════════════════════════════════════════════════════════════════
-// The grift REPL. The interpreter runs in a worker; one that does not answer
-// in time is ended and replaced, which is the only way to stop it.
-// ═══════════════════════════════════════════════════════════════════════
+// ── Interactive Home Analav cross <-> legend cross-highlighting ────────
+function wireAnalav() {
+  const home = document.getElementById('home');
+  if (!home) return;
+  let active = null;
+  const set = (key) => {
+    if (key === active) return;
+    active = key;
+    for (const el of $$('[data-m]', home)) el.classList.toggle('lit', !!key && el.dataset.m === key);
+  };
+  home.addEventListener('pointerover', (e) => { const m = e.target.closest?.('[data-m]'); if (m) set(m.dataset.m); });
+  home.addEventListener('pointerout', (e) => { if (e.target.closest?.('[data-m]') && !e.relatedTarget?.closest?.('[data-m]')) set(null); });
+  home.addEventListener('click', (e) => { const m = e.target.closest?.('[data-m]'); if (m) set(active === m.dataset.m ? null : m.dataset.m); });
+}
 
+// ── S-expression syntax coloring (pure DOM nodes, zero innerHTML) ──────
+const LISP_TOK = /(;[^\n]*)|("(?:\\.|[^"\\])*")|(\#\[[^\]]*\]|\#ignore|\#inert|\#[tf]\b)|(-?\d+(?:\.\d+)?(?=\s|[()[\]]|$))|([()])|([^\s()";]+)/g;
+function colorLisp(text) {
+  const frag = document.createDocumentFragment();
+  let last = 0;
+  for (const m of text.matchAll(LISP_TOK)) {
+    if (m.index > last) frag.append(text.slice(last, m.index));
+    const span = document.createElement('span');
+    span.textContent = m[0];
+    span.className = m[1] ? 'cm' : m[2] ? 'st' : (m[3] || m[4]) ? 'nu' : m[5] ? 'pn'
+      : (/[!?]$/.test(m[6]) || m[6] === 'built-in-names') ? 'op' : 'sy';
+    frag.append(span);
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) frag.append(text.slice(last));
+  return frag;
+}
+
+function parenDepth(src) {
+  let d = 0, inStr = false;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (inStr) { if (c === '\\') i++; else if (c === '"') inStr = false; }
+    else if (c === ';') break;
+    else if (c === '"') inStr = true;
+    else if (c === '(') d++;
+    else if (c === ')') d--;
+  }
+  return d;
+}
+
+// ── Grift WASM REPL + live clickable documentation notebook ────────────
 function startRepl(onResult) {
-  const PATIENCE = 5000;
-  const log = document.getElementById('repl-log');
-  const form = document.getElementById('repl-form');
-  const input = document.getElementById('repl-input');
-  const history = [];
-  let place = 0;
-  let worker = null;
-  let asked = 0;
-  let waiting = null; // { id, timer } of the evaluation in progress
+  const PATIENCE = 5000, STORE = 'grift-repl-history';
+  const log = $('#repl-log'), form = $('#repl-form'), input = $('#repl-input');
+  let history = [];
+  try { history = JSON.parse(localStorage.getItem(STORE) || '[]').slice(-60); } catch {}
+  let place = history.length, worker = null, asked = 0, waiting = null;
   const queue = [];
 
   const say = (kind, text) => {
     const line = document.createElement('div');
     line.className = kind;
-    line.textContent = text;
+    if (kind === 'in' || kind === 'out') line.append(colorLisp(text));
+    else line.textContent = text;
+    if (kind === 'out') {
+      line.title = 'Click to copy output';
+      line.addEventListener('click', () => navigator.clipboard?.writeText(text).then(() => {
+        line.classList.add('copied'); setTimeout(() => line.classList.remove('copied'), 900);
+      }));
+    }
     log.append(line);
     log.scrollTop = log.scrollHeight;
   };
 
   const next = () => {
-    if (waiting || queue.length === 0 || !worker) return;
-    const source = queue.shift();
-    const id = ++asked;
+    if (waiting || !queue.length || !worker) return;
+    const source = queue.shift(), id = ++asked;
     const timer = setTimeout(() => {
-      say('err', `interrupted: no answer in ${PATIENCE / 1000} s. The session starts again; its definitions are gone.`);
-      worker.terminate();
-      waiting = null;
-      queue.length = 0;
-      begin();
+      say('err', `interrupted: no answer in ${PATIENCE / 1000} s. Session restarted.`);
+      worker.terminate(); waiting = null; queue.length = 0; begin();
     }, PATIENCE);
     waiting = { id, timer };
     worker.postMessage({ id, source });
@@ -97,281 +126,224 @@ function startRepl(onResult) {
   const begin = () => {
     worker = new Worker('./grift-worker.js', { type: 'module' });
     worker.onmessage = ({ data }) => {
-      if (data.ready) {
-        say('note', 'grift 7.0.0 is ready.');
-        return;
-      }
-      if (data.fatal) {
-        say('err', `grift could not start: ${data.fatal}`);
-        return;
-      }
+      if (data.ready) { say('note', 'grift 7.0.0 is ready.'); return; }
+      if (data.fatal) { say('err', `grift could not start: ${data.fatal}`); return; }
       if (!waiting || data.id !== waiting.id) return;
-      clearTimeout(waiting.timer);
-      waiting = null;
+      clearTimeout(waiting.timer); waiting = null;
       say(data.ok ? 'out' : 'err', data.text);
       if (data.ok && onResult) onResult(data.text, say);
       next();
     };
-    worker.onerror = (event) => say('err', `grift could not start: ${event.message || 'the worker failed'}`);
+    worker.onerror = (e) => say('err', `grift could not start: ${e.message || 'the worker failed'}`);
     next();
   };
 
   const evaluate = (source) => {
     const text = source.trim();
     if (!text) return;
-    if (history[history.length - 1] !== text) history.push(text);
+    if (history.at(-1) !== text) {
+      history.push(text);
+      if (history.length > 60) history.shift();
+      try { localStorage.setItem(STORE, JSON.stringify(history)); } catch {}
+    }
     place = history.length;
     say('in', text);
     queue.push(text);
     next();
   };
 
-  const grow = () => {
-    input.rows = Math.min(8, Math.max(1, input.value.split('\n').length));
-  };
-
-  form.addEventListener('submit', (event) => {
-    event.preventDefault();
-    evaluate(input.value);
-    input.value = '';
-    grow();
-  });
+  const grow = () => { input.rows = Math.min(8, Math.max(1, input.value.split('\n').length)); };
+  form.addEventListener('submit', (e) => { e.preventDefault(); evaluate(input.value); input.value = ''; grow(); });
   input.addEventListener('input', grow);
-  input.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' && !event.shiftKey) {
-      event.preventDefault();
-      form.requestSubmit();
-    } else if (event.key === 'ArrowUp' && !input.value.includes('\n') && place > 0) {
-      event.preventDefault();
-      input.value = history[--place];
-    } else if (event.key === 'ArrowDown' && !input.value.includes('\n') && place < history.length) {
-      event.preventDefault();
-      place += 1;
-      input.value = history[place] ?? '';
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && parenDepth(input.value) <= 0) {
+      e.preventDefault(); form.requestSubmit();
+    } else if (e.key === 'ArrowUp' && !input.value.includes('\n') && place > 0) {
+      e.preventDefault(); input.value = history[--place];
+    } else if (e.key === 'ArrowDown' && !input.value.includes('\n') && place < history.length) {
+      e.preventDefault(); input.value = history[++place] ?? '';
     }
   });
-  document.getElementById('repl-examples').addEventListener('click', (event) => {
-    if (event.target instanceof HTMLButtonElement) evaluate(event.target.textContent);
+  $('#repl-examples').addEventListener('click', (e) => {
+    if (e.target instanceof HTMLButtonElement) evaluate(e.target.textContent);
   });
+
+  // Turn every code line in #grift's <pre class="runnable"> into a syntax-colored live button.
+  for (const code of $$('#grift pre.runnable code')) {
+    const lines = code.textContent.split('\n');
+    code.textContent = '';
+    for (const raw of lines) {
+      if (!raw.trim()) { code.append('\n'); continue; }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'run-line';
+      btn.append(colorLisp(raw));
+      const expr = raw.replace(/\s*;.*$/, '').trim();
+      btn.addEventListener('click', () => { evaluate(expr); log.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); });
+      code.append(btn, '\n');
+    }
+  }
 
   begin();
+  // Support shareable ?expr=... or #grift?expr=... links.
+  const q = new URLSearchParams(location.search).get('expr')
+         || new URLSearchParams(location.hash.split('?')[1] || '').get('expr');
+  if (q) evaluate(q);
 }
 
-// ═══════════════════════════════════════════════════════════════════════
-// The ison: a held drone under slow bells, as under a chant.
-// ═══════════════════════════════════════════════════════════════════════
+// ── Click-to-copy on static code blocks (#linguistics) ─────────────────
+function wireCopyBlocks() {
+  for (const pre of $$('#linguistics pre')) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'copy-btn';
+    btn.textContent = 'copy';
+    btn.addEventListener('click', () => {
+      const txt = pre.querySelector('code')?.textContent || '';
+      navigator.clipboard?.writeText(txt).then(() => {
+        btn.textContent = 'copied'; setTimeout(() => { btn.textContent = 'copy'; }, 1200);
+      });
+    });
+    pre.append(btn);
+  }
+}
 
+// ── The ison: composable Web Audio drone, Dorian bells & sewing Foley ──
 function startIson() {
-  const button = document.getElementById('ison');
-  let audio = null;
-  let bells = null;
+  const button = $('#ison');
+  let audio = null, bells = null, active = false;
 
   const build = () => {
-    const context = new AudioContext();
-    const out = context.createGain();
+    const ctx = new AudioContext();
+    const out = ctx.createGain();
     out.gain.value = 0;
-    out.connect(context.destination);
+    out.connect(ctx.destination);
 
-    // The drone: D and its fifth, each a pair of saws a few cents apart.
-    const mellow = context.createBiquadFilter();
-    mellow.type = 'lowpass';
-    mellow.frequency.value = 420;
-    mellow.Q.value = 0.7;
-    const drone = context.createGain();
-    drone.gain.value = 0.11;
+    // Composable envelope primitives eliminating repeated Web Audio boilerplate.
+    const tone = (freq, peak, dur, dest = out, type = 'sine', endFreq = 0) => {
+      const now = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(freq, now);
+      if (endFreq) o.frequency.exponentialRampToValueAtTime(endFreq, now + dur * 0.85);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(peak, now + Math.min(0.012, dur * 0.15));
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      o.connect(g).connect(dest);
+      o.start(now); o.stop(now + dur + 0.01);
+    };
+    const noiseBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.12), ctx.sampleRate);
+    for (let i = 0, ch = noiseBuf.getChannelData(0); i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+    const burst = (freq, q, ftype, peak, dur) => {
+      const now = ctx.currentTime, src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      src.buffer = noiseBuf; f.type = ftype; f.frequency.setValueAtTime(freq, now); f.Q.value = q;
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(peak, now + Math.min(0.012, dur * 0.25));
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      src.connect(f).connect(g).connect(out);
+      src.start(now); src.stop(now + dur + 0.008);
+    };
+
+    // Held drone: D and its fifth, each a detuned pair of saws with slow breathing LFO.
+    const mellow = ctx.createBiquadFilter();
+    mellow.type = 'lowpass'; mellow.frequency.value = 420; mellow.Q.value = 0.7;
+    const drone = ctx.createGain(); drone.gain.value = 0.11;
     mellow.connect(drone).connect(out);
     for (const [pitch, cents] of [[73.42, -6], [73.42, 7], [110.0, -4], [146.83, 5]]) {
-      const saw = context.createOscillator();
-      saw.type = 'sawtooth';
-      saw.frequency.value = pitch;
-      saw.detune.value = cents;
-      saw.connect(mellow);
-      saw.start();
+      const saw = ctx.createOscillator();
+      saw.type = 'sawtooth'; saw.frequency.value = pitch; saw.detune.value = cents;
+      saw.connect(mellow); saw.start();
     }
-    const breath = context.createOscillator();
-    const depth = context.createGain();
-    breath.frequency.value = 0.07;
-    depth.gain.value = 140;
-    breath.connect(depth).connect(mellow.frequency);
-    breath.start();
+    const breath = ctx.createOscillator(), depth = ctx.createGain();
+    breath.frequency.value = 0.07; depth.gain.value = 140;
+    breath.connect(depth).connect(mellow.frequency); breath.start();
 
-    // The bells ring into an echo.
-    const echo = context.createDelay(1.5);
-    echo.delayTime.value = 0.62;
-    const again = context.createGain();
-    again.gain.value = 0.42;
-    echo.connect(again).connect(echo);
-    echo.connect(out);
-
-    const SCALE = [293.66, 329.63, 349.23, 392.0, 440.0, 523.25, 587.33]; // D dorian without its sixth
+    // Dorian sanctuary bells into a warm feedback echo.
+    const echo = ctx.createDelay(1.5), again = ctx.createGain();
+    echo.delayTime.value = 0.62; again.gain.value = 0.42;
+    echo.connect(again).connect(echo); echo.connect(out);
+    const bellBus = ctx.createGain(); bellBus.connect(out); bellBus.connect(echo);
+    const SCALE = [293.66, 329.63, 349.23, 392.0, 440.0, 523.25, 587.33];
     let step = 0;
     const strike = () => {
       step = Math.max(0, Math.min(SCALE.length - 1, step + Math.floor(Math.random() * 5) - 2));
-      const now = context.currentTime;
-      for (const [ratio, loud, lasts] of [[1, 0.09, 3.2], [2.76, 0.03, 1.4], [5.4, 0.012, 0.6]]) {
-        const tone = context.createOscillator();
-        const swell = context.createGain();
-        tone.frequency.value = SCALE[step] * ratio;
-        swell.gain.setValueAtTime(loud, now);
-        swell.gain.exponentialRampToValueAtTime(0.0001, now + lasts);
-        tone.connect(swell);
-        swell.connect(out);
-        swell.connect(echo);
-        tone.start(now);
-        tone.stop(now + lasts);
+      for (const [ratio, loud, lasts] of [[1, 0.085, 3.4], [1.5, 0.014, 2.2], [2.76, 0.028, 1.4], [5.4, 0.011, 0.6]]) {
+        tone(SCALE[step] * ratio, loud, lasts, bellBus);
       }
     };
-    // Precomputed short white-noise buffer for subtle mechanical sewing Foley.
-    const noiseBuf = context.createBuffer(1, Math.floor(context.sampleRate * 0.12), context.sampleRate);
-    const ch = noiseBuf.getChannelData(0);
-    for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
-
-    const thump = (gainMul) => {
-      const now = context.currentTime;
-      const osc = context.createOscillator();
-      const g = context.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(118, now);
-      osc.frequency.exponentialRampToValueAtTime(52, now + 0.032);
-      g.gain.setValueAtTime(0.055 * gainMul, now);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.038);
-      osc.connect(g).connect(out);
-      osc.start(now);
-      osc.stop(now + 0.04);
+    const thump = (g) => tone(118, 0.055 * g, 0.038, out, 'sine', 52);
+    const snip = (g) => burst(6400, 0.7, 'highpass', 0.042 * g, 0.018);
+    const drawSilk = (style, g) => {
+      const isLinen = style === 1, isMetal = style === 2 || style === 3, isBullion = style === 3;
+      burst(isMetal ? 4200 : isLinen ? 1450 : 2450, isMetal ? 4.6 : isLinen ? 1.15 : 2.6, 'bandpass',
+        (isMetal ? 0.025 : isLinen ? 0.020 : 0.022) * g, isLinen ? 0.068 : 0.055);
+      if (isBullion) tone(3120 + Math.random() * 240, 0.008 * g, 0.048);
     };
-
-    const drawSilk = (style, gainMul) => {
-      const now = context.currentTime;
-      const isLinen = style === 1, isMetal = style >= 2, isBullion = style >= 3;
-      const src = context.createBufferSource();
-      src.buffer = noiseBuf;
-      const flt = context.createBiquadFilter();
-      flt.type = 'bandpass';
-      flt.frequency.setValueAtTime(isMetal ? 4200 : (isLinen ? 1450 : 2450), now);
-      flt.Q.value = isMetal ? 4.6 : (isLinen ? 1.15 : 2.6);
-      const dur = isLinen ? 0.068 : 0.055;
-      const g = context.createGain();
-      g.gain.setValueAtTime(0.0001, now);
-      g.gain.linearRampToValueAtTime((isMetal ? 0.025 : (isLinen ? 0.020 : 0.022)) * gainMul, now + 0.012);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-      src.connect(flt).connect(g).connect(out);
-      src.start(now);
-      src.stop(now + dur + 0.006);
-      if (isBullion) {
-        const ring = context.createOscillator();
-        const rg = context.createGain();
-        ring.type = 'sine';
-        ring.frequency.setValueAtTime(3120 + Math.random() * 240, now);
-        rg.gain.setValueAtTime(0.0001, now);
-        rg.gain.linearRampToValueAtTime(0.008 * gainMul, now + 0.006);
-        rg.gain.exponentialRampToValueAtTime(0.0001, now + 0.048);
-        ring.connect(rg).connect(out);
-        ring.start(now);
-        ring.stop(now + 0.052);
-      }
-    };
-
-    const snip = (gainMul) => {
-      const now = context.currentTime;
-      const src = context.createBufferSource();
-      src.buffer = noiseBuf;
-      const flt = context.createBiquadFilter();
-      flt.type = 'highpass';
-      flt.frequency.value = 6400;
-      const g = context.createGain();
-      g.gain.setValueAtTime(0.042 * gainMul, now);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.018);
-      src.connect(flt).connect(g).connect(out);
-      src.start(now);
-      src.stop(now + 0.022);
-    };
-
-    return { context, out, strike, thump, drawSilk, snip };
+    return { ctx, out, strike, thump, drawSilk, snip };
   };
 
-  let active = false;
-  button.addEventListener('click', () => {
-    const on = button.getAttribute('aria-pressed') !== 'true';
-    active = on;
-    button.setAttribute('aria-pressed', String(on));
+  const setRunning = (on) => {
     if (on) {
       audio ??= build();
-      audio.context.resume();
-      audio.out.gain.setTargetAtTime(0.6, audio.context.currentTime, 0.8);
+      audio.ctx.resume();
+      audio.out.gain.setTargetAtTime(0.6, audio.ctx.currentTime, 0.8);
       audio.strike();
+      clearInterval(bells);
       bells = setInterval(audio.strike, 2600);
     } else if (audio) {
       clearInterval(bells);
-      audio.out.gain.setTargetAtTime(0, audio.context.currentTime, 0.3);
+      audio.out.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.25);
     }
+  };
+  button.addEventListener('click', () => {
+    active = button.getAttribute('aria-pressed') !== 'true';
+    button.setAttribute('aria-pressed', String(active));
+    setRunning(active);
   });
+  // Duck cleanly when switching browser tabs instead of playing in the background.
+  document.addEventListener('visibilitychange', () => { if (active) setRunning(!document.hidden); });
 
-  // Procedural mechanical sewing Foley coupled to the active hoop's stitch phase.
   let prevIdx = -1, prevPhase = 0, prevFinished = false, prevSeed = -1, lastFoley = 0;
   return {
     onStitch(info, isWatching) {
-      if (!active || !audio || audio.context.state !== 'running') return;
-      const now = performance.now();
-      const gainMul = isWatching ? 1.0 : 0.25;
+      if (!active || document.hidden || !audio || audio.ctx.state !== 'running') return;
+      const now = performance.now(), gainMul = isWatching ? 1.0 : 0.25;
       if (info.seed !== prevSeed) {
-        prevSeed = info.seed;
-        prevIdx = info.index;
-        prevPhase = info.needle ? info.needle.phase : 0;
-        prevFinished = info.finished;
-        return;
+        prevSeed = info.seed; prevIdx = info.index; prevPhase = info.needle?.phase || 0; prevFinished = info.finished; return;
       }
-      if (info.finished && !prevFinished) {
-        prevFinished = true;
-        audio.strike();
-        return;
-      }
+      if (info.finished && !prevFinished) { prevFinished = true; audio.strike(); return; }
       prevFinished = info.finished;
       const n = info.needle;
       if (!n) return;
       const spd = Math.max(1, info.speed || 1);
       const minGap = Math.max(46, 84 - 11 * Math.log2(spd));
       const spdGain = gainMul / (1 + 0.14 * Math.log2(spd));
-      if (now - lastFoley < minGap) {
-        prevIdx = n.index;
-        prevPhase = n.phase;
-        return;
+      if (now - lastFoley >= minGap) {
+        if (n.index !== prevIdx) { (n.isJump ? audio.snip : audio.thump)(spdGain); lastFoley = now; }
+        else if (!n.isJump && prevPhase < 0.14 && n.phase >= 0.14) { audio.thump(spdGain); lastFoley = now; }
+        else if (!n.isJump && prevPhase < 0.58 && n.phase >= 0.58) { audio.drawSilk(n.style | 0, spdGain); lastFoley = now; }
       }
-      if (n.index !== prevIdx) {
-        if (n.isJump) audio.snip(spdGain);
-        else audio.thump(spdGain);
-        lastFoley = now;
-      } else if (!n.isJump) {
-        if (prevPhase < 0.14 && n.phase >= 0.14) {
-          audio.thump(spdGain);
-          lastFoley = now;
-        } else if (prevPhase < 0.58 && n.phase >= 0.58) {
-          audio.drawSilk(n.style | 0, spdGain);
-          lastFoley = now;
-        }
-      }
-      prevIdx = n.index;
-      prevPhase = n.phase;
+      prevIdx = n.index; prevPhase = n.phase;
     },
   };
 }
 
-// ═══════════════════════════════════════════════════════════════════════
-
+// ── Boot ───────────────────────────────────────────────────────────────
+onFirstOpen.home = wireAnalav;
 onFirstOpen.grift = () => startRepl((text, say) => {
   const sewn = setPart.sewSexpr?.(text);
   if (sewn) say('note', `sewn onto the robe (${sewn.stitches.toLocaleString()} stitches) — click Embroidery to watch or download .dst.`);
 });
-onFirstOpen.ratatui = () => {
-  const terminal = document.getElementById('tui');
-  terminal.src = terminal.dataset.src;
-};
+onFirstOpen.linguistics = wireCopyBlocks;
+onFirstOpen.ratatui = () => { const t = $('#tui'); t.src = t.dataset.src; };
+
+// Assign logo wave phase once via CSS variable instead of 7 nth-child rules.
+$$('.logo span').forEach((s, i) => s.style.setProperty('--i', i));
 
 const foley = startIson();
 const setPart = startCloth(foley);
 startTabs(setPart);
 
-// The old site kept itself in a service worker's cache. This one does not
-// need one, so the old worker and its caches go.
+// Unregister legacy service worker and caches from the old site.
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.getRegistrations().then((all) => all.forEach((one) => one.unregister()));
   if ('caches' in window) caches.keys().then((keys) => keys.forEach((key) => caches.delete(key)));

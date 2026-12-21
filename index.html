@@ -11,14 +11,14 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <link rel="stylesheet" href="./site.css?v=9" />
+    <link rel="stylesheet" href="./site.css?v=10" />
     <title>GRIFT.RS – gold silver copper</title>
   </head>
   <body>
     <canvas id="fx" aria-hidden="true"></canvas>
     <header>
       <h1 class="logo" aria-label="GRIFT.RS">
-        <span>G</span><span>R</span><span>I</span><span>F</span><span>T</span><span>.</span><span>R</span><span>S</span>
+        <span>G</span><span>R</span><span>I</span><span>F</span><span>T</span><span class="dot">.</span><span>R</span><span>S</span>
       </h1>
       <p class="metals">
         <span class="gold">gold</span> · <span class="silver">silver</span> ·
@@ -56,19 +56,13 @@
             <rect x="211" y="121" width="10" height="10" />
           </g>
           <g class="letters">
-            <text x="100" y="40">ЦРЬ</text>
-            <text x="200" y="40">СЛВЫ</text>
-            <text x="64" y="100">ІС</text>
-            <text x="236" y="100">ХС</text>
-            <text x="64" y="150">К</text>
-            <text x="236" y="150">Т</text>
-            <text x="122" y="150">НИ</text>
-            <text x="178" y="150">КА</text>
-            <text x="50" y="290">МЛ</text>
-            <text x="250" y="290">РБ</text>
-            <text x="107" y="282">Г</text>
-            <text x="193" y="282">Г</text>
-            <text x="150" y="328">Г А</text>
+            <text x="100" y="40" data-m="cs">ЦРЬ</text><text x="200" y="40" data-m="cs">СЛВЫ</text>
+            <text x="64" y="100" data-m="ic">ІС</text><text x="236" y="100" data-m="ic">ХС</text>
+            <text x="64" y="150" data-m="kt">К</text><text x="236" y="150" data-m="kt">Т</text>
+            <text x="122" y="150" data-m="nk">НИ</text><text x="178" y="150" data-m="nk">КА</text>
+            <text x="50" y="290" data-m="ml">МЛ</text><text x="250" y="290" data-m="ml">РБ</text>
+            <text x="107" y="282" data-m="gg">Г</text><text x="193" y="282" data-m="gg">Г</text>
+            <text x="150" y="328" data-m="ga">Г А</text>
           </g>
         </svg>
         <div class="rope" aria-hidden="true">─•─•─•─•─╬─•─•─•─•─</div>
@@ -98,20 +92,13 @@
           The letters sewn around the cross are abbreviations:
         </p>
         <dl class="legend">
-          <dt>ЦРЬ СЛВЫ</dt>
-          <dd>King of Glory</dd>
-          <dt>ІС ХС</dt>
-          <dd>Jesus Christ</dd>
-          <dt>НИ КА</dt>
-          <dd>conquers</dd>
-          <dt>К · Т</dt>
-          <dd>the spear and the reed</dd>
-          <dt>МЛ РБ</dt>
-          <dd>the place of the skull became paradise</dd>
-          <dt>Г Г</dt>
-          <dd>Mount Golgotha</dd>
-          <dt>Г А</dt>
-          <dd>the head of Adam</dd>
+          <dt data-m="cs">ЦРЬ СЛВЫ</dt><dd data-m="cs">King of Glory</dd>
+          <dt data-m="ic">ІС ХС</dt><dd data-m="ic">Jesus Christ</dd>
+          <dt data-m="nk">НИ КА</dt><dd data-m="nk">conquers</dd>
+          <dt data-m="kt">К · Т</dt><dd data-m="kt">the spear and the reed</dd>
+          <dt data-m="ml">МЛ РБ</dt><dd data-m="ml">the place of the skull became paradise</dd>
+          <dt data-m="gg">Г Г</dt><dd data-m="gg">Mount Golgotha</dd>
+          <dt data-m="ga">Г А</dt><dd data-m="ga">the head of Adam</dd>
         </dl>
 
         <h2>Games and demos</h2>
@@ -169,28 +156,21 @@
           </form>
         </div>
         <div class="chips" id="repl-examples" aria-label="Examples">
-          <button type="button">(add 1 2)</button>
-          <button type="button">(define! quote! (vau! (x) #ignore x))</button>
-          <button type="button">(quote! (add 1 2))</button>
-          <button type="button">(define! square (lambda! (x) (multiply x x)))</button>
-          <button type="button">(map square (list 1 2 3))</button>
-          <button type="button">square</button>
-          <button type="button">(let! ((x 2) ((y z) (list 3 x))) (add x (multiply y z)))</button>
-          <button type="button">(sort (list 3 1 2) less-than?)</button>
-          <button type="button">(catch! (first 1) e (evaluate-in! kind e))</button>
           <button type="button">built-in-names</button>
           <button type="button">(list "embroidery" (list "braid" 200 300 124 2) (list "interlace" 200 300 84 4 0) (list "cross" 200 300 66 11 0) (list "knot" 200 300 8 3) (list "text" "ІС ХС" 200 458 28))</button>
           <button type="button">(cons "embroidery" (map (lambda! (k) (list "star" 200 (add 165 (multiply k 68)) 44 8 2)) (list 0 1 2 3 4)))</button>
         </div>
 
-        <h2>Operands arrive unevaluated</h2>
-<pre><code>(define! quote! (vau! (x) #ignore x))       ; operands arrive unevaluated
+        <h2>Operands arrive unevaluated <span class="hint">(click any line to run)</span></h2>
+<pre class="runnable"><code>(define! quote! (vau! (x) #ignore x))       ; operands arrive unevaluated
 (quote! (add 1 2))                          ; =&gt; (add 1 2)
 
 (define! square (lambda! (x) (multiply x x)))  ; lambda! = wrap of a vau!
 (map square (list 1 2 3))                   ; =&gt; (1 4 9)
 square                                      ; =&gt; #[applicative #[operative (x) #ignore (multiply x x)]]
 
+(let! ((x 2) ((y z) (list 3 x))) (add x (multiply y z)))
+(sort (list 3 1 2) less-than?)
 (define! here (current-context))            ; contexts are values
 (evaluate (quote! (add 1 2)) here)          ; evaluate needs a context
 (catch! (first 1) e (evaluate-in! kind e))  ; =&gt; type-error; e binds kind, values, trace</code></pre>
@@ -293,6 +273,6 @@ for c in Noun::new("бокр").candidates((Case::Accusative, Number::Singular)) 
       </section>
     </main>
 
-    <script type="module" src="./site.js?v=9"></script>
+    <script type="module" src="./site.js?v=10"></script>
   </body>
 </html>
