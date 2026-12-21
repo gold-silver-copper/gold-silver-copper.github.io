@@ -11,7 +11,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <link rel="stylesheet" href="./site.css?v=11" />
+    <link rel="stylesheet" href="./site.css?v=12" />
     <title>GRIFT.RS – gold silver copper</title>
   </head>
   <body>
@@ -31,6 +31,7 @@
         <a href="#linguistics" data-tab="linguistics">Linguistics</a>
         <a href="#ratatui" data-tab="ratatui">Ratatui</a>
         <button type="button" id="stitches" aria-pressed="false" hidden>Embroidery</button>
+        <button type="button" id="lang-btn" title="Live ruthenian-ast WASM: English / Rusinskyj (S1) / Русински (S1a)">Русински</button>
         <button type="button" id="ison" aria-pressed="false" title="A drone and bells, made in your browser">♪ ison</button>
       </nav>
     </header>
@@ -236,8 +237,17 @@ for c in Noun::new("бокр").candidates((Case::Accusative, Number::Singular)) 
           <li><a href="https://github.com/gold-silver-copper/church-slavonic">church-slavonic</a> Church Slavonic morphology in Rust: a curated lexicon, a paradigm generator and an analyzer for Old Church Slavonic and the Synodal print, accents and typography included.</li>
           <li><a href="https://github.com/gold-silver-copper/interslavic">interslavic</a> A fast Rust inflection library for Interslavic.</li>
           <li><a href="https://github.com/gold-silver-copper/Slovowiki">Slovowiki</a> An evidence-based Interslavic candidate-generation engine with a reproducible accuracy benchmark against the official dictionary, and a Proto-Slavic rule engine.</li>
-          <li><a href="https://github.com/gold-silver-copper/ruthenian">ruthenian</a> See the <a href="./ruthenian/">Ruthenian</a> tab.</li>
+          <li><a href="https://github.com/gold-silver-copper/ruthenian">ruthenian</a> See the <a href="./ruthenian/">Ruthenian</a> tab and the live <a href="./ruthenian/#/Osobnoje:Sintaksis">AST &amp; Meter Studio</a>.</li>
         </ul>
+
+        <div class="ast-box">
+          <div class="ast-bar">
+            <strong>ruthenian-ast</strong>
+            <span class="dim">typed syntax trees realized live by <code>slovnik_wasm.wasm</code></span>
+            <button type="button" id="ast-load">Load live specimens</button>
+          </div>
+          <div id="ast-list"></div>
+        </div>
 
         <h2>Sound and form</h2>
         <ul class="works">
@@ -273,6 +283,6 @@ for c in Noun::new("бокр").candidates((Case::Accusative, Number::Singular)) 
       </section>
     </main>
 
-    <script type="module" src="./site.js?v=11"></script>
+    <script type="module" src="./site.js?v=12"></script>
   </body>
 </html>

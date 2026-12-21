@@ -4,11 +4,11 @@
 // of the site, such as /ruthenian/, hang the same cloth.
 
 const still = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-import { GLYPHS } from './glyphs.js?v=10';
-import { chalkBoard } from './chalk.js?v=10';
-import { punchGrammar, TRADITION_NAMES } from './grammar.js?v=10';
-import { CORPUS } from './corpus.js?v=10';
-import { encodeDST } from './dst.js?v=10';
+import { GLYPHS } from './glyphs.js?v=12';
+import { chalkBoard } from './chalk.js?v=12';
+import { punchGrammar, TRADITION_NAMES } from './grammar.js?v=12';
+import { CORPUS } from './corpus.js?v=12';
+import { encodeDST } from './dst.js?v=12';
 
 // ═══════════════════════════════════════════════════════════════════════
 // The cloth: a stitch planner and a few fragment shaders that embroider an endless great-schema

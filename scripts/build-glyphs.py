@@ -129,8 +129,8 @@ PRAYERS = [
     ],
 ]
 
-# Extra liturgical characters & full Church Slavonic uppercase set for Vyaz & monograms.
-EXTRA_CHARS = "☦✝·АБВГДЕЖЅЗИІКЛМНОПРСТУФХѠЦЧШЩЪЫЬѢЮѦѨѬѮѰѲѴ"
+# Extra liturgical characters & full Church Slavonic + Ruthenian Cyrillic uppercase set.
+EXTRA_CHARS = "☦✝·АБВГДЕЁЖЅЗИІЇЙКЛМНОПРСТУФХѠЦЧШЩЪЫЬѢЭЄЮЯѦѨѬѮѰѲѴҐ"
 
 
 class FT_Vector(ctypes.Structure):

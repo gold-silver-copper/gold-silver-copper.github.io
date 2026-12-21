@@ -300,3 +300,17 @@ body.watching { overflow: hidden; }
   & a { display: inline-block; margin-top: 3px; font-size: 11px; color: var(--gold); }
 }
 .ast-w { border-bottom: 1px dotted rgba(207, 181, 59, 0.45); cursor: pointer; &:hover { color: var(--gold); } }
+.ast-box {
+  margin: 0 0 18px; padding: 10px 12px; background: var(--soot); border: 1px solid var(--iron);
+  & .ast-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  & .ast-bar strong { color: var(--gold); }
+  & button {
+    margin-left: auto; font: 700 11px/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--bone); background: var(--black); border: 1px solid var(--dust); padding: 5px 9px; cursor: pointer;
+    &:hover { border-color: var(--gold); color: var(--gold); }
+  }
+  & .ast-item { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--iron); }
+  & .ast-head { display: flex; align-items: center; gap: 10px; margin-bottom: 3px; & strong { color: var(--bone); font-size: 13px; } }
+  & .ast-plain { color: var(--bone); font-size: 14px; }
+  & .ast-cyr { color: var(--dust); font-size: 13px; margin-top: 2px; }
+}

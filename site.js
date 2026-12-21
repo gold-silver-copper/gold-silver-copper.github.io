@@ -2,7 +2,7 @@
 // audio + sewing Foley. The embroidered cloth behind them is cloth.js.
 // The Ruthenian tab is a site of its own, Slovnik, at ./ruthenian/.
 
-import { startCloth } from './cloth.js?v=10';
+import { startCloth } from './cloth.js?v=12';
 
 const TABS = ['home', 'grift', 'linguistics', 'ratatui'];
 const CLOTH = { home: 0, grift: 1, linguistics: 3, ratatui: 4 };
@@ -412,7 +412,7 @@ function createLangBridge(setPart) {
     }
     if (d.slug) {
       const a = document.createElement('a');
-      a.href = `./ruthenian/#${encodeURIComponent(d.slug)}`;
+      a.href = `./ruthenian/#/slovo/${encodeURIComponent(d.slug)}`;
       a.textContent = 'Open in Slovnik →';
       pop.append(a);
     }
@@ -457,19 +457,105 @@ function createLangBridge(setPart) {
     load(bundle) {
       if (!bundle?.lang) return;
       bundles.set(bundle.lang, bundle);
-      if (!toggleBtn) {
-        toggleBtn = document.createElement('button');
-        toggleBtn.type = 'button';
-        toggleBtn.id = 'lang-toggle';
-        toggleBtn.textContent = bundle.label || bundle.lang.toUpperCase();
-        toggleBtn.addEventListener('click', () => renderLang(current === 'en' ? bundle.lang : 'en'));
-        $('nav')?.append(toggleBtn);
-      }
       if (bundle.default) renderLang(bundle.lang);
     },
     setLang: renderLang,
     setPrayers: (cycles) => setPart.setPrayers?.(cycles),
   };
+
+  // Lazy-wired live slovnik_wasm.wasm cycle: English -> Rusinskyj (S1) -> Русински (S1a) -> English.
+  let wasmMod = null, wasmClient = null, modeIdx = 0;
+  const MODES = [
+    { code: 'en', btn: 'Русински' },
+    { code: 'qru', btn: 'Кириллица', register: 'Plain', script: 'Latin' },
+    { code: 'qru-cyrl', btn: 'English', register: 'Liturgical', script: 'Cyrillic' },
+  ];
+  const getWasm = async () => {
+    if (!wasmMod) wasmMod = await import('./ruthenian-site.js?v=12');
+    if (!wasmClient) wasmClient = wasmMod.createSlovnikWasm('./ruthenian/wasm/slovnik_wasm.wasm');
+    return { mod: wasmMod, wasm: wasmClient };
+  };
+  const langBtn = $('#lang-btn');
+  const applyMode = async (idx) => {
+    modeIdx = idx % MODES.length;
+    const m = MODES[modeIdx];
+    if (m.code === 'en') {
+      renderLang('en');
+      if (langBtn) { langBtn.textContent = m.btn; langBtn.removeAttribute('aria-pressed'); }
+      return;
+    }
+    if (langBtn) { langBtn.textContent = '…'; langBtn.disabled = true; }
+    try {
+      if (!bundles.has(m.code)) {
+        const { mod, wasm } = await getWasm();
+        const b = await mod.buildRuthenianBundle(wasm, { register: m.register, script: m.script });
+        bundles.set(m.code, b);
+      }
+      renderLang(m.code);
+      if (langBtn) { langBtn.textContent = m.btn; langBtn.setAttribute('aria-pressed', 'true'); }
+    } catch (e) {
+      modeIdx = 0;
+      if (langBtn) { langBtn.textContent = 'Русински'; langBtn.title = `WASM unavailable: ${e.message}`; }
+    } finally {
+      if (langBtn) langBtn.disabled = false;
+    }
+  };
+  langBtn?.addEventListener('click', () => applyMode(modeIdx + 1));
+  const initLang = new URLSearchParams(location.search).get('lang');
+  if (initLang === 'qru') applyMode(1);
+  else if (initLang === 'qru-cyrl') applyMode(2);
+
+  // Live ruthenian-ast Showcase loader inside #linguistics.
+  const astBtn = $('#ast-load'), astList = $('#ast-list');
+  astBtn?.addEventListener('click', async () => {
+    astBtn.disabled = true;
+    astBtn.textContent = 'Loading WASM…';
+    try {
+      const { wasm } = await getWasm();
+      const items = await wasm.call('ast_showcase', {});
+      astList.textContent = '';
+      for (const it of items) {
+        const row = document.createElement('div');
+        row.className = 'ast-item';
+        const head = document.createElement('div');
+        head.className = 'ast-head';
+        const strong = document.createElement('strong');
+        strong.textContent = it.title_qru;
+        const sewBtn = document.createElement('button');
+        sewBtn.type = 'button';
+        sewBtn.textContent = 'Sew onto cloth';
+        sewBtn.addEventListener('click', () => {
+          setPart.setPrayers?.([[it.liturgical.surface.toUpperCase()]]);
+          sewBtn.textContent = 'Sewing!';
+          setTimeout(() => { sewBtn.textContent = 'Sew onto cloth'; }, 1400);
+        });
+        head.append(strong, sewBtn);
+        const plain = document.createElement('div');
+        plain.className = 'ast-plain';
+        for (const t of it.plain.tokens) {
+          const sp = document.createElement('span');
+          sp.className = 'ast-w';
+          sp.textContent = t.surface;
+          sp.dataset.lemma = t.lemma;
+          sp.dataset.pos = t.pos;
+          sp.dataset.morph = [t.case, t.number, t.gender, t.role ? `role:${t.role}` : null].filter(Boolean).join(' · ');
+          sp.dataset.gloss = `ast: ${t.ast_path}`;
+          sp.dataset.slug = t.lemma;
+          plain.append(sp, ' ');
+        }
+        const cyr = document.createElement('div');
+        cyr.className = 'ast-cyr';
+        cyr.textContent = `${it.liturgical.surface}${it.metered ? `  ·  iamb: ${it.metered.realized.surface}` : ''}`;
+        row.append(head, plain, cyr);
+        astList.append(row);
+      }
+      astBtn.textContent = 'Loaded (4 verified ASTs)';
+    } catch (e) {
+      astBtn.disabled = false;
+      astBtn.textContent = `Error: ${e.message}`;
+    }
+  });
+
   return api;
 }
 
