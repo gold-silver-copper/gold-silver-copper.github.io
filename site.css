@@ -386,3 +386,51 @@ body.watching { overflow: hidden; }
   padding: 1px 4px;
   margin-right: 3px;
 }
+#cloth-inspect {
+  display: none;
+  position: fixed;
+  z-index: 6;
+  bottom: 14px;
+  left: 14px;
+  max-width: min(360px, calc(100vw - 28px));
+  font: 12px/1.55 var(--mono);
+  color: var(--ash);
+  background: rgba(10, 9, 9, 0.90);
+  border: 1px solid var(--iron);
+  padding: 10px 12px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+.watching #cloth-inspect { display: block; }
+.watching #cloth-inspect.show { opacity: 1; pointer-events: auto; }
+#cloth-inspect .insp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 3px;
+}
+#cloth-inspect strong { color: var(--bone); font-size: 13px; }
+#cloth-inspect .insp-sub { color: var(--gold); margin-bottom: 2px; }
+#cloth-inspect .insp-tech { color: var(--dust); margin-bottom: 8px; }
+#cloth-inspect .insp-x {
+  background: none;
+  border: none;
+  color: var(--dust);
+  font: 16px/1 var(--mono);
+  padding: 0 2px;
+  cursor: pointer;
+}
+#cloth-inspect .insp-x:hover { color: var(--bone); }
+#cloth-inspect .insp-dst {
+  font: 700 11px/1 var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--bone);
+  background: var(--soot);
+  border: 1px solid var(--dust);
+  padding: 5px 9px;
+  cursor: pointer;
+}
+#cloth-inspect .insp-dst:hover { border-color: var(--gold); color: var(--gold); }

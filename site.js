@@ -2,7 +2,7 @@
 // embroidered cloth behind them is cloth.js. The Ruthenian tab is a site of
 // its own, Slovnik, at ./ruthenian/.
 
-import { startCloth } from './cloth.js';
+import { startCloth } from './cloth.js?v=5';
 
 const TABS = ['home', 'grift', 'linguistics', 'ratatui'];
 // Which cloth each tab hangs. 2 is Slovnik's, at ./ruthenian/.
@@ -239,21 +239,35 @@ function startIson() {
       osc.stop(now + 0.04);
     };
 
-    const drawSilk = (metallic, gainMul) => {
+    const drawSilk = (style, gainMul) => {
       const now = context.currentTime;
+      const isLinen = style === 1, isMetal = style >= 2, isBullion = style >= 3;
       const src = context.createBufferSource();
       src.buffer = noiseBuf;
       const flt = context.createBiquadFilter();
       flt.type = 'bandpass';
-      flt.frequency.setValueAtTime(metallic ? 4100 : 2300, now);
-      flt.Q.value = metallic ? 4.2 : 2.2;
+      flt.frequency.setValueAtTime(isMetal ? 4200 : (isLinen ? 1450 : 2450), now);
+      flt.Q.value = isMetal ? 4.6 : (isLinen ? 1.15 : 2.6);
+      const dur = isLinen ? 0.068 : 0.055;
       const g = context.createGain();
       g.gain.setValueAtTime(0.0001, now);
-      g.gain.linearRampToValueAtTime((metallic ? 0.026 : 0.022) * gainMul, now + 0.012);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
+      g.gain.linearRampToValueAtTime((isMetal ? 0.025 : (isLinen ? 0.020 : 0.022)) * gainMul, now + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
       src.connect(flt).connect(g).connect(out);
       src.start(now);
-      src.stop(now + 0.06);
+      src.stop(now + dur + 0.006);
+      if (isBullion) {
+        const ring = context.createOscillator();
+        const rg = context.createGain();
+        ring.type = 'sine';
+        ring.frequency.setValueAtTime(3120 + Math.random() * 240, now);
+        rg.gain.setValueAtTime(0.0001, now);
+        rg.gain.linearRampToValueAtTime(0.008 * gainMul, now + 0.006);
+        rg.gain.exponentialRampToValueAtTime(0.0001, now + 0.048);
+        ring.connect(rg).connect(out);
+        ring.start(now);
+        ring.stop(now + 0.052);
+      }
     };
 
     const snip = (gainMul) => {
@@ -313,21 +327,24 @@ function startIson() {
       prevFinished = info.finished;
       const n = info.needle;
       if (!n) return;
-      if (now - lastFoley < 55) {
+      const spd = Math.max(1, info.speed || 1);
+      const minGap = Math.max(46, 84 - 11 * Math.log2(spd));
+      const spdGain = gainMul / (1 + 0.14 * Math.log2(spd));
+      if (now - lastFoley < minGap) {
         prevIdx = n.index;
         prevPhase = n.phase;
         return;
       }
       if (n.index !== prevIdx) {
-        if (n.isJump) audio.snip(gainMul);
-        else audio.thump(gainMul);
+        if (n.isJump) audio.snip(spdGain);
+        else audio.thump(spdGain);
         lastFoley = now;
       } else if (!n.isJump) {
         if (prevPhase < 0.14 && n.phase >= 0.14) {
-          audio.thump(gainMul);
+          audio.thump(spdGain);
           lastFoley = now;
         } else if (prevPhase < 0.58 && n.phase >= 0.58) {
-          audio.drawSilk(n.style >= 2, gainMul);
+          audio.drawSilk(n.style | 0, spdGain);
           lastFoley = now;
         }
       }

@@ -4,11 +4,11 @@
 // of the site, such as /ruthenian/, hang the same cloth.
 
 const still = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-import { GLYPHS } from './glyphs.js';
-import { chalkBoard } from './chalk.js';
-import { punchGrammar, TRADITION_NAMES } from './grammar.js';
-import { CORPUS } from './corpus.js';
-import { encodeDST } from './dst.js';
+import { GLYPHS } from './glyphs.js?v=5';
+import { chalkBoard } from './chalk.js?v=5';
+import { punchGrammar, TRADITION_NAMES } from './grammar.js?v=5';
+import { CORPUS } from './corpus.js?v=5';
+import { encodeDST } from './dst.js?v=5';
 
 // ═══════════════════════════════════════════════════════════════════════
 // The cloth: a stitch planner and a few fragment shaders that embroider an endless great-schema
@@ -2540,14 +2540,39 @@ function pickDressing(seed, override = null) {
   return { fill: BAND_FILLS[fillIdx], thread: BAND_THREADS[threadIdx] };
 }
 
-// Punch one of the MAP-Elites curated vestment motifs from the compiled corpus.
-function punchCorpus(seed) {
-  const g = CORPUS[Math.floor(chance(seed, 0, 0, 41) * CORPUS.length)];
+// Four 6x6 macro-vestment chapters giving the infinite robe large-scale
+// liturgical rhythm when zoomed out or gliding at speed.
+const ZONE_NAMES = ['Analav', 'Polystavrion', 'Vazon', 'Psalter'];
+const ZONE_TRADITIONS = [
+  [0, 6, 7], // Analav: Liturgical Cross, Inscribed Seal, Celestial Emblem
+  [1, 4, 5], // Polystavrion: Byzantine Roundel, Sanctuary Vessel, Sacred Knotwork
+  [2, 3, 5], // Vazon: Tree of Life, Ruthenian Star, Sacred Knotwork
+  [6, 0, 4], // Psalter: Inscribed Seal, Liturgical Cross, Sanctuary Vessel
+];
+function zoneOf(x, y, part) {
+  return Math.floor(chance(Math.floor(x / 6), Math.floor(y / 6), part, 53) * 4);
+}
+
+// Punch one of the MAP-Elites curated vestment motifs from the compiled corpus,
+// with 65% affinity for the surrounding macro-vestment chapter's traditions.
+function punchCorpus(seed, zone = -1) {
+  let g;
+  if (zone >= 0 && chance(seed, zone, 0, 57) < 0.65) {
+    const allowed = ZONE_TRADITIONS[zone];
+    const want = allowed[Math.floor(chance(seed, zone, 0, 58) * allowed.length)];
+    let count = 0;
+    for (let i = 0; i < CORPUS.length; i++) if (CORPUS[i][0] === want) count++;
+    let pick = Math.floor(chance(seed, 0, 0, 41) * count);
+    for (let i = 0; i < CORPUS.length; i++) {
+      if (CORPUS[i][0] === want && pick-- === 0) { g = CORPUS[i]; break; }
+    }
+  }
+  g ??= CORPUS[Math.floor(chance(seed, 0, 0, 41) * CORPUS.length)];
   const dressing = { fill: BAND_FILLS[g[7]], thread: BAND_THREADS[g[8]] };
   const tools = stitcher(dressing);
   punchGrammar(g, tools);
   tools.tape.name = TRADITION_NAMES[g[0]];
-  tools.tape.technique = `${dressing.fill.name} in ${dressing.thread.name}, ${TRADITION_NAMES[g[0]]}`;
+  tools.tape.technique = `${dressing.fill.name} in ${dressing.thread.name}`;
   return tools.tape;
 }
 
@@ -4388,26 +4413,30 @@ function chance(x, y, part, salt) {
   return ((h ^ h >>> 16) >>> 0) / 4294967296;
 }
 // How the panel at (x, y) is laid out, for its borders and its design alike.
-// span: 1 and 2 are the lower and upper halves of a 1x2 Calvary cartouche
-// in the even columns; 3..6 are the BL, BR, TL, TR quadrants of a 2x2
-// monumental spanning icon on 2x2-aligned blocks. cut: under 0.2 the panel
-// is quartered, under 0.42 halved. motif: its design is a hoop motif
-// (corpus or punchCross), not chalked.
+// Because 6 is a multiple of 2, every 1x2 cartouche and 2x2 monument lies
+// wholly inside a single 6x6 macro-vestment zone with identical zone cadence.
 function laidOut(x, y, part) {
   let span = 0;
   const bx = Math.floor(x / 2) * 2, by = Math.floor(y / 2) * 2;
-  if (chance(bx, by, part, 29) < 0.16) {
+  const zone = zoneOf(bx, by, part);
+  const monP = zone === 1 ? 0.28 : zone === 2 ? 0.12 : zone === 3 ? 0.16 : 0.14;
+  const cartP = zone === 0 ? 0.44 : zone === 3 ? 0.40 : zone === 1 ? 0.30 : 0.24;
+  if (chance(bx, by, part, 29) < monP) {
     span = 3 + (x !== bx ? 1 : 0) + (y !== by ? 2 : 0);
-  } else if (!(x & 1) && chance(x, by, part, 1) < 0.38) {
+  } else if (!(x & 1) && chance(x, by, part, 1) < cartP) {
     span = y === by ? 1 : 2;
   }
   const cut = chance(x, y, part, 2);
-  return { span, cut, motif: !span && (!!(x & 1) || (cut >= 0.42 && chance(x, y, part, 3) < 0.45)) };
+  // Subtle checkerboard austerity cadence: odd/even columns balance dense and spare work.
+  const motifP = zone === 2 ? 0.62 : zone === 1 ? 0.38 : 0.45;
+  return { span, cut, zone, motif: !span && (!!(x & 1) || (cut >= 0.42 && chance(x, y, part, 3) < motifP)) };
 }
 
-// Which prayer mask to send with this panel, if any.
+// Which prayer mask to send with this panel, if any. Psalter zones carry
+// continuous running Psalms on ~78% of rows.
 function prayerRow(x, y, part) {
-  if (chance(0, y, part, 4) >= 0.55) return null;
+  const z = zoneOf(0, y, part);
+  if (chance(0, y, part, 4) >= (z === 3 ? 0.78 : 0.55)) return null;
   const i = Math.floor(chance(0, y, part, 6) * PRAYERS.length), n = PRAYERS[i].length;
   return WORDS.length + PRAYERS.slice(0, i).flat().length + ((x % n) + n) % n;
 }
@@ -4691,14 +4720,25 @@ function punchBorders(x, y, part, whole = false) {
 
   // The ribbon on the panel's left, from its clasp to the next one up.
   // Omitted across the interior vertical seam of a 2x2 monument (span 4, 6).
-  // Roughly a quarter of columns carry a continuous phase-coherent climbing vine.
+  // Every 6th column can carry a continuous golden liturgical orphrey band;
+  // Vazon zones favour continuous climbing vines (~48% of columns).
   if (span !== 4 && span !== 6) {
-    const vineCol = chance(x, 0, part, 31) < 0.26;
-    const [main, line] = vineCol
-      ? metals(chance(x, 0, part, 32), 0.30, 0.10)
-      : metals(chance(x, y, part, 10), 0.28, 0.1);
-    const fk = vineCol ? 4 : Math.floor(chance(x, y, part, 11) * 12);
-    frieze(fk, (t, u) => [O + u, t], O + 33, 593, 20, main, line, vineCol || fk === 4);
+    const z = zoneOf(x, y, part);
+    const zx = Math.floor(x / 6), zy = Math.floor(y / 6);
+    const orphrey = ((x % 6) + 6) % 6 === 0 && chance(zx, zy, part, 59) < 0.72;
+    const vineCol = !orphrey && chance(x, zy, part, 31) < (z === 2 ? 0.48 : 0.24);
+    let main, line, fk;
+    if (orphrey) {
+      [main, line] = metals(chance(zx, zy, part, 60) * 0.28, 0.32, 0.08);
+      fk = [1, 4, 5, 9][Math.floor(chance(zx, zy, part, 61) * 4)];
+    } else if (vineCol) {
+      [main, line] = metals(chance(x, zy, part, 32), 0.30, 0.10);
+      fk = 4;
+    } else {
+      [main, line] = metals(chance(x, y, part, 10), 0.28, 0.1);
+      fk = Math.floor(chance(x, y, part, 11) * 12);
+    }
+    frieze(fk, (t, u) => [O + u, t], O + 33, 593, 20, main, line, orphrey || vineCol || fk === 4);
   }
 
   // The frame.
@@ -4793,25 +4833,53 @@ function punchBorders(x, y, part, whole = false) {
 // borders — runs here inside the worker with zero DOM or WebGL dependencies.
 function digitise({ x, y, part, whole = false }) {
   const seed = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(part, 83492791)) >>> 0;
-  const plan = whole ? { span: 0, cut: 1, motif: true } : laidOut(x, y, part);
+  const plan = whole ? { span: 0, cut: 1, zone: zoneOf(x, y, part), motif: true } : laidOut(x, y, part);
   const borders = punchBorders(x, y, part, whole);
   const design = plan.motif
-    ? placed(chance(x, y, part, 43) < 0.68 ? punchCorpus(seed) : punchCross(seed), 0.86, EDGE + 28, EDGE + 42)
+    ? placed(chance(x, y, part, 43) < 0.68 ? punchCorpus(seed, plan.zone) : punchCross(seed), 0.86, EDGE + 28, EDGE + 42)
     : punchChalk(...chalkBoard(x, y, part, plan, PRAYERS_INFO));
   if (borders.length && design.length && !design[0].width) design[0].from = borders.at(-1).to;
   const count = borders.length + design.length;
   const moves = new Float32Array(7 * count), clock = new Float64Array(count + 1);
-  let i = 0;
+  // Coarse 8x12 stitch-weight grid (96 bytes) feeding real embroidery mass &
+  // buckram bending stiffness directly into the live 2D Verlet cloth solver.
+  const densAcc = new Float32Array(96);
+  let i = 0, sewnCount = 0;
   for (const tape of [borders, design]) for (const s of tape) {
-    moves.set([...s.from, ...s.to, s.width, s.silk, s.style || 0], i * 7);
+    const [x0, y0] = s.from, [x1, y1] = s.to, w = s.width, st = s.style || 0;
+    moves.set([x0, y0, x1, y1, w, s.silk, st], i * 7);
     clock[i + 1] = clock[i] + s.beats;
+    if (w > 0) {
+      sewnCount++;
+      const gx = Math.floor(((x0 + x1) * 0.5) / 50);
+      const gy = Math.floor(((y0 + y1) * 0.5) / 50);
+      if (gx >= 0 && gx < 8 && gy >= 0 && gy < 12) {
+        densAcc[gy * 8 + gx] += Math.hypot(x1 - x0, y1 - y0) * w * (st >= 2 ? 1.8 : 1.0);
+      }
+    }
     i++;
   }
+  const density = new Uint8Array(96);
+  for (let k = 0; k < 96; k++) density[k] = Math.min(255, Math.round(densAcc[k] / 36));
   const ax = plan.span >= 3 ? Math.floor(x / 2) * 2 : x;
   const ay = plan.span ? Math.floor(y / 2) * 2 : y;
   const aSeed = (Math.imul(ax, 73856093) ^ Math.imul(ay, 19349663) ^ Math.imul(part, 83492791)) >>> 0;
   const ore = design.ore || (plan.span ? borders.trimOre : borders.ore) || 1 + ((aSeed >>> 10) % 3);
-  return { moves, clock, ore };
+  const layout = plan.span >= 3 ? '2×2 Monumental Icon'
+    : plan.span > 0 ? '1×2 Calvary Cartouche'
+    : (!plan.motif && plan.cut < 0.2) ? 'Quartered Panel'
+    : (!plan.motif && plan.cut < 0.42) ? 'Halved Panel' : 'Single Panel';
+  const name = design.name || (plan.span >= 3 ? 'Monumental Spanning Icon'
+    : plan.span > 0 ? 'Great Schema Calvary' : 'Great Schema Chalked Medallion');
+  const meta = {
+    name,
+    technique: design.technique || 'satin & couched cord',
+    layout,
+    zone: ZONE_NAMES[plan.zone ?? 0],
+    oreName: ['gold', 'silver', 'copper'][ore - 1] || 'gold',
+    stitches: sewnCount,
+  };
+  return { moves, clock, ore, density, meta };
 }
 
 // Sew only the newly completed moves. Neither the work nor the needle rewinds.
@@ -4921,13 +4989,15 @@ const ROWS = 5, HALF_ROW = 2;
 const HOOPS = ROWS * COLUMNS;
 const sheetUnits = { lies: 1, shines: 2, rises: 3, ores: 4 };
 function presser(gl, program) {
-  const sheets = Object.values(sheetUnits).map((unit, i) => {
+  const MIPS = 4;
+  const unitList = Object.values(sheetUnits);
+  const sheets = unitList.map((unit, i) => {
     const texture = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0 + unit);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, texture);
     const kind = i === 1 || i === 2 ? gl.R8 : gl.RGBA8;
-    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, kind, 400, 600, HOOPS);
-    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, MIPS, kind, 400, 600, HOOPS);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -4958,7 +5028,8 @@ function presser(gl, program) {
   }
   gl.bindVertexArray(null);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  return (index, { moves }) => {
+  let mipsDirty = true, mipTick = 0;
+  const press = (index, { moves }) => {
     const { frame, buffer } = hoops[index];
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferData(gl.ARRAY_BUFFER, moves, gl.STATIC_DRAW);
@@ -4966,6 +5037,7 @@ function presser(gl, program) {
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    mipsDirty = true;
     return (a, b) => {
       gl.viewport(0, 0, 400, 600);
       gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
@@ -4980,9 +5052,22 @@ function presser(gl, program) {
       gl.disable(gl.BLEND);
       gl.bindVertexArray(null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      mipsDirty = true;
       return frame;
     };
   };
+  press.flushMips = (force = false) => {
+    if (!mipsDirty) return;
+    if (!force && ++mipTick < 10) return;
+    mipTick = 0;
+    mipsDirty = false;
+    for (let i = 0; i < sheets.length; i++) {
+      gl.activeTexture(gl.TEXTURE0 + unitList[i]);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, sheets[i]);
+      gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+    }
+  };
+  return press;
 }
 
 // One panel in flight. Only the draw loop touches GL; a reply for an old
@@ -5050,6 +5135,23 @@ function embroidery(press, wake) {
     return { addresses, heads, styles, heard, ready };
   };
   sew.stop = stop;
+  sew.densityAt = (cx, cy) => {
+    const u0 = cx + EDGE / 400, v0 = (cy + EDGE / 400) / 1.5;
+    const px = Math.floor(u0), py = Math.floor(v0);
+    if (px < -HALF_COL || px > HALF_COL) return -1;
+    const slot = slots[((py % ROWS + ROWS) % ROWS) * COLUMNS + px + HALF_COL];
+    if (!slot || slot.x !== px || slot.y !== py || !slot.tape?.density) return -1;
+    const gx = Math.max(0, Math.min(7, Math.floor((u0 - px) * 8)));
+    const gy = Math.max(0, Math.min(11, Math.floor((v0 - py) * 12)));
+    return slot.tape.density[gy * 8 + gx] / 255;
+  };
+  sew.metaAt = (px, py, part) => {
+    if (px >= -HALF_COL && px <= HALF_COL) {
+      const slot = slots[((py % ROWS + ROWS) % ROWS) * COLUMNS + px + HALF_COL];
+      if (slot && slot.x === px && slot.y === py && slot.part === part && slot.tape?.meta) return slot.tape.meta;
+    }
+    return digitise({ x: px, y: py, part }).meta;
+  };
   return sew;
 }
 
@@ -5154,8 +5256,8 @@ int hoopAt(vec2 c, out vec2 local) {
 
 const GROUND = `// ── the ground ───────────────────────────────────────────────────────
 // Black wool twill with spun-yarn twist & stitch draw-in pucker, overlaid by
-// true 3D cylindrical thread normals, helical ply micro-geometry, and 6-material
-// G-buffer encoding (wool, linen, silk, seed pearl, metallic foil, bullion).
+// mipmapped LEAN/Toksvig anisotropic thread filtering, 3-step macro parallax
+// occlusion, multi-scale cavity AO, 3D cylindrical normals, and 6-material coding.
 
 uniform sampler2DArray lies, shines, rises, ores;
 layout(location = 0) out vec4 sewnTone;   // colour (its square root), how much is thread
@@ -5178,32 +5280,36 @@ void main() {
   vec4 dd = drapeData(p);
   float strain = dd.a;
 
-  // Sample the hoop first so wool twill knows local stitch draw-in & pucker.
+  // Sample hoop height + mipmapped cavity AO FIRST (with 3-step macro parallax
+  // occlusion at 2x-4x zoom) while deferring material fetches until after wool.
   vec2 local;
   int hoop = hoopAt(c, local);
-  float cover = 0.0, riseC = 0.0, shineC = 0.0, isLinen = 0.0, isMetal = 0.0, isRich = 0.0, oreId = 0.0;
-  vec2 axis = vec2(1.0, 0.0), embGrad = vec2(0.0);
-  float beside = 0.0;
+  vec3 uv = vec3(0.0);
+  float lod = clamp(log2(max(pix * 400.0, 1.0)), 0.0, 3.0);
+  float cover = 0.0, riseC = 0.0, macroRise = 0.0, beside = 0.0;
+  vec2 embGrad = vec2(0.0);
   if (hoop >= 0) {
-    vec3 uv = vec3(local / PANEL, float(hoop));
-    vec4 l = textureLod(lies, uv, 0.0);
-    shineC = textureLod(shines, uv, 0.0).r;
-    riseC = textureLod(rises, uv, 0.0).r;
-    vec4 o = textureLod(ores, uv, 0.0);
-    axis = normalize(l.rg * 255.0 - 128.0 + 0.001);
+    uv = vec3(local / PANEL, float(hoop));
+    // 3-step heightfield parallax occlusion at macro zoom: raised bullion & cords
+    // physically protrude above the wool twill as folds billow.
+    float pFade = smoothstep(0.0045, 0.0008, pix);
+    if (pFade > 0.01) {
+      vec2 pStep = (dd.gb * 0.72 + p * 0.22) * (0.015 * pFade) / PANEL;
+      float r0 = textureLod(rises, uv, 0.0).r;
+      uv.xy = clamp(uv.xy - pStep * (1.0 - r0) * 0.45, 0.002, 0.998);
+      float r1 = textureLod(rises, uv, 0.0).r;
+      uv.xy = clamp(uv.xy - pStep * (1.0 - r1) * 0.35, 0.002, 0.998);
+      float r2 = textureLod(rises, uv, 0.0).r;
+      uv.xy = clamp(uv.xy - pStep * (1.0 - r2) * 0.25, 0.002, 0.998);
+    }
+    riseC = textureLod(rises, uv, lod).r;
+    macroRise = textureLod(rises, uv, max(lod, 2.2)).r;
     cover = smoothstep(0.0, 0.12, riseC);
-    float mw = max(o.b, 1e-4);
-    isLinen = clamp(l.b / mw, 0.0, 1.0);
-    isMetal = step(0.5, o.r / mw);
-    isRich = clamp(o.g / mw, 0.0, 1.0);
-    oreId = isMetal * address[hoop].w;
-    // Four-tap embroidery height gradient: gives both true 3D cylindrical stitch
-    // normals AND wool draw-in pucker + thread-beside ambient occlusion.
-    vec2 by = vec2(1.6 / 400.0, 1.6 / 600.0);
-    float rR = textureLod(rises, uv + vec3(by.x, 0.0, 0.0), 0.0).r;
-    float rL = textureLod(rises, uv - vec3(by.x, 0.0, 0.0), 0.0).r;
-    float rU = textureLod(rises, uv + vec3(0.0, by.y, 0.0), 0.0).r;
-    float rD = textureLod(rises, uv - vec3(0.0, by.y, 0.0), 0.0).r;
+    vec2 by = vec2(1.6 / 400.0, 1.6 / 600.0) * exp2(lod * 0.65);
+    float rR = textureLod(rises, uv + vec3(by.x, 0.0, 0.0), lod).r;
+    float rL = textureLod(rises, uv - vec3(by.x, 0.0, 0.0), lod).r;
+    float rU = textureLod(rises, uv + vec3(0.0, by.y, 0.0), lod).r;
+    float rD = textureLod(rises, uv - vec3(0.0, by.y, 0.0), lod).r;
     embGrad = vec2(rR - rL, rU - rD);
     beside = max(max(rR, rL), max(rU, rD));
   }
@@ -5222,7 +5328,6 @@ void main() {
   float round_ = sqrt(clamp(1.0 - f * f / (thick * thick), 0.0, 1.0));
   float arch = sin(3.14159 * s);
   float crest = round_ * (0.32 + 0.68 * arch);
-  // Spun worsted yarn helical ply striations + organic wool fibre micro-nap.
   float yTwist = 0.85 + 0.15 * sin(14.0 * s + 7.5 * f + yarn * 1.9);
   float fibre = noise(vec2((f + 1.1 * s) * 11.0 + yarn * 7.3, s * 2.5 + yarn));
   float nap = 0.74 + 0.52 * noise(c * vec2(9.0, 14.0)) * noise(c * vec2(47.0, 31.0) + 9.0);
@@ -5232,40 +5337,49 @@ void main() {
   float alongA = warp ? 1.5707963 : 0.0;
   vec2 tilt = ((warp ? vec2(1.0, 0.0) : vec2(0.0, 1.0)) * f * 1.55 - walong * cos(3.14159 * s) * 0.48 * round_) * seen
             + embGrad * (0.65 * (1.0 - cover));
-  float gloss = 0.06;
-  float height = 0.0;
-  float raised = 0.0;
-  float ore_ = 0.0;
-  float open = 1.0 - min(1.0, 1.45 * beside) * (1.0 - cover);
+  float gloss = 0.06, height = 0.0, raised = 0.0, ore_ = 0.0, oreId = 0.0;
+  // Multi-scale cavity AO: tight beside-thread shadow + mipmapped macro pocket occlusion.
+  float open = (1.0 - min(1.0, 1.45 * beside) * (1.0 - cover)) * (1.0 - 0.52 * macroRise * (1.0 - cover));
 
-  // Overlay sewn stitch with true 3D cylindrical normal, helical micro-twist,
-  // and distinct optical response for silk, linen, pearls, metal foil & bullion.
+  // Overlay sewn stitch (material reads deferred here so wool registers stay dead).
   if (cover > 0.0) {
+    vec4 l = textureLod(lies, uv, lod);
+    float shineC = textureLod(shines, uv, lod).r;
+    vec4 o = textureLod(ores, uv, lod);
+    vec2 rawDir = l.rg * 255.0 - 128.0;
+    // LEAN / Toksvig anisotropic coherence: parallel satin stays crisp at 0.4x,
+    // crossed tatami & knots widen smoothly without aliasing shimmer.
+    float coherence = clamp(length(rawDir) / 127.0, 0.30, 1.0);
+    vec2 axis = normalize(rawDir + 0.001);
+    float mw = max(o.b, 1e-4);
+    float isLinen = clamp(l.b / mw, 0.0, 1.0);
+    float isMetal = step(0.5, o.r / mw);
+    float isRich = clamp(o.g / mw, 0.0, 1.0);
+    oreId = isMetal * address[hoop].w;
+
     vec2 side = vec2(-axis.y, axis.x);
     float runC = dot(c, axis) * THREADS;
     float latC = dot(c, side) * THREADS;
-    // Per-material helical ply / wire-wrap frequency along the thread.
     float freq = mix(mix(4.2, 3.1, isLinen), mix(9.5, 13.5, isRich), isMetal);
     float twistPhase = freq * runC + 3.8 * latC;
     float plyMod = 0.5 + 0.5 * sin(twistPhase);
     float filNoise = noise(vec2(latC * 3.5, runC * 0.85));
     float micro = mix(1.0, (0.86 + 0.14 * plyMod) * (0.90 + 0.20 * filNoise), fine * (1.0 - 0.35 * isMetal));
+    // Self-occlusion for recessed threads under taller overlapping braids/cords.
+    float cavity = clamp(1.0 - max(0.0, macroRise - riseC) * 1.45, 0.50, 1.0);
     vec3 tint = mix(WHITE, LINEN, isLinen);
     vec3 ore = oreColor(oreId);
-    vec3 threadCol = mix(tint * shineC * micro, ore * mix(0.28, 0.92, shineC) * (0.82 + 0.28 * plyMod), isMetal);
+    vec3 threadCol = mix(tint * shineC * micro, ore * mix(0.28, 0.92, shineC) * (0.82 + 0.28 * plyMod), isMetal) * cavity;
     albedo = mix(albedo, threadCol, cover);
-    // True 3D cylindrical cross-section & hole-plunge normal from 4-tap height gradient
-    // plus fine helical ply/coil micro-normal ridges.
     float twistSlope = mix(mix(0.24, 0.34, isLinen), mix(0.46, 0.62, isRich), isMetal) * fine;
     vec2 stitchTilt = clamp(-embGrad * 3.6, vec2(-1.4), vec2(1.4))
                     + (axis * cos(twistPhase) + side * sin(twistPhase) * 0.35) * twistSlope;
     tilt = mix(tilt, stitchTilt, cover);
-    // Encode 6 distinct materials cleanly in gloss (0.06..1.98) + ore_ (0/1).
     float matGloss = mix(
       mix(mix(0.88, 1.28, isRich), 0.34, isLinen),
       mix(1.58, 1.96, isRich),
       isMetal
-    ) * mix(0.75, 1.08, shineC);
+    ) * mix(0.75, 1.08, shineC) * (0.50 + 0.50 * coherence);
     gloss = mix(gloss, matGloss, cover);
     ore_ = mix(ore_, isMetal, cover);
     height = mix(height, riseC * (0.012 + 0.003 * isRich), cover);
@@ -5681,7 +5795,7 @@ function digitiser() {
 if (typeof window === 'undefined' && typeof self !== 'undefined') {
   self.onmessage = ({ data }) => {
     const tape = digitise(data);
-    self.postMessage(tape, [tape.moves.buffer, tape.clock.buffer]);
+    self.postMessage(tape, [tape.moves.buffer, tape.clock.buffer, tape.density.buffer]);
   };
 }
 
@@ -5762,13 +5876,18 @@ function canvasCloth(canvas, look) {
       if (still) draw(0);
     },
     redraw() { draw(performance.now()); },
-    centerPanel() {
+    panelAt(nx = 0, ny = 0) {
       const scale = Math.min(2, Math.sqrt(2.5e6 / Math.max(innerWidth * innerHeight, 1)));
       const w = Math.round(innerWidth * scale), h = Math.round(innerHeight * scale);
       const wide = Math.min(w, Math.max(h / 3, (w - 980 * scale) / 2));
       const half = h / (2 * wide), middle = clothSec * SCROLL;
-      return [Math.floor(w * (0.5 + look.panX) / wide), Math.floor((middle - 2 * half * look.panY) / 1.5)];
+      return [
+        Math.floor(w * (0.5 + look.panX + nx / look.zoom) / wide),
+        Math.floor((middle - 2 * half * (look.panY + ny / look.zoom)) / 1.5),
+      ];
     },
+    panelMeta(px, py) { return digitise({ x: px, y: py, part }).meta; },
+    centerPanel() { return this.panelAt(0, 0); },
   };
 }
 
@@ -5931,7 +6050,7 @@ function glCloth(canvas, lost, insist, look) {
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, CW, CH, 0, gl.RGBA, gl.FLOAT, clothTexData);
 
   let prevPtrPx = 0, prevPtrPy = 0;
-  const stepCloth = (seconds, clothSec, ptrClientX, ptrClientY, substeps = 2) => {
+  const stepCloth = (seconds, clothSec, ptrClientX, ptrClientY, substeps = 2, densityAt = null) => {
     // Pointer position in p-space and brush velocity.
     const asp = Math.max(0.5, window.innerWidth / Math.max(1, window.innerHeight));
     const ppx = ptrClientX * 0.5 * Math.min(asp, DOMAIN_X);
@@ -5961,18 +6080,21 @@ function glCloth(canvas, lost, insist, look) {
           const k = row + i;
           const c = clothZ[k];
 
-          // Hanging Great Schema wool robe: anisotropic warp/weft tension,
-          // shear, spatial embroidery bending stiffness, and slow candle draft.
+          // Hanging Great Schema wool robe: real embroidered stitch weight &
+          // metallic buckram stiffness coupled directly into Verlet dynamics.
           const cx = px * 1.55 + driftX, cy = py * 1.55 + driftY;
-          const mx = Math.abs((cx - Math.floor(cx)) - 0.5);
-          const my = Math.abs(((cy / 1.5) - Math.floor(cy / 1.5)) - 0.5);
-          const inMedallion = mx < 0.36 && my < 0.37;
-          const bend = inMedallion ? 0.022 : 0.006;
+          let wEmb = densityAt ? densityAt(cx, cy) : -1;
+          if (wEmb < 0) {
+            const mx = Math.abs((cx - Math.floor(cx)) - 0.5);
+            const my = Math.abs(((cy / 1.5) - Math.floor(cy / 1.5)) - 0.5);
+            wEmb = mx < 0.36 && my < 0.37 ? 0.65 : 0.12;
+          }
+          const bend = 0.005 + 0.024 * wEmb;
 
           const f1 = 7.0 * px + 1.1 * Math.sin(0.9 * py + 0.07 * seconds) + 0.05 * seconds;
           const f2 = 13.0 * px + 1.7 * Math.sin(1.3 * py - 0.05 * seconds + 2.0);
           const deep = 0.72 + 0.28 * Math.sin(1.7 * px + 0.6 * py + 0.02 * seconds);
-          const gutterBoost = inMedallion ? 0.78 : 1.16;
+          const gutterBoost = 1.18 - 0.44 * wEmb;
           const zRest = deep * gutterBoost * (0.072 * Math.sin(f1) + 0.021 * Math.sin(f2));
 
           const structX = clothZ[k - 1] + clothZ[k + 1] - 2 * c;
@@ -6030,7 +6152,8 @@ function glCloth(canvas, lost, insist, look) {
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, CW, CH, gl.RGBA, gl.FLOAT, clothTexData);
   };
   // Pre-settle initial folds before startup probes & static reduced-motion frames.
-  stepCloth(7.0, 0, 0, still ? 48 : 24);
+  stepCloth(7.0, 7.0, 0, 0, still ? 48 : 24, null);
+  press.flushMips(true);
 
   // The known answer: run every pass on valid 4x4 targets before drawing at screen size.
   gl.useProgram(programs.blur.program);
@@ -6122,7 +6245,8 @@ function glCloth(canvas, lost, insist, look) {
     const viewField = field / Math.max(minZoom, look.zoom);
     const hoops = sew(clothSec, arrived, part, asp, viewField / 2);
     if (still && !hoops.ready) return;
-    if (hoops.heard) look.onNeedle(hoops.heard);
+    press.flushMips(still);
+    if (hoops.heard) look.onNeedle({ ...hoops.heard, speed: look.speed });
     for (const name of ['ground', 'light', 'machine']) {
       const pass = programs[name];
       gl.useProgram(pass.program);
@@ -6138,7 +6262,7 @@ function glCloth(canvas, lost, insist, look) {
     candleX += (tgtCx - candleX) * 0.12;
     candleY += (tgtCy - candleY) * 0.12;
     const pal = PALETTES[look.palette];
-    if (!still) stepCloth(seconds, clothSec, ptrX, ptrY);
+    if (!still) stepCloth(seconds, clothSec, ptrX, ptrY, 2, sew.densityAt);
     gl.useProgram(programs.light.program);
     gl.uniform2f(programs.light.at('pointer'), ptrX, ptrY);
     gl.uniform2f(programs.light.at('candleXY'), candleX, candleY);
@@ -6243,13 +6367,18 @@ function glCloth(canvas, lost, insist, look) {
       if (still) once();
     },
     redraw() { if (still) once(); },
-    centerPanel() {
+    panelAt(nx = 0, ny = 0) {
       const { width, height } = canvas;
-      const field = Math.min(1.55, 6 * height / Math.max(width, 1));
-      const cx = field * (width / Math.max(height, 1)) * look.panX + 0.5 + 0.2 * Math.sin(clothSec * 0.017);
-      const cy = -field * look.panY + clothSec * SCROLL;
+      const asp = width / Math.max(height, 1);
+      const field = Math.min(1.55, 6 / Math.max(asp, 0.25));
+      const minZ = Math.max(0.4, field * asp / (COLUMNS - 1.6));
+      const viewField = field / Math.max(minZ, look.zoom);
+      const cx = nx * asp * viewField + field * asp * look.panX + 0.5 + 0.2 * Math.sin(clothSec * 0.017);
+      const cy = -ny * viewField - field * look.panY + clothSec * SCROLL;
       return [Math.floor(cx + EDGE / 400), Math.floor((cy + EDGE / 400) / 1.5)];
     },
+    panelMeta(px, py) { return sew.metaAt(px, py, part); },
+    centerPanel() { return this.panelAt(0, 0); },
   };
 }
 
@@ -6319,9 +6448,9 @@ export function startCloth(foley) {
   };
   const effectivePart = () => tab + look.seed * 5;
 
-  // Whisper-subtle Embroidery HUD (only mounted when the page has #stitches,
-  // keeping bare-canvas embeds such as Slovnik untouched).
-  let hud = null, help = null, hudTimer = 0, helpTimer = 0, helpPinned = false;
+  // Whisper-subtle Embroidery HUD & clickable Panel Inspector (only mounted
+  // when the page has #stitches, keeping bare-canvas embeds like Slovnik pure).
+  let hud = null, help = null, inspectEl = null, hudTimer = 0, helpTimer = 0, helpPinned = false, inspectTarget = null;
   const flash = (msg) => {
     if (!hud) return;
     hud.textContent = msg;
@@ -6329,12 +6458,59 @@ export function startCloth(foley) {
     clearTimeout(hudTimer);
     hudTimer = setTimeout(() => hud.classList.remove('show'), 2000);
   };
-  const HELP_HINT = '<kbd>[</kbd><kbd>]</kbd> <kbd>1–6</kbd> speed · <kbd>Space</kbd> pause · <kbd>J</kbd> next row · <kbd>N</kbd> new seed · <kbd>?</kbd> keys';
+  const downloadDST = (px, py) => {
+    const dst = exportPanelDST(px, py, effectivePart());
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([dst], { type: 'application/octet-stream' }));
+    a.download = `great-schema-s${look.seed}-p${tab}_${px}_${py}.dst`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    flash(`Exported .dst (${px}, ${py})`);
+  };
+  const HELP_HINT = '<kbd>[</kbd><kbd>]</kbd> <kbd>1–6</kbd> speed · <kbd>Space</kbd> pause · <kbd>I</kbd>/click inspect · <kbd>N</kbd> seed · <kbd>?</kbd> keys';
   const HELP_FULL =
-    '<kbd>[</kbd><kbd>]</kbd> <kbd>1–6</kbd> speed (0.5×–32×) · <kbd>Space</kbd> pause · <kbd>J</kbd> next row · <kbd>N</kbd> new seed<br>' +
+    '<kbd>[</kbd><kbd>]</kbd> <kbd>1–6</kbd> speed (0.5×–32×) · <kbd>Space</kbd> pause · <kbd>J</kbd> next row · <kbd>N</kbd> new seed · <kbd>I</kbd>/click inspect<br>' +
     '<kbd>+</kbd><kbd>−</kbd><kbd>0</kbd> zoom (0.4×–4×) · <kbd>←↑↓→</kbd> pan/speed · <kbd>P</kbd> palette · <kbd>L</kbd> candle · <kbd>S</kbd> PNG · <kbd>D</kbd> .dst · <kbd>Esc</kbd> back';
+  const closeInspect = () => {
+    inspectTarget = null;
+    if (inspectEl) inspectEl.classList.remove('show');
+  };
+  const openInspect = (px, py) => {
+    if (!inspectEl || !cloth) return;
+    const m = cloth.panelMeta(px, py);
+    inspectTarget = [px, py];
+    inspectEl.replaceChildren();
+    const head = document.createElement('div');
+    head.className = 'insp-head';
+    const title = document.createElement('strong');
+    title.textContent = m.name;
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'insp-x';
+    close.textContent = '×';
+    close.setAttribute('aria-label', 'Close panel details');
+    close.addEventListener('click', closeInspect);
+    head.append(title, close);
+    const sub = document.createElement('div');
+    sub.className = 'insp-sub';
+    sub.textContent = `${m.zone} · ${m.layout} · ${m.oreName} thread`;
+    const tech = document.createElement('div');
+    tech.className = 'insp-tech';
+    tech.textContent = `${m.technique} · ${m.stitches.toLocaleString()} stitches · (${px}, ${py}) #${look.seed}`;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'insp-dst';
+    btn.textContent = 'Download Tajima .dst';
+    btn.addEventListener('click', () => downloadDST(px, py));
+    inspectEl.append(head, sub, tech, btn);
+    inspectEl.classList.add('show');
+    hideHelp();
+  };
   const showHelp = (pinned) => {
     if (!help) return;
+    if (pinned) closeInspect();
     helpPinned = pinned;
     help.innerHTML = pinned ? HELP_FULL : HELP_HINT;
     help.classList.add('show');
@@ -6353,7 +6529,10 @@ export function startCloth(foley) {
     hud.setAttribute('aria-live', 'polite');
     help = document.createElement('div');
     help.id = 'cloth-help';
-    document.body.append(hud, help);
+    inspectEl = document.createElement('aside');
+    inspectEl.id = 'cloth-inspect';
+    inspectEl.setAttribute('aria-label', 'Panel details');
+    document.body.append(hud, help, inspectEl);
   }
 
   // A canvas that has given a WebGL context gives no other, so Canvas 2D
@@ -6404,9 +6583,11 @@ export function startCloth(foley) {
     e.preventDefault();
     magnify(Math.exp(-e.deltaY * (e.deltaMode ? 0.06 : 0.002)), e.clientX / innerWidth - 0.5, e.clientY / innerHeight - 0.5);
   }, { passive: false });
+  let downPos = null;
   window.addEventListener('pointerdown', e => {
-    if (!look.watching || look.zoom === 1 || e.button || e.target.closest?.('button,a')) return;
-    drag = e;
+    if (!look.watching || e.button || e.target.closest?.('button,a,#cloth-inspect')) return;
+    downPos = [e.clientX, e.clientY, e.pointerId];
+    if (look.zoom > 1) drag = e;
   });
   window.addEventListener('pointermove', e => {
     if (drag?.pointerId !== e.pointerId) return;
@@ -6415,8 +6596,17 @@ export function startCloth(foley) {
       look.panY + (drag.clientY - e.clientY) / innerHeight / look.zoom);
     drag = e;
   });
-  const release = () => { drag = null; };
-  for (const event of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(event, release);
+  window.addEventListener('pointerup', e => {
+    if (look.watching && downPos && downPos[2] === e.pointerId
+        && Math.hypot(e.clientX - downPos[0], e.clientY - downPos[1]) < 6) {
+      const [px, py] = cloth.panelAt(e.clientX / innerWidth - 0.5, e.clientY / innerHeight - 0.5);
+      openInspect(px, py);
+    }
+    drag = null;
+    downPos = null;
+  });
+  const release = () => { drag = null; downPos = null; };
+  for (const event of ['pointercancel', 'blur']) window.addEventListener(event, release);
   if (still) {
     const resume = () => { if (!canvas.hidden && !document.hidden) cloth.redraw(); };
     document.addEventListener('visibilitychange', resume);
@@ -6443,6 +6633,7 @@ export function startCloth(foley) {
       look.speed = 1;
       look.paused = false;
       hideHelp();
+      closeInspect();
       focus(1, 0, 0);
     }
   };
@@ -6451,8 +6642,11 @@ export function startCloth(foley) {
     if (!look.watching || event.ctrlKey || event.metaKey || event.altKey) return;
     const key = event.key;
     const k = key.toLowerCase();
-    if (k === 'escape') setView(false);
-    else if (key === ' ') {
+    if (k === 'escape') { if (inspectTarget) closeInspect(); else setView(false); }
+    else if (k === 'i') {
+      if (inspectTarget) closeInspect();
+      else { const [px, py] = cloth.centerPanel(); openInspect(px, py); }
+    } else if (key === ' ') {
       event.preventDefault();
       look.paused = !look.paused;
       flash(look.paused ? 'Paused' : `Resumed (${look.speed}×)`);
@@ -6496,16 +6690,8 @@ export function startCloth(foley) {
       cloth.redraw();
       flash('Saved PNG');
     } else if (k === 'd') {
-      const [px, py] = cloth.centerPanel();
-      const dst = exportPanelDST(px, py, effectivePart());
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([dst], { type: 'application/octet-stream' }));
-      a.download = `great-schema-s${look.seed}-p${tab}_${px}_${py}.dst`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-      flash(`Exported .dst (${px}, ${py})`);
+      const [px, py] = inspectTarget || cloth.centerPanel();
+      downloadDST(px, py);
     } else if (key === '?' || k === 'h') {
       if (helpPinned) hideHelp(); else showHelp(true);
     }
