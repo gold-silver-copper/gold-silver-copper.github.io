@@ -350,3 +350,39 @@ body.watching { overflow: hidden; }
   color: var(--ash);
   border-color: var(--iron);
 }
+#cloth-hud,
+#cloth-help {
+  display: none;
+  position: fixed;
+  z-index: 5;
+  font: 12px/1.55 var(--mono);
+  letter-spacing: 0.03em;
+  color: var(--bone);
+  background: rgba(14, 13, 12, 0.82);
+  border: 1px solid var(--iron);
+  padding: 5px 10px;
+  pointer-events: none;
+  transition: opacity 0.45s ease;
+}
+.watching #cloth-hud {
+  display: block;
+  bottom: 14px;
+  right: 14px;
+  opacity: 0;
+}
+.watching #cloth-hud.show { opacity: 1; }
+.watching #cloth-help {
+  display: block;
+  bottom: 14px;
+  left: 14px;
+  color: var(--ash);
+  opacity: 0;
+}
+.watching #cloth-help.show { opacity: 1; }
+#cloth-help kbd {
+  font: 700 11px/1 var(--mono);
+  color: var(--bone);
+  border: 1px solid var(--iron);
+  padding: 1px 4px;
+  margin-right: 3px;
+}

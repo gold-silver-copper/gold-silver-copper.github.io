@@ -46,7 +46,7 @@ const PRAYERS_INFO = {
 // The eye climbs the cloth this many of its units a second, so the cloth
 // goes down the screen. A panel is sewn as it comes into view at the top,
 // kept, and forgotten once it has left at the foot.
-const SCROLL = 0.032;
+const SCROLL = 0.052;
 // How much of the panel at (x, y) is sewn: from when its foot comes over the
 // top of a screen `half` the cloth's units high each way, or from `since`,
 // when the cloth was last changed, if that is later. Each starts in its turn.
@@ -54,7 +54,7 @@ function sewn(seconds, since, x, y, half) {
   if (still) return 1;
   const turn = ((Math.imul(x, 73856093) ^ Math.imul(y, 19349663)) >>> 0) % 1000 / 1000;
   const entered = (1.5 * y - half) / SCROLL;
-  return Math.max(0, Math.min(1, (seconds - entered) / 34 - 0.3 * turn, (seconds - since) / 9 - 0.3 * turn));
+  return Math.max(0, Math.min(1, (seconds - entered) / 22 - 0.3 * turn, (seconds - since) / 6.5 - 0.3 * turn));
 }
 // A panel's hoop takes in the gutter on its left and the one under it, EDGE
 // texels of each; a design is chalked with PAD more all round, so what runs
@@ -5112,7 +5112,7 @@ vec2 cloth(vec2 p) {
   // Keep the pull within the extra column margin: 0.565 centre +
   // 0.2 drift + 1.55 * 0.08 pull < 0.9 in embroidery().
   taken.x = clamp(taken.x, -0.08, 0.08);
-  return (p + taken) * camera.x + camera.yz + vec2(0.5 + 0.2 * sin(time * 0.017), time * ${SCROLL});
+  return (p + taken) * camera.x + camera.yz;
 }
 // Where this pixel is on the screen, and (c) on the cloth.
 vec2 look(out vec2 c) {
@@ -5631,11 +5631,14 @@ if (typeof window === 'undefined' && typeof self !== 'undefined') {
 function canvasCloth(canvas, look) {
   const ctx = canvas.getContext('2d', { alpha: false });
   const panels = new Map();
-  let part = 0, since = performance.now() / 1000, lastSec = still ? 7 : 0;
+  let part = 0, clothSec = still ? 7 : 0, since = clothSec, prevNow = null;
   function draw(now) {
     if (canvas.hidden || document.hidden || !innerWidth || !innerHeight) return;
-    const seconds = still ? 7 : now / 1000;
-    lastSec = seconds;
+    if (!still) {
+      const dt = prevNow === null ? 0 : Math.min(0.1, Math.max(0, (now - prevNow) / 1000));
+      prevNow = now;
+      if (!look.paused) clothSec += dt * look.speed;
+    }
     const scale = Math.min(2, Math.sqrt(2.5e6 / (innerWidth * innerHeight)));
     const w = Math.round(innerWidth * scale), h = Math.round(innerHeight * scale);
     if (canvas.width !== w || canvas.height !== h) {
@@ -5646,7 +5649,7 @@ function canvasCloth(canvas, look) {
     ctx.fillRect(0, 0, w, h);
     // A panel is `wide` on the screen; the screen is `half` the cloth's units high each way.
     const wide = Math.min(w, Math.max(h / 3, (w - 980 * scale) / 2));
-    const half = h / (2 * wide), middle = seconds * SCROLL;
+    const half = h / (2 * wide), middle = clothSec * SCROLL;
     const seen = new Set();
     ctx.save();
     ctx.translate(w / 2, h / 2);
@@ -5661,7 +5664,7 @@ function canvasCloth(canvas, look) {
           panels.set(key, samplerPanel(x, y, part, look.palette));
         }
         const left = x * wide, top = h / 2 - ((y + 1) * 1.5 - middle) * wide;
-        ctx.drawImage(panels.get(key)(sewn(seconds, since, x, y, half)), left, top, wide, wide * 1.5);
+        ctx.drawImage(panels.get(key)(sewn(clothSec, since, x, y, half)), left, top, wide, wide * 1.5);
       }
     }
     for (const key of panels.keys()) if (!seen.has(key)) panels.delete(key);
@@ -5687,8 +5690,12 @@ function canvasCloth(canvas, look) {
   }
   return {
     setPart(index) {
-      if (index !== part) since = performance.now() / 1000;
+      if (index !== part) since = clothSec;
       part = index;
+      if (still) draw(0);
+    },
+    advance(rows) {
+      clothSec += rows * 1.5 / SCROLL;
       if (still) draw(0);
     },
     redraw() { draw(performance.now()); },
@@ -5696,7 +5703,7 @@ function canvasCloth(canvas, look) {
       const scale = Math.min(2, Math.sqrt(2.5e6 / Math.max(innerWidth * innerHeight, 1)));
       const w = Math.round(innerWidth * scale), h = Math.round(innerHeight * scale);
       const wide = Math.min(w, Math.max(h / 3, (w - 980 * scale) / 2));
-      const half = h / (2 * wide), middle = lastSec * SCROLL;
+      const half = h / (2 * wide), middle = clothSec * SCROLL;
       return [Math.floor(w * (0.5 + look.panX) / wide), Math.floor((middle - 2 * half * look.panY) / 1.5)];
     },
   };
@@ -5861,7 +5868,7 @@ function glCloth(canvas, lost, insist, look) {
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, CW, CH, 0, gl.RGBA, gl.FLOAT, clothTexData);
 
   let prevPtrPx = 0, prevPtrPy = 0;
-  const stepCloth = (seconds, ptrClientX, ptrClientY, substeps = 2) => {
+  const stepCloth = (seconds, clothSec, ptrClientX, ptrClientY, substeps = 2) => {
     // Pointer position in p-space and brush velocity.
     const asp = Math.max(0.5, window.innerWidth / Math.max(1, window.innerHeight));
     const ppx = ptrClientX * 0.5 * Math.min(asp, DOMAIN_X);
@@ -5870,8 +5877,8 @@ function glCloth(canvas, lost, insist, look) {
     prevPtrPx = ppx; prevPtrPy = ppy;
     const pSpeed = Math.min(0.18, Math.hypot(pvx, pvy));
 
-    const driftX = 0.5 + 0.2 * Math.sin(seconds * 0.017);
-    const driftY = seconds * SCROLL;
+    const driftX = 0.5 + 0.2 * Math.sin(clothSec * 0.017);
+    const driftY = clothSec * SCROLL;
     for (let step = 0; step < substeps; step++) {
       // Precompute Laplacian for bending resistance (biharmonic term).
       for (let j = 1; j < CH - 1; j++) {
@@ -5999,7 +6006,9 @@ function glCloth(canvas, lost, insist, look) {
   const PIXELS = 2.5e6;
   let quality = 1;
   let part = 0;
-  let arrived = performance.now() / 1000;   // when this tab's cloth was begun
+  let clothSec = still ? 7 : 0;
+  let arrived = clothSec;   // when this tab's cloth was begun (in cloth seconds)
+  let prevNow = null;
   let checkedFirst = false;
   let ptrX = 0, ptrY = 0, tgtX = 0, tgtY = 0;
   const born = performance.now();
@@ -6030,23 +6039,29 @@ function glCloth(canvas, lost, insist, look) {
     for (const f of glows) cut(f, Math.ceil(width / 4), Math.ceil(height / 4));
   };
 
-  let candleX = -0.55, candleY = 0.42, lastSec = still ? 7 : 0;
+  let candleX = -0.55, candleY = 0.42;
 
   const draw = (now) => {
     if (over || canvas.hidden || document.hidden || !innerWidth || !innerHeight) return;
     fit();
     const { width, height } = canvas;
     const seconds = now / 1000;
-    lastSec = seconds;
+    if (!still) {
+      const dt = prevNow === null ? 0 : Math.min(0.1, Math.max(0, (now - prevNow) / 1000));
+      prevNow = now;
+      if (!look.paused) clothSec += dt * look.speed;
+    }
+    const driftX = 0.5 + 0.2 * Math.sin(clothSec * 0.017);
+    const driftY = clothSec * SCROLL;
     const field = Math.min(1.55, 6 * height / width);
-    const hoops = sew(seconds, arrived, part, width / height, field / 2);
+    const hoops = sew(clothSec, arrived, part, width / height, field / 2);
     if (still && !hoops.ready) return;
     if (hoops.heard) look.onNeedle(hoops.heard);
     for (const name of ['ground', 'light', 'machine']) {
       const pass = programs[name];
       gl.useProgram(pass.program);
       gl.uniform1f(pass.at('time'), seconds);
-      gl.uniform3f(pass.at('camera'), field / look.zoom, field * width / height * look.panX, -field * look.panY);
+      gl.uniform3f(pass.at('camera'), field / look.zoom, field * width / height * look.panX + driftX, -field * look.panY + driftY);
       gl.uniform4fv(pass.at('address'), hoops.addresses);
     }
     ptrX += (tgtX - ptrX) * 0.07;
@@ -6058,7 +6073,7 @@ function glCloth(canvas, lost, insist, look) {
     candleX += (tgtCx - candleX) * 0.12;
     candleY += (tgtCy - candleY) * 0.12;
     const pal = PALETTES[look.palette];
-    if (!still) stepCloth(seconds, ptrX, ptrY);
+    if (!still) stepCloth(seconds, clothSec, ptrX, ptrY);
     gl.useProgram(programs.light.program);
     gl.uniform2f(programs.light.at('pointer'), ptrX, ptrY);
     gl.uniform2f(programs.light.at('candleXY'), candleX, candleY);
@@ -6154,16 +6169,20 @@ function glCloth(canvas, lost, insist, look) {
   begun = true;
   return over ? null : {
     setPart(index) {
-      if (index !== part) arrived = performance.now() / 1000;
+      if (index !== part) arrived = clothSec;
       part = index;
+      if (still) once();
+    },
+    advance(rows) {
+      clothSec += rows * 1.5 / SCROLL;
       if (still) once();
     },
     redraw() { if (still) once(); },
     centerPanel() {
       const { width, height } = canvas;
       const field = Math.min(1.55, 6 * height / Math.max(width, 1));
-      const cx = field * (width / Math.max(height, 1)) * look.panX + 0.5 + 0.2 * Math.sin(lastSec * 0.017);
-      const cy = -field * look.panY + lastSec * SCROLL;
+      const cx = field * (width / Math.max(height, 1)) * look.panX + 0.5 + 0.2 * Math.sin(clothSec * 0.017);
+      const cy = -field * look.panY + clothSec * SCROLL;
       return [Math.floor(cx + EDGE / 400), Math.floor((cy + EDGE / 400) / 1.5)];
     },
   };
@@ -6175,12 +6194,24 @@ export function exportPanelDST(x, y, part = 0) {
   return encodeDST(tape, `GS_P${part}_${x}_${y}`);
 }
 
+function randomSeed() {
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    const a = new Uint32Array(1);
+    crypto.getRandomValues(a);
+    return 1 + (a[0] % 99999);
+  }
+  return 1 + Math.floor(Math.random() * 99999);
+}
+
 // The cloth, and the button that shows it alone. WebGL sews it if it can be
 // trusted to, Canvas 2D if not; ?view=canvas, ?view=webgl and ?view=plain
 // choose by hand, and ?view=embroidery opens on the cloth with the page put
-// away. There, P changes the vestment's palette, L takes the candle in
-// hand, S saves a picture, D downloads the centered panel as a Tajima .dst
-// embroidery file, and Escape brings the page back.
+// away. Every visit starts on a fresh random cloth seed (or ?seed=<n>).
+// In Embroidery view: [ ] / , . / 1-6 adjust sewing & scroll speed (0.5x..32x),
+// Space pauses, J / PageDown jumps ahead one row, N / R picks a fresh seed,
+// + / - / 0 and arrows zoom & pan, P cycles palettes, L toggles the handheld
+// candle, S saves a PNG, D exports Tajima .dst, ? / H toggles the key legend,
+// and Escape returns to the page.
 export function startCloth(foley) {
   let canvas = document.getElementById('fx');
   const watch = document.getElementById('stitches');
@@ -6193,10 +6224,15 @@ export function startCloth(foley) {
     return () => {};
   }
 
-  let part = 0, cloth = null;
+  const SPEEDS = [0.5, 1, 2, 4, 8, 16, 32];
+  const seedParam = params.get('seed');
+  const initialSeed = seedParam !== null && /^\d+$/.test(seedParam) ? (Number(seedParam) % 100000) : randomSeed();
+  let tab = 0, cloth = null;
   const look = {
     watching: mode === 'embroidery',
     zoom: 1, panX: 0, panY: 0,
+    speed: 1, paused: false,
+    seed: initialSeed,
     palette: Math.max(0, Math.min(PALETTES.length - 1, Number(params.get('palette')) | 0)),
     handCandle: false,
     snap: false,   // a picture of the cloth is wanted
@@ -6214,6 +6250,44 @@ export function startCloth(foley) {
     },
     onNeedle(info) { foley?.onStitch(info, look.watching); },
   };
+  const effectivePart = () => tab + look.seed * 5;
+
+  // Whisper-subtle Embroidery HUD (only mounted when the page has #stitches,
+  // keeping bare-canvas embeds such as Slovnik untouched).
+  let hud = null, help = null, hudTimer = 0, helpTimer = 0, helpPinned = false;
+  const flash = (msg) => {
+    if (!hud) return;
+    hud.textContent = msg;
+    hud.classList.add('show');
+    clearTimeout(hudTimer);
+    hudTimer = setTimeout(() => hud.classList.remove('show'), 2000);
+  };
+  const HELP_HINT = '<kbd>[</kbd><kbd>]</kbd> <kbd>1–6</kbd> speed · <kbd>Space</kbd> pause · <kbd>J</kbd> next row · <kbd>N</kbd> new seed · <kbd>?</kbd> keys';
+  const HELP_FULL =
+    '<kbd>[</kbd><kbd>]</kbd> <kbd>1–6</kbd> speed (0.5×–32×) · <kbd>Space</kbd> pause · <kbd>J</kbd> next row · <kbd>N</kbd> new seed<br>' +
+    '<kbd>+</kbd><kbd>−</kbd><kbd>0</kbd> zoom · <kbd>←↑↓→</kbd> pan/speed · <kbd>P</kbd> palette · <kbd>L</kbd> candle · <kbd>S</kbd> PNG · <kbd>D</kbd> .dst · <kbd>Esc</kbd> back';
+  const showHelp = (pinned) => {
+    if (!help) return;
+    helpPinned = pinned;
+    help.innerHTML = pinned ? HELP_FULL : HELP_HINT;
+    help.classList.add('show');
+    clearTimeout(helpTimer);
+    if (!pinned) helpTimer = setTimeout(() => { if (!helpPinned) help.classList.remove('show'); }, 4500);
+  };
+  const hideHelp = () => {
+    if (!help) return;
+    helpPinned = false;
+    clearTimeout(helpTimer);
+    help.classList.remove('show');
+  };
+  if (watch) {
+    hud = document.createElement('div');
+    hud.id = 'cloth-hud';
+    hud.setAttribute('aria-live', 'polite');
+    help = document.createElement('div');
+    help.id = 'cloth-help';
+    document.body.append(hud, help);
+  }
 
   // A canvas that has given a WebGL context gives no other, so Canvas 2D
   // sews on a fresh one.
@@ -6222,10 +6296,11 @@ export function startCloth(foley) {
     canvas.replaceWith(fresh);
     canvas = fresh;
     cloth = canvasCloth(canvas, look);
-    cloth.setPart(part);
+    cloth.setPart(effectivePart());
   };
   if (mode !== 'canvas') cloth = glCloth(canvas, fallBack, mode === 'webgl', look);
   if (!cloth) fallBack();
+  else cloth.setPart(effectivePart());
 
   // Pan within the original view, in fractions of the viewport. Zooming
   // around the pointer leaves the point under it in place.
@@ -6241,6 +6316,16 @@ export function startCloth(foley) {
     const zoom = Math.max(1, Math.min(4, look.zoom * factor));
     const d = 1 / look.zoom - 1 / zoom;
     focus(zoom, look.panX + x * d, look.panY + y * d);
+  };
+  const setSpeed = (val) => {
+    look.speed = val;
+    look.paused = false;
+    flash(`Speed ${val}×`);
+  };
+  const stepSpeed = (dir) => {
+    let idx = SPEEDS.indexOf(look.speed);
+    if (idx < 0) idx = 1;
+    setSpeed(SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, idx + dir))]);
   };
   window.addEventListener('wheel', e => {
     if (!look.watching || e.ctrlKey || e.metaKey) return;
@@ -6278,36 +6363,85 @@ export function startCloth(foley) {
     if (look.palette) url.searchParams.set('palette', String(look.palette));
     else url.searchParams.delete('palette');
     try { history.replaceState(null, '', url); } catch { /* the address stays as it was */ }
-    if (active) cloth.redraw();
-    else { release(); focus(1, 0, 0); }
+    if (active) {
+      cloth.redraw();
+      if (!helpPinned) showHelp(false);
+    } else {
+      release();
+      look.speed = 1;
+      look.paused = false;
+      hideHelp();
+      focus(1, 0, 0);
+    }
   };
   watch?.addEventListener('click', () => setView(!look.watching));
   window.addEventListener('keydown', (event) => {
     if (!look.watching || event.ctrlKey || event.metaKey || event.altKey) return;
-    const k = event.key.toLowerCase();
+    const key = event.key;
+    const k = key.toLowerCase();
     if (k === 'escape') setView(false);
-    else if (k === '+' || k === '=') magnify(1.4);
-    else if (k === '-') magnify(1 / 1.4);
-    else if (k === '0') focus(1, 0, 0);
-    else if (k === 'p') { look.palette = (look.palette + 1) % PALETTES.length; setView(true); }
-    else if (k === 'l') { look.handCandle = !look.handCandle; cloth.redraw(); }
-    else if (k === 's') { look.snap = true; cloth.redraw(); }
-    else if (k === 'd') {
+    else if (key === ' ') {
+      event.preventDefault();
+      look.paused = !look.paused;
+      flash(look.paused ? 'Paused' : `Resumed (${look.speed}×)`);
+    } else if (k === ']' || k === '.' || k === '>') stepSpeed(1);
+    else if (k === '[' || k === ',' || k === '<') stepSpeed(-1);
+    else if (k >= '1' && k <= '6') setSpeed(SPEEDS[Number(k)]);
+    else if (k === 'j' || key === 'PageDown' || key === 'Enter') {
+      event.preventDefault();
+      cloth.advance(1);
+      flash('Next row');
+    } else if (k === 'n' || k === 'r') {
+      look.seed = randomSeed();
+      look.paused = false;
+      cloth.setPart(effectivePart());
+      flash(`New cloth #${look.seed}`);
+    } else if (key === 'ArrowLeft' || key === 'ArrowRight' || key === 'ArrowUp' || key === 'ArrowDown') {
+      event.preventDefault();
+      if (look.zoom > 1) {
+        const step = 0.08 / look.zoom;
+        focus(
+          look.zoom,
+          look.panX + (key === 'ArrowRight' ? step : key === 'ArrowLeft' ? -step : 0),
+          look.panY + (key === 'ArrowDown' ? step : key === 'ArrowUp' ? -step : 0),
+        );
+      } else if (key === 'ArrowRight' || key === 'ArrowUp') stepSpeed(1);
+      else if (key === 'ArrowLeft') stepSpeed(-1);
+      else { cloth.advance(1); flash('Next row'); }
+    } else if (k === '+' || k === '=') { magnify(1.4); flash(`Zoom ${look.zoom.toFixed(1)}×`); }
+    else if (k === '-') { magnify(1 / 1.4); flash(`Zoom ${look.zoom.toFixed(1)}×`); }
+    else if (k === '0') { focus(1, 0, 0); flash('Zoom 1.0×'); }
+    else if (k === 'p') {
+      look.palette = (look.palette + 1) % PALETTES.length;
+      setView(true);
+      flash(PALETTES[look.palette].name);
+    } else if (k === 'l') {
+      look.handCandle = !look.handCandle;
+      cloth.redraw();
+      flash(look.handCandle ? 'Handheld candle' : 'Fixed candle');
+    } else if (k === 's') {
+      look.snap = true;
+      cloth.redraw();
+      flash('Saved PNG');
+    } else if (k === 'd') {
       const [px, py] = cloth.centerPanel();
-      const dst = exportPanelDST(px, py, part);
+      const dst = exportPanelDST(px, py, effectivePart());
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([dst], { type: 'application/octet-stream' }));
-      a.download = `great-schema-p${part}_${px}_${py}.dst`;
+      a.download = `great-schema-s${look.seed}-p${tab}_${px}_${py}.dst`;
       document.body.appendChild(a);
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      flash(`Exported .dst (${px}, ${py})`);
+    } else if (key === '?' || k === 'h') {
+      if (helpPinned) hideHelp(); else showHelp(true);
     }
   });
 
   setView(look.watching);
   return (index) => {
-    part = index;
-    cloth.setPart(index);
+    tab = index;
+    cloth.setPart(effectivePart());
   };
 }
