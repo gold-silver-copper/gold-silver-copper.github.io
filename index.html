@@ -16,21 +16,6 @@
   </head>
   <body>
     <canvas id="fx" aria-hidden="true"></canvas>
-    <aside id="marginalium" aria-live="polite" hidden>
-      <div class="m-title"></div>
-      <div id="scrubber" role="slider" aria-label="Stitch progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
-        <div class="scrub-track"><div class="scrub-fill"></div><div class="scrub-bead"></div></div>
-      </div>
-      <div class="m-hint">drag / ← → scrub · space pause · [ ] speed · n / r motif · g index · m ore · p palette · l candle · z loupe · s save</div>
-    </aside>
-    <aside id="motif-drawer" aria-label="Embroidery motifs" hidden>
-      <div class="drawer-head">
-        <span>Great Schema Motifs</span>
-        <button type="button" id="drawer-close" aria-label="Close motif index">✕</button>
-      </div>
-      <div id="motif-list"></div>
-    </aside>
-
     <header>
       <h1 class="logo" aria-label="GRIFT.RS">
         <span>G</span><span>R</span><span>I</span><span>F</span><span>T</span><span>.</span><span>R</span><span>S</span>
@@ -46,7 +31,6 @@
         <a href="#linguistics" data-tab="linguistics">Linguistics</a>
         <a href="#ratatui" data-tab="ratatui">Ratatui</a>
         <button type="button" id="stitches" aria-pressed="false" hidden>Embroidery</button>
-        <button type="button" id="motif-toggle" aria-expanded="false" hidden>Motifs</button>
         <button type="button" id="ison" aria-pressed="false" title="A drone and bells, made in your browser">♪ ison</button>
       </nav>
     </header>
@@ -143,10 +127,10 @@
         <p>
           Plain HTML, one stylesheet and one script. The cloth behind the text is an endless
           great-schema robe of black wool twill, embroidered in white silk with a little gold,
-          silver or copper. Choose Embroidery to watch the needle work a cross. It walks the
-          centre of each arm, lays satin from side to side and splits wide flares into rows
-          of short stitches. It ties down cord, then the work is unpicked and another cross begins.
-          Prayers run between the rows. It hangs in
+          silver or copper. Choose Embroidery to see it without the page in front. Every panel
+          has a needle of its own: it sews the frame, the ribbon beside it and the prayer under
+          it, then a cross or another emblem, stitch by stitch. What is sewn stays sewn and
+          climbs out of sight. It hangs in
           folds that shade one another, by one candle.
         </p>
         <p class="dim">
