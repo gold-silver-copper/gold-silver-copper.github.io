@@ -26,6 +26,10 @@ glyphs.js         compiled Monomakh Unicode outlines      (generated)
 corpus.js         MAP-Elites curated motif corpus         (generated)
 scripts/          glyph compiler, critics & QD search     (build tools)
 grift-worker.js   the REPL's worker                       (hand-written)
+ruthenian-site.js the Ruthenian toggle: page text as S-expression trees,
+                  written, glossed and Cyrillized by Slovnik's WASM (hand-written)
+wasm/slovnik-<commit>.wasm  pinned copy of Slovnik's WASM from the ruthenian repo;
+                  upgrade deliberately (the deployed /ruthenian/ API changes)
 sw.js             removes the service worker the old site installed
 fonts/            JetBrains Mono, Iosevka, Monomakh Unicode (SIL OFL)
 

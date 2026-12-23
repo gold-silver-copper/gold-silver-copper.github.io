@@ -1,12 +1,16 @@
-// Live ruthenian-ast WASM integration for grift.rs.
-// Lazily loads ./ruthenian/wasm/slovnik_wasm.wasm (32 ops: realize_ast,
-// optimize_meter, ast_showcase) so initial page load stays zero-overhead.
+// Ruthenian for grift.rs, written live by Slovnik's WASM.
+// The page text is a set of S-expression trees (ruthenian-ast's `write` language). The WASM
+// realizes them, converts to Cyrillic and analyzes each word for the gloss popover. It loads
+// lazily, so the first page load costs nothing. The WASM is a pinned copy in this repo
+// (wasm/slovnik-<ruthenian commit>.wasm): the deployed /ruthenian/ build changes its API.
 
 const enc = new TextEncoder();
 const dec = new TextDecoder('utf-8', { fatal: true });
 
 // Minimal zero-dep client matching crates/slovnik-wasm ABI.
-export function createSlovnikWasm(url = './ruthenian/wasm/slovnik_wasm.wasm') {
+export const SLOVNIK_WASM = './wasm/slovnik-0cdf9d8.wasm';
+
+export function createSlovnikWasm(url = SLOVNIK_WASM) {
   let ex = null, loading = null;
   async function init() {
     if (ex) return ex;
@@ -45,159 +49,79 @@ export function createSlovnikWasm(url = './ruthenian/wasm/slovnik_wasm.wasm') {
   return { call };
 }
 
-// Compact builders for typed ruthenian-ast Clause<Lexeme> JSON.
-const lex = (lemma, pos, ocs = null) => ({
-  lemma, pos, hidden_stem: null, ocs_doublet: ocs, valency: {}, aspect: null,
-});
-const adjMod = (lemma, style = 'Auto', ocs = null) => ({ lemma: lex(lemma, 'Adjective', ocs), style });
-const np = (lemma, { adjs = [], det = null, num = 'Singular', numeral = null, gen = null, pps = [], coord = [], ocs = null } = {}) => ({
-  det,
-  numeral,
-  adjs: adjs.map(a => (typeof a === 'string' ? adjMod(a) : a)),
-  head: { Noun: lex(lemma, 'Noun', ocs) },
-  number: num,
-  genitive_mod: gen,
-  pp_mods: pps,
-  coord,
-});
-const pp = (prep, object) => ({ prep, object });
-const verbal = (subject, verb, args = [], tense = 'Present', order = 'Default', opts = {}) => ({
-  subject,
-  predicate: { Verbal: { verb: lex(verb, 'Verb', opts.ocs || null), tense, voice: opts.voice || 'Active', reflexive: !!opts.refl } },
-  polarity: opts.neg ? 'Negative' : 'Affirmative',
-  interrogative: !!opts.q,
-  args,
-  vocative: null,
-  order,
-});
-const copular = (subject, comp, args = [], tense = 'Present', order = 'Default') => ({
-  subject,
-  predicate: { Copular: { tense, complement: comp } },
-  polarity: 'Affirmative',
-  interrogative: false,
-  args,
-  vocative: null,
-  order,
-});
-
-// Typed ruthenian-ast clauses for grift.rs — every clause is realized live
-// through slovnik_wasm.wasm and verified against slovnik_ling::check_sentence!
-export const SITE_CLAUSES = {
-  'home.greetings.h': [
-    verbal(np('Gostj'), 'viditj', [
-      ['DirectObject', { Np: np('stranica', { det: 'This' }) }],
-    ]),
-  ],
-  'home.greetings.p': [
-    verbal(np('Stranica', { det: 'That' }), 'pokazyvatj', [
-      ['DirectObject', { Np: np('rabota', { adjs: ['nov'], num: 'Plural', coord: [['I', np('kniga', { adjs: ['star'], num: 'Plural' })]] }) }],
-      ['Location', { Pp: pp('VIn', np('misto', { det: 'This' })) }],
-    ]),
-  ],
-  'home.rooms.h': [
-    verbal(np('Kniga', { num: 'Plural' }), 'zzitj', [
-      ['Location', { Pp: pp('VIn', np('dom', { det: 'This' })) }],
-    ]),
-  ],
-  'home.rooms.grift': [
-    copular(np('Grift'), { Np: np('jazyk', { adjs: ['czyst'] }) }, [
-      ['Location', { Pp: pp('VIn', np('stranica', { det: 'This' })) }],
-    ]),
-  ],
-  'home.rooms.ruthenian': [
-    copular(np('Slovnik'), { Np: np('kniga', { adjs: ['rusinsk'], gen: np('slovo', { num: 'Plural' }) }) }),
-  ],
-  'home.rooms.linguistics': [
-    verbal(np('Nauka'), 'izuczatj', [
-      ['DirectObject', { Np: np('slovo', { num: 'Plural', coord: [['I', np('zvuk', { num: 'Plural' })]] }) }],
-    ]),
-  ],
-  'home.rooms.ratatui': [
-    copular(np('Stranica', { det: 'That' }), { Np: np('okno', { adjs: ['czorn'] }) }),
-  ],
-  'home.cross.h': [
-    copular(np('Krjest', { adjs: ['svjat'] }), { Np: np('znak', { adjs: ['vjelik'] }) }),
-  ],
-  'home.cross.p': [
-    verbal(np('Slovo', { adjs: ['svjat'], num: 'Plural' }), 'stojatj', [
-      ['Location', { Pp: pp('Okolo', np('krjest', { adjs: ['svjat'] })) }],
-    ]),
-  ],
-  'home.site.h': [
-    copular(np('Riza', { adjs: ['czorn'] }), { Np: np('odjezzda', { adjs: ['vjelik'] }) }),
-  ],
-  'home.site.p': [
-    verbal(np('Igla'), 'szyvatj', [
-      ['DirectObject', { Np: np('krjest', { num: 'Plural', coord: [['I', np('slovo', { num: 'Plural' })]] }) }],
-      ['Instrument', { Np: np('sjelk', { adjs: ['bjel'] }) }],
-      ['Location', { Pp: pp('NaOn', np('riza', { adjs: ['czorn'] })) }],
-    ]),
-  ],
-  'grift.h': [
-    copular(np('Grift'), { Np: np('jazyk', { adjs: ['nov'] }) }),
-  ],
-  'grift.p1': [
-    verbal(np('Grift'), 'czitatj', [
-      ['DirectObject', { Np: np('drjevo', { gen: np('slovo', { num: 'Plural' }) }) }],
-      ['Location', { Pp: pp('VIn', np('stranica', { det: 'This' })) }],
-    ]),
-  ],
+// The site's text as ruthenian-ast S-expressions (see crates/ruthenian-ast/src/sexpr.rs).
+export const SITE_SOURCES = {
+  'home.greetings.h': '(viditj gostj (stranica sjej))',
+  'home.greetings.p': '(pokazyvatj (stranica tot) (i (mn (rabota nov)) (mn (kniga star))) (v (misto sjej)))',
+  'home.rooms.h': '(zzitj (mn kniga) (v (dom sjej)))',
+  'home.rooms.grift': '(jest @Grift (jazyk czyst))',
+  'home.rooms.ruthenian': '(jest @Slovnik (kniga rusinsk (kogo (mn slovo))))',
+  'home.rooms.linguistics': '(izuczatj nauka (i (mn slovo) (mn zvuk)))',
+  'home.rooms.ratatui': '(jest (stranica tot) (okno czorn))',
+  'home.cross.h': '(jest (krjest svjat) (znak vjelik))',
+  'home.cross.p': '(stojatj (mn (slovo svjat)) (okolo (krjest svjat)))',
+  'home.site.h': '(jest (riza czorn) (odjezzda vjelik))',
+  'home.site.p': '(szyvatj igla (i (mn krjest) (mn slovo)) (czem (sjelk bjel)) (na (riza czorn)))',
+  'grift.h': '(jest @Grift (jazyk nov))',
+  'grift.p1': '(czitatj @Grift (drjevo (kogo (mn slovo))) (v (stranica sjej)))',
 };
 
-// Format stressed syllables cleanly (e.g. ['prje','dlo','zze','ni','ja'] -> "prje·dlo·zze·ˈni·ja")
-function stressView(tok) {
-  if (!Array.isArray(tok.syllables) || !tok.syllables.length) return '';
-  return tok.syllables.map((s, i) => (i === tok.stress_syllable ? `ˈ${s}` : s)).join('·');
-}
+const atoms = (src) => new Set((src.match(/[@\p{L}]+/gu) || []).map(a => a.replace(/^@/, '').toLowerCase()));
+const cyr = async (wasm, text) => (await wasm.call('ortho_convert', { script: 'ru', direction: 'from_qru', text })).output;
 
-function toGlossTokens(realized) {
+// One gloss token per word. The reading whose lemma occurs in the tree wins, so «sju» glosses as `sjej`.
+async function glossTokens(wasm, latin, src, script) {
+  const tree = atoms(src);
+  const words = latin.match(/[\p{L}']+|[^\s\p{L}']+/gu) || [];
   const out = [];
-  const toks = realized.tokens || [];
-  for (let i = 0; i < toks.length; i++) {
-    const t = toks[i];
-    const morph = [t.case, t.number, t.gender, t.person, t.role ? `role:${t.role}` : null]
-      .filter(Boolean).join(' · ');
-    const details = [t.ast_path ? `ast: ${t.ast_path}` : '', stressView(t)].filter(Boolean).join('  |  ');
+  for (const w of words) {
+    if (!/\p{L}/u.test(w)) { out.push(w); continue; } // punctuation: no space before it
+    let readings = [];
+    try { readings = await wasm.call('analyze_form', { surface: w.toLowerCase(), known_lemmas: {} }); } catch { /* unknown word */ }
+    const r = readings.find(x => tree.has(x.lemma)) || readings[0];
+    const shown = script === 'Cyrillic' ? await cyr(wasm, w) : w;
+    if (out.length) out.push(' ');
     out.push({
-      s: t.surface,
-      lemma: t.lemma,
-      pos: t.pos,
-      morph,
-      gloss: details,
-      slug: t.lemma,
-      sep: i + 1 < toks.length ? ' ' : '.',
+      s: shown,
+      lemma: r?.lemma,
+      pos: r?.pos,
+      morph: r ? [r.case, r.number, r.gender, r.person].filter(Boolean).join(' · ') : '',
+      gloss: r ? `chosen from ${readings.length} Slovnik reading${readings.length === 1 ? '' : 's'} · tree ${src}` : 'not in Slovnik',
+      slug: r?.lemma,
+      sep: '',
     });
   }
   return out;
 }
 
-// Realize every grift.rs clause + AST showcase via live slovnik_wasm.wasm.
-export async function buildRuthenianBundle(wasm, { register = 'Plain', script = 'Latin' } = {}) {
+// The cloth sews capitals only, from glyphs.js: letters and spaces.
+export const sewable = (text) => text.replace(/[^\p{L}\s]/gu, '').replace(/\s+/g, ' ').trim().toUpperCase();
+
+// Write every block, in Latin (S1) or Cyrillic, and the cloth's prayer cycles.
+export async function buildRuthenianBundle(wasm, { script = 'Latin' } = {}) {
   const blocks = {};
-  const clothLines = [];
-  for (const [key, clauses] of Object.entries(SITE_CLAUSES)) {
-    const tokens = [];
-    for (let ci = 0; ci < clauses.length; ci++) {
-      const { realized } = await wasm.call('realize_ast', {
-        clause: clauses[ci], register, script, capitalize: true,
-      });
-      if (ci > 0) tokens.push(' ');
-      tokens.push(...toGlossTokens(realized));
-      if (realized.cyrillic) clothLines.push(realized.cyrillic.toUpperCase());
-    }
-    blocks[key] = tokens;
+  const cloth = [];
+  for (const [key, src] of Object.entries(SITE_SOURCES)) {
+    const [latin] = await wasm.call('write', { source: src });
+    blocks[key] = await glossTokens(wasm, latin, src, script);
+    cloth.push(sewable(await cyr(wasm, latin)));
   }
-  const showcase = await wasm.call('ast_showcase', {});
-  const prayers = [
-    showcase.map(it => it.liturgical.surface.toUpperCase()),
-    clothLines.slice(0, 4),
-    clothLines.slice(4, 8),
-  ].filter(c => c.length);
+  const verses = (await readerTexts(wasm)).flatMap(t => t.verses.map(v => sewable(v.cyrillic)));
   return {
     lang: script === 'Cyrillic' ? 'qru-cyrl' : 'qru',
-    label: script === 'Cyrillic' ? 'Русински (S1a)' : 'Rusinskyj (S1)',
+    label: script === 'Cyrillic' ? 'Русински' : 'Rusinskyj',
     blocks,
-    prayers,
-    showcase,
+    prayers: [verses.slice(0, 5), cloth.slice(0, 4), cloth.slice(4, 8)].filter(c => c.length),
   };
+}
+
+// The AST reader's texts (grammar quine, Genesis, Psalm 22, John), each verse with its tokens.
+export async function readerTexts(wasm) {
+  const texts = await wasm.call('ast_reader', {});
+  return texts.map(t => ({
+    id: t.id,
+    title: t.title_qru,
+    subtitle: t.subtitle_qru,
+    verses: t.verses.map(v => ({ ref: v.ref_label, latin: v.realized.latin, cyrillic: v.realized.cyrillic, tokens: v.realized.tokens })),
+  }));
 }

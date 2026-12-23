@@ -467,12 +467,12 @@ function createLangBridge(setPart) {
   let wasmMod = null, wasmClient = null, modeIdx = 0;
   const MODES = [
     { code: 'en', btn: 'Русински' },
-    { code: 'qru', btn: 'Кириллица', register: 'Plain', script: 'Latin' },
-    { code: 'qru-cyrl', btn: 'English', register: 'Liturgical', script: 'Cyrillic' },
+    { code: 'qru', btn: 'Кириллица', script: 'Latin' },
+    { code: 'qru-cyrl', btn: 'English', script: 'Cyrillic' },
   ];
   const getWasm = async () => {
-    if (!wasmMod) wasmMod = await import('./ruthenian-site.js?v=12');
-    if (!wasmClient) wasmClient = wasmMod.createSlovnikWasm('./ruthenian/wasm/slovnik_wasm.wasm');
+    if (!wasmMod) wasmMod = await import('./ruthenian-site.js?v=13');
+    if (!wasmClient) wasmClient = wasmMod.createSlovnikWasm();
     return { mod: wasmMod, wasm: wasmClient };
   };
   const langBtn = $('#lang-btn');
@@ -488,7 +488,7 @@ function createLangBridge(setPart) {
     try {
       if (!bundles.has(m.code)) {
         const { mod, wasm } = await getWasm();
-        const b = await mod.buildRuthenianBundle(wasm, { register: m.register, script: m.script });
+        const b = await mod.buildRuthenianBundle(wasm, { script: m.script });
         bundles.set(m.code, b);
       }
       renderLang(m.code);
@@ -511,45 +511,52 @@ function createLangBridge(setPart) {
     astBtn.disabled = true;
     astBtn.textContent = 'Loading WASM…';
     try {
-      const { wasm } = await getWasm();
-      const items = await wasm.call('ast_showcase', {});
+      const { mod, wasm } = await getWasm();
+      const texts = await mod.readerTexts(wasm);
       astList.textContent = '';
-      for (const it of items) {
+      for (const it of texts) {
         const row = document.createElement('div');
         row.className = 'ast-item';
         const head = document.createElement('div');
         head.className = 'ast-head';
         const strong = document.createElement('strong');
-        strong.textContent = it.title_qru;
+        strong.textContent = it.title;
+        const sub = document.createElement('span');
+        sub.className = 'dim';
+        sub.textContent = it.subtitle;
         const sewBtn = document.createElement('button');
         sewBtn.type = 'button';
         sewBtn.textContent = 'Sew onto cloth';
         sewBtn.addEventListener('click', () => {
-          setPart.setPrayers?.([[it.liturgical.surface.toUpperCase()]]);
+          setPart.setPrayers?.([it.verses.map(v => mod.sewable(v.cyrillic))]);
           sewBtn.textContent = 'Sewing!';
           setTimeout(() => { sewBtn.textContent = 'Sew onto cloth'; }, 1400);
         });
-        head.append(strong, sewBtn);
-        const plain = document.createElement('div');
-        plain.className = 'ast-plain';
-        for (const t of it.plain.tokens) {
-          const sp = document.createElement('span');
-          sp.className = 'ast-w';
-          sp.textContent = t.surface;
-          sp.dataset.lemma = t.lemma;
-          sp.dataset.pos = t.pos;
-          sp.dataset.morph = [t.case, t.number, t.gender, t.role ? `role:${t.role}` : null].filter(Boolean).join(' · ');
-          sp.dataset.gloss = `ast: ${t.ast_path}`;
-          sp.dataset.slug = t.lemma;
-          plain.append(sp, ' ');
+        head.append(strong, sub, sewBtn);
+        for (const v of it.verses) {
+          const plain = document.createElement('div');
+          plain.className = 'ast-plain';
+          if (v.ref) plain.append(`${v.ref} `);
+          for (const t of v.tokens) {
+            const sp = document.createElement('span');
+            sp.className = 'ast-w';
+            sp.textContent = t.surface;
+            sp.dataset.lemma = t.lemma;
+            sp.dataset.pos = t.pos;
+            sp.dataset.morph = [t.case, t.number, t.gender, t.role ? `role:${t.role}` : null].filter(Boolean).join(' · ');
+            sp.dataset.gloss = `ast: ${t.ast_path}`;
+            sp.dataset.slug = t.lemma;
+            plain.append(sp, ' ');
+          }
+          const cyr = document.createElement('div');
+          cyr.className = 'ast-cyr';
+          cyr.textContent = v.cyrillic;
+          row.append(plain, cyr);
         }
-        const cyr = document.createElement('div');
-        cyr.className = 'ast-cyr';
-        cyr.textContent = `${it.liturgical.surface}${it.metered ? `  ·  iamb: ${it.metered.realized.surface}` : ''}`;
-        row.append(head, plain, cyr);
+        row.prepend(head);
         astList.append(row);
       }
-      astBtn.textContent = 'Loaded (4 verified ASTs)';
+      astBtn.textContent = `Loaded (${texts.length} AST texts)`;
     } catch (e) {
       astBtn.disabled = false;
       astBtn.textContent = `Error: ${e.message}`;
