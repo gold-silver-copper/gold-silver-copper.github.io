@@ -12,7 +12,7 @@ if [[ $old == "$rev" ]]; then
   echo "$sha  wasm/slovnik-$rev.wasm" | sha256sum --check
   exit 0
 fi
-out=$(mktemp -d "${TMPDIR:-$HOME/.cache}/slovnik.XXXXXX")
+out=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-$HOME/.cache}}/slovnik.XXXXXX")
 trap 'rm -rf "$out"' EXIT
 gh release download "engine-$rev" -R "$repo" -p slovnik_wasm.wasm -D "$out"
 echo "$sha  $out/slovnik_wasm.wasm" | sha256sum --check
