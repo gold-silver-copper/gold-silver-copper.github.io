@@ -8,7 +8,9 @@ const enc = new TextEncoder();
 const dec = new TextDecoder('utf-8', { fatal: true });
 
 // Minimal zero-dep client matching crates/slovnik-wasm ABI.
-export const SLOVNIK_WASM = './wasm/slovnik-0cdf9d8.wasm';
+export const REVISION = '943cad7fef933c27788ca5d73f8a836aea4e7c6f';
+export const SHA256 = '9f2e38b88ff4a3061a1af9b9e33bc64c5c2ca04f9fd220a096be8323c79c99e2';
+export const SLOVNIK_WASM = `./wasm/slovnik-${REVISION}.wasm`;
 
 export function createSlovnikWasm(url = SLOVNIK_WASM) {
   let ex = null, loading = null;
@@ -67,10 +69,10 @@ export const SITE_SOURCES = {
 };
 
 const atoms = (src) => new Set((src.match(/[@\p{L}]+/gu) || []).map(a => a.replace(/^@/, '').toLowerCase()));
-const cyr = async (wasm, text) => (await wasm.call('ortho_convert', { script: 'ru', direction: 'from_qru', text })).output;
+export const cyr = async (wasm, text) => (await wasm.call('ortho_convert', { script: 'ru', direction: 'from_qru', text })).output;
 
 // One gloss token per word. The reading whose lemma occurs in the tree wins, so «sju» glosses as `sjej`.
-async function glossTokens(wasm, latin, src, script) {
+export async function glossTokens(wasm, latin, src, script) {
   const tree = atoms(src);
   const words = latin.match(/[\p{L}']+|[^\s\p{L}']+/gu) || [];
   const out = [];
@@ -79,6 +81,11 @@ async function glossTokens(wasm, latin, src, script) {
     let readings = [];
     try { readings = await wasm.call('analyze_form', { surface: w.toLowerCase(), known_lemmas: {} }); } catch { /* unknown word */ }
     const r = readings.find(x => tree.has(x.lemma)) || readings[0];
+    const pos = { adjective: 'adj', adverb: 'adv' }[r?.pos] || r?.pos;
+    // No dictionary shards here: never invent an attested path for a derived word.
+    const entry = r && (await wasm.call('lib_word', { word: r.lemma, etymons: [] }))
+      .readings.find(x => x.pos === pos);
+    const root = entry && `${entry.meaning || entry.literal} · ${entry.root.form} ${entry.root.etymon}`;
     const shown = script === 'Cyrillic' ? await cyr(wasm, w) : w;
     if (out.length) out.push(' ');
     out.push({
@@ -86,7 +93,7 @@ async function glossTokens(wasm, latin, src, script) {
       lemma: r?.lemma,
       pos: r?.pos,
       morph: r ? [r.case, r.number, r.gender, r.person].filter(Boolean).join(' · ') : '',
-      gloss: r ? `chosen from ${readings.length} Slovnik reading${readings.length === 1 ? '' : 's'} · tree ${src}` : 'not in Slovnik',
+      gloss: [root, r ? `tree ${src}` : 'not in Slovnik'].filter(Boolean).join(' · '),
       slug: r?.lemma,
       sep: '',
     });
@@ -102,8 +109,19 @@ export async function buildRuthenianBundle(wasm, { script = 'Latin' } = {}) {
   const blocks = {};
   const cloth = [];
   for (const [key, src] of Object.entries(SITE_SOURCES)) {
-    const [latin] = await wasm.call('write', { source: src });
-    blocks[key] = await glossTokens(wasm, latin, src, script);
+    const [original] = await wasm.call('write', { source: src });
+    // The library annotates plurals after the noun. Keep the AST realization
+    // whenever a word is missing or the solver would change the translation.
+    const source = key === 'home.rooms.h' && '(zzitj (kniga mn) (v (dom sjej)))';
+    const solved = source && await wasm.call('lib_write', { source });
+    const match = solved && !solved.unknown.length && !solved.clashes.length && solved.text === original;
+    const latin = match ? solved.text : original;
+    blocks[key] = await glossTokens(wasm, latin, match ? solved.tree : src, script);
+    if (match) for (const token of blocks[key]) {
+      if (!token.lemma) continue;
+      const reasons = solved.why.filter(r => r.node === token.lemma).map(r => r.because);
+      if (reasons.length) token.gloss += ` · ${[...new Set(reasons)].join('; ')}`;
+    }
     cloth.push(sewable(await cyr(wasm, latin)));
   }
   const verses = (await readerTexts(wasm)).flatMap(t => t.verses.map(v => sewable(v.cyrillic)));

@@ -85,3 +85,15 @@ python3 -m http.server 8000     # from the repository root
 ```
 
 Then open `http://localhost:8000/`. It must be served over HTTP: modules, workers and WebAssembly do not load from `file://`.
+
+### Slovnik engine
+
+The dictionary publishes `wasm/engine.json` beside its WASM. Run
+`scripts/sync-ruthenian.sh` from a clean checkout to download that release,
+verify its SHA-256, update the pin and compare the translations against the
+previous binary. `node scripts/check-ruthenian.mjs` tests the current pin offline.
+Keep old binaries for cached clients. Revert the pin commit to roll back.
+
+The Slovnik workflow runs daily and on demand. It pushes a candidate branch only
+after compatibility checks. For automatic PRs, Actions must be allowed to create
+pull requests; otherwise open the comparison link in the run summary manually.

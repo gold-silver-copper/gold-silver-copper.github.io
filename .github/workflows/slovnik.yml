@@ -1,0 +1,43 @@
+name: Slovnik
+on:
+  schedule:
+    - cron: '27 5 * * *'
+  workflow_dispatch:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node scripts/check-ruthenian.mjs
+  propose:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/sync-ruthenian.sh
+      - name: Propose verified update
+        run: |
+          git diff --quiet -- ruthenian-site.js && exit 0
+          rev=$(node --input-type=module -e "import {REVISION} from './ruthenian-site.js'; console.log(REVISION)")
+          branch=slovnik-$rev
+          if git ls-remote --exit-code origin "refs/heads/$branch"; then
+            test -z "$(gh pr list --state all --head "$branch" --json number --jq '.[].number')" || exit 0
+          else
+            git config user.name gold_silver_copper
+            git config user.email 157451540+gold-silver-copper@users.noreply.github.com
+            git add index.html site.js ruthenian-site.js "wasm/slovnik-$rev.wasm"
+            git commit -m "Sync Slovnik engine ${rev:0:12}"
+            git push origin "HEAD:refs/heads/$branch"
+          fi
+          echo "[Review update](https://github.com/$GITHUB_REPOSITORY/compare/main...$branch)" >> "$GITHUB_STEP_SUMMARY"
+          gh pr create --head "$branch" --base main --title "Sync Slovnik engine ${rev:0:12}" \
+            --body "Verified the dictionary's engine $rev against both scripts, the reader, cloth glyphs and sentence round trips."
