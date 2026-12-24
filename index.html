@@ -11,7 +11,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <link rel="stylesheet" href="./site.css?v=12" />
+    <link rel="stylesheet" href="./site.css?v=14" />
     <title>GRIFT.RS – gold silver copper</title>
   </head>
   <body>
@@ -189,6 +189,22 @@ square                                      ; =&gt; #[applicative #[operative (x
 
       <!-- ──────────────────────────── LINGUISTICS ──────────────────────────── -->
       <section id="linguistics" class="panel" hidden>
+        <h2>Ruthenian playground</h2>
+        <form id="language-lab" class="ast-box">
+          <label for="lab-source">Write a tree in either notation, or read a Latin-script Ruthenian sentence.</label>
+          <div class="ast-bar">
+            <input id="lab-source" maxlength="160" required spellcheck="false" autocapitalize="off" value="(vidjetj ja (zvjezda mal))" />
+            <button>Run</button>
+          </div>
+          <div class="ast-bar">
+            <button type="button" data-example="(vidjetj ja (zvjezda mal))">Ruthenian tree</button>
+            <button type="button" data-example="(know I truth)">English tree</button>
+            <button type="button" data-example="Vidzzu malu zvjezdu.">Read a sentence</button>
+            <small class="dim">Slovnik 943cad7fef93</small>
+          </div>
+          <div id="lab-output" aria-live="polite"></div>
+        </form>
+
         <h2>flexion</h2>
         <p>
           Point a trainer at a language's Kaikki Wiktionary dump and get a Rust crate that
@@ -283,6 +299,6 @@ for c in Noun::new("бокр").candidates((Case::Accusative, Number::Singular)) 
       </section>
     </main>
 
-    <script type="module" src="./site.js?v=943cad7fef93"></script>
+    <script type="module" src="./site.js?v=14-943cad7fef93"></script>
   </body>
 </html>

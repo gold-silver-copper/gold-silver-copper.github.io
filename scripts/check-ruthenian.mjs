@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { GLYPHS } from '../glyphs.js';
-import { createSlovnikWasm, buildRuthenianBundle, SITE_SOURCES, SLOVNIK_WASM, SHA256, readerTexts, sewable } from '../ruthenian-site.js';
+import { createSlovnikWasm, buildRuthenianBundle, glossTokens, SITE_SOURCES, SLOVNIK_WASM, SHA256, readerTexts, sewable } from '../ruthenian-site.js';
 
 const bytes = readFileSync(SLOVNIK_WASM);
 assert.equal(createHash('sha256').update(bytes).digest('hex'), SHA256);
@@ -24,7 +24,7 @@ for (const script of ['Latin', 'Cyrillic']) {
       assert.equal(text, old, key);
     }
     if (script === 'Cyrillic') glyphs(text);
-    for (const t of tokens.filter(t => t.lemma)) assert.ok(t.slug === t.lemma && t.gloss && t.pos);
+    for (const t of tokens.filter(t => t.lemma)) assert.ok(t.slug && t.gloss && t.pos);
   }
   prayers.flat().forEach(glyphs);
   assert.ok(blocks['home.rooms.h'].some(t => t.gloss?.includes('book')));
@@ -35,6 +35,8 @@ assert.ok(texts.length);
 for (const t of texts) for (const v of t.verses) glyphs(v.cyrillic);
 for (const source of ['(know I truth)', '(vidjetj ja (zvjezda mal))']) {
   const d = await wasm.call('lib_write', { source });
+  const tokens = await glossTokens(wasm, d.text, d.tree, 'Latin');
+  assert.ok(d.tree.includes(tokens[0].lemma), tokens[0].lemma);
   assert.ok(d.why.length && !d.unknown.length && !d.clashes.length);
   assert.ok((await wasm.call('lib_read', { text: d.text })).some(r => r.tree === d.tree), source);
 }

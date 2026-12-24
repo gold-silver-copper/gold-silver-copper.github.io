@@ -314,3 +314,17 @@ body.watching { overflow: hidden; }
   & .ast-plain { color: var(--bone); font-size: 14px; }
   & .ast-cyr { color: var(--dust); font-size: 13px; margin-top: 2px; }
 }
+
+#language-lab {
+  overflow-wrap: anywhere;
+  & .ast-bar { margin-top: 10px; }
+  & button { margin-left: 0; }
+  & input {
+    flex: 1; min-width: 0; padding: 8px; border: 1px solid var(--dust);
+    color: var(--bone); background: var(--black); font: 16px var(--mono);
+  }
+  & small { margin-left: auto; }
+  & summary { cursor: pointer; color: var(--gold); }
+  & .ast-plain { font-size: 18px; }
+  & .tree { text-transform: none; letter-spacing: normal; line-height: 1.4; overflow-wrap: anywhere; }
+}

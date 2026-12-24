@@ -413,12 +413,12 @@ function createLangBridge(setPart) {
     if (d.slug) {
       const a = document.createElement('a');
       a.href = `./ruthenian/#/slovo/${encodeURIComponent(d.slug)}`;
-      a.textContent = 'Open in Slovnik →';
+      a.textContent = d.slug === d.lemma ? 'Open in Slovnik →' : `${d.slug} in Slovnik →`;
       pop.append(a);
     }
     const r = el.getBoundingClientRect();
     pop.style.left = `${Math.max(10, Math.min(innerWidth - 260, r.left))}px`;
-    pop.style.top = `${Math.max(10, r.bottom + 6)}px`;
+    pop.style.top = `${Math.max(10, Math.min(innerHeight - pop.offsetHeight - 10, r.bottom + 6))}px`;
     pop.classList.add('show');
   };
 
@@ -505,6 +505,8 @@ function createLangBridge(setPart) {
   if (initLang === 'qru') applyMode(1);
   else if (initLang === 'qru-cyrl') applyMode(2);
 
+  wirePlayground(setPart);
+
   // Live ruthenian-ast Showcase loader inside #linguistics.
   const astBtn = $('#ast-load'), astList = $('#ast-list');
   astBtn?.addEventListener('click', async () => {
@@ -587,4 +589,87 @@ startTabs(setPart);
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.getRegistrations().then((all) => all.forEach((one) => one.unregister()));
   if ('caches' in window) caches.keys().then((keys) => keys.forEach((key) => caches.delete(key)));
+}
+
+function wirePlayground(setPart) {
+  const form = $('#language-lab'), input = $('#lab-source'), out = $('#lab-output');
+  let worker, timer;
+  const reset = () => {
+    clearTimeout(timer);
+    worker?.terminate();
+    worker = null;
+    out.replaceChildren();
+  };
+  const add = (parent, tag, text, cls = '') => {
+    const el = document.createElement(tag);
+    el.className = cls;
+    el.textContent = text;
+    parent.append(el);
+    return el;
+  };
+  const button = (parent, text, action) => {
+    const b = add(parent, 'button', text);
+    b.type = 'button';
+    b.onclick = action;
+    return b;
+  };
+  const trySource = source => { input.value = source; form.requestSubmit(); };
+  const render = d => {
+    out.replaceChildren();
+    if (d.error) { out.textContent = d.error; return; }
+    if (d.readings) {
+      if (!d.readings.length) out.textContent = 'No verified reading. Try a shorter sentence.';
+      for (const r of d.readings) {
+        const row = add(out, 'div', '', 'ast-bar');
+        button(row, r.tree, () => trySource(r.tree)).className = 'tree';
+        add(row, 'span', r.english);
+      }
+      return;
+    }
+    const line = add(out, 'div', '', 'ast-item ast-plain');
+    const show = tokens => {
+      line.replaceChildren();
+      for (const t of tokens) {
+        if (typeof t === 'string') { line.append(t); continue; }
+        const word = add(line, 'span', t.s, 'ast-w');
+        for (const k of ['lemma', 'pos', 'morph', 'gloss', 'slug']) if (t[k]) word.dataset[k] = t[k];
+      }
+    };
+    show(d.latin);
+    const actions = add(out, 'div', '', 'ast-bar');
+    const toggle = button(actions, 'Кириллица', () => {
+      const latin = toggle.textContent === 'Latin';
+      show(latin ? d.latin : d.cyrillic);
+      toggle.textContent = latin ? 'Кириллица' : 'Latin';
+    });
+    button(actions, 'Read back', () => trySource(d.text));
+    if (d.inscription && setPart.setPrayers) {
+      const sew = button(actions, 'Sew onto cloth', () => {
+        setPart.setPrayers([[d.inscription]]);
+        sew.textContent = 'Sent to cloth';
+      });
+    }
+    const row = add(out, 'div', '', 'ast-bar');
+    button(row, d.tree, () => trySource(d.tree)).className = 'tree';
+    add(row, 'span', d.literal, 'dim');
+    const details = add(out, 'details', '', 'ast-item');
+    add(details, 'summary', `Grammar · ${d.why.length} decisions · ${d.open.length} open choices`);
+    for (const r of d.why) add(details, 'div', `${r.node} → ${r.left.join(' / ')} · ${r.because}`);
+    for (const o of d.open) add(details, 'div', `${o.node} → ${o.taken} · also ${o.others.map(([name, text]) => `${name}: ${text}`).join('; ')}`);
+  };
+  for (const b of $$('[data-example]', form)) b.onclick = () => trySource(b.dataset.example);
+  input.oninput = reset;
+  form.onsubmit = e => {
+    e.preventDefault();
+    reset();
+    const source = input.value.trim();
+    if (!source) return;
+    out.textContent = 'Reading…';
+    const fail = () => { reset(); out.textContent = 'Engine unavailable or timed out. Try a shorter expression.'; };
+    worker = new Worker(`./ruthenian-worker.js${new URL(import.meta.url).search}`, { type: 'module' });
+    timer = setTimeout(fail, 30000);
+    worker.onerror = fail;
+    worker.onmessage = ({ data }) => { reset(); render(data); };
+    worker.postMessage(source);
+  };
 }
