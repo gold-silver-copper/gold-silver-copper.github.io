@@ -1,16 +1,16 @@
-# gold.silver.copper – grift.rs
+# gold.silver.copper – mogy.la
 
 My website: plain HTML with four tabs and Slovnik, dressed as the analav of the great schema (white on black, with a little gold, silver and copper) over a procedural embroidered cloth.
 
-**Live site:** [grift.rs](https://grift.rs)
+**Live site:** [mogy.la](https://mogy.la)
 
 ## Tabs
 
 - **Home** — the analav, what is here, games and demos.
 - **Grift** — the [grift](https://github.com/gold-silver-copper/grift) Lisp, with a REPL: grift 7.0.0 compiled to WebAssembly, running in a worker.
-- **Ruthenian** — [Slovnik](https://grift.rs/ruthenian/), the dictionary of the [Ruthenian](https://github.com/gold-silver-copper/ruthenian) language, written in Ruthenian. It is not in this repository: the `ruthenian` repository publishes it as its own GitHub Pages site, which the `grift.rs` domain serves at `/ruthenian/`. It hangs this site's cloth (`../cloth.js`) and uses its fonts (`../fonts/`).
+- **Ruthenian** — [Slovnik](https://mogy.la/ruthenian/), the dictionary of the [Ruthenian](https://github.com/gold-silver-copper/ruthenian) language, written in Ruthenian. It is not in this repository: the `ruthenian` repository publishes it as its own GitHub Pages site, which the `mogy.la` domain serves at `/ruthenian/`. It hangs this site's cloth (`../cloth.js`) and uses its fonts (`../fonts/`).
 - **Linguistics** — [flexion](https://github.com/gold-silver-copper/flexion) and the other linguistics and readable-model experiments.
-- **Gameta** — a link to [games, music and demos](https://grift.rs/gameta-open/) from [gameta-open](https://github.com/gold-silver-copper/gameta-open), compiled to WebAssembly. They are not in this repository: `gameta-open` publishes them as its own GitHub Pages site, which the `grift.rs` domain serves at `/gameta-open/`.
+- **Gameta** — a link to [games, music and demos](https://mogy.la/gameta-open/) from [gameta-open](https://github.com/gold-silver-copper/gameta-open), compiled to WebAssembly. They are not in this repository: `gameta-open` publishes them as its own GitHub Pages site, which the `mogy.la` domain serves at `/gameta-open/`.
 - **Ratatui** — terminal work. This tab alone is a ratatui application, drawn by [Ratzilla](https://github.com/ratatui/ratzilla) with [TachyonFX](https://github.com/ratatui/tachyonfx), in an iframe.
 
 ## Layout
@@ -31,7 +31,6 @@ ruthenian-site.js the Ruthenian toggle: page text as S-expression trees,
                   written, glossed and Cyrillized by Slovnik's WASM (hand-written)
 wasm/slovnik-<commit>.wasm  pinned copy of Slovnik's WASM from the ruthenian repo;
                   upgrade deliberately (the deployed /ruthenian/ API changes)
-sw.js             removes the service worker the old site installed
 fonts/            JetBrains Mono, Iosevka, Monomakh Unicode (SIL OFL)
 
 web/              Rust source of the WebAssembly module

@@ -1,4 +1,4 @@
-// Ruthenian for grift.rs, written live by Slovnik's WASM.
+// Ruthenian for mogy.la, written live by Slovnik's WASM.
 // The page text is a set of S-expression trees (ruthenian-ast's `write` language). The WASM
 // realizes them, converts to Cyrillic and analyzes each word for the gloss popover. It loads
 // lazily, so the first page load costs nothing. The WASM is a pinned copy in this repo

@@ -22,7 +22,7 @@ display-side pass.
 
 **Shareable REPL sessions via URL hash.**
 Encode the current REPL input (or a sequence of expressions) into the URL fragment so that
-`grift.rs/#(define x 42)` pre-loads and evaluates an expression on page load. This turns
+`mogy.la/#(define x 42)` pre-loads and evaluates an expression on page load. This turns
 the site into a linkable playground.
 
 **Blog post Markdown rendering.**
