@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 360 168">
+ <defs>
+  <pattern id="tiles" width="48" height="24" patternUnits="userSpaceOnUse"><path d="M0 12L24 0l24 12-24 12z" fill="#272d36" stroke="#42424a"/></pattern>
+  <g id="box"><path d="M0 0l32-16 32 16v33L32 49 0 33z" fill="#121523"/><path fill="#844139" d="M0 0l32 16v33L0 33z"/><path fill="#e0774f" d="M0 0l32-16L64 0 32 16z"/><path fill="none" stroke="#f69e68" stroke-width="2" d="M0 0l32 16 32-16M32 16v33"/><path fill="none" stroke="#3d2730" stroke-width="3" d="M5 9l22 31m0-20L5 28M12 0l40 1"/></g>
+  <g id="man"><path fill="#090d18" d="M-12-5h26V8h-5v12H1v-8h-6v6h-9z"/><path fill="#cc4434" d="M-12-12h21v19h-20z"/><path fill="#141926" d="M-9-20H5v4h4v11H-9z"/><path fill="#ffbe65" d="M-9-20H5v3H-6v8h-3zM0-13h9v4H0z"/><path fill="#090d18" d="M2-3l24-12 2 4L4 2z"/><path fill="#ffe3b1" d="M12-6h5v5h-5z"/></g>
+ </defs>
+ <path fill="url(#tiles)" d="M0 0h360v168H0z"/>
+ <path fill="#111723" d="M0 68l136-68h58L0 97zm360 1L164 168h-57L360 41z"/>
+ <path stroke="#ffb269" stroke-width="2" stroke-dasharray="9 8" d="M0 82l165-82m195 54L135 168"/>
+ <use xlink:href="#box" x="4" y="7"/><use xlink:href="#box" x="40" y="25"/><use xlink:href="#box" x="74" y="9"/>
+ <use xlink:href="#box" x="294" y="120"/><use xlink:href="#box" x="259" y="138"/><use xlink:href="#box" x="323" y="92"/>
+ <use xlink:href="#man" transform="translate(115 106) scale(1.35)"/><use xlink:href="#man" transform="translate(247 40) scale(-1.1 1.1)"/>
+ <path fill="#ff663f" d="M153 86l8-17 1 12 30-11-22 16 11 9-18-5-4 16-1-16zM200 47l10 10 3-14 4 12 10-2-6 9 7 8-16-5-20 9 14-13z"/>
+ <path stroke="#ffe7a8" stroke-width="3" d="M153 88l60-30m-79 72 52-26m-39-42 48-24"/>
+ <path fill="#ff6a44" d="M9 118h5v5H9zm190 16h6v6h-6zm-5-125h4v4h-4zm78 72h7v7h-7zM84 80h4v4h-4z"/>
+ <use xlink:href="#box" x="-14" y="142"/><use xlink:href="#box" x="312" y="-4"/>
+</svg>

@@ -2,17 +2,15 @@
 // audio + sewing Foley. The embroidered cloth behind them is cloth.js.
 // The Ruthenian tab is a site of its own, Slovnik, at ./ruthenian/.
 
-import { startCloth } from './cloth.js?v=12';
-
-const TABS = ['home', 'grift', 'linguistics', 'ratatui'];
-const CLOTH = { home: 0, grift: 1, linguistics: 3, ratatui: 4 };
+const TABS = ['home', 'archive', 'grift', 'linguistics', 'ratatui'];
+const CLOTH = { home: 0, archive: 0, grift: 1, linguistics: 3, ratatui: 4 };
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const opened = new Set();
 const onFirstOpen = {};
 
 // ── Tabs (hash-routed, ViewTransition-enhanced, zero forced reflow) ────
-function startTabs(setPart) {
+function startTabs() {
   const links = $$('nav a[data-tab]');
   const apply = (name) => {
     for (const tab of TABS) {
@@ -24,7 +22,10 @@ function startTabs(setPart) {
       if (link.dataset.tab === name) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
     }
-    setPart(CLOTH[name]);
+    if (name !== 'home' || location.search || library) {
+      library ??= openLibrary();
+      library.then(setPart => setPart(CLOTH[name]));
+    }
     if (!opened.has(name)) { opened.add(name); onFirstOpen[name]?.(); }
   };
   const show = (name) => {
@@ -44,7 +45,7 @@ function startTabs(setPart) {
 
 // ── Interactive Home Analav cross <-> legend cross-highlighting ────────
 function wireAnalav() {
-  const home = document.getElementById('home');
+  const home = document.getElementById('archive');
   if (!home) return;
   let active = null;
   const set = (key) => {
@@ -569,21 +570,24 @@ function createLangBridge(setPart) {
 }
 
 // ── Boot ───────────────────────────────────────────────────────────────
-onFirstOpen.home = wireAnalav;
+onFirstOpen.archive = wireAnalav;
 onFirstOpen.grift = () => startRepl((text, _say, expr) => {
-  const sewn = setPart.sewSexpr?.(text);
+  const sewn = setPart?.sewSexpr?.(text);
   if (sewn) renderStitchCard(sewn, expr);
 });
 onFirstOpen.linguistics = wireCopyBlocks;
 onFirstOpen.ratatui = () => { const t = $('#tui'); t.src = t.dataset.src; };
 
-// Assign logo wave phase once via CSS variable instead of 7 nth-child rules.
-$$('.logo span').forEach((s, i) => s.style.setProperty('--i', i));
+// The illustrated front page needs neither the cloth renderer nor the language tools.
+let library, setPart;
+async function openLibrary() {
+  const { startCloth } = await import('./cloth.js?v=12');
+  setPart = startCloth(startIson());
+  window.griftLang = createLangBridge(setPart);
+  return setPart;
+}
 
-const foley = startIson();
-const setPart = startCloth(foley);
-window.griftLang = createLangBridge(setPart);
-startTabs(setPart);
+startTabs();
 
 function wirePlayground(setPart) {
   const form = $('#language-lab'), input = $('#lab-source'), out = $('#lab-output');

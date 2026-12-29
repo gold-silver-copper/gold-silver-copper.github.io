@@ -12,3 +12,8 @@ jobs:
       - run: |
           python3 -m http.server 8000 --bind 127.0.0.1 &
           node scripts/check-home.mjs
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: homepage
+          path: preview/

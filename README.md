@@ -1,12 +1,13 @@
 # gold.silver.copper – mogy.la
 
-My website: plain HTML with four tabs and Slovnik, dressed as the analav of the great schema (white on black, with a little gold, silver and copper) over a procedural embroidered cloth.
+My website: four illustrated browser projects and an archive over a procedural embroidered cloth. Plain HTML, CSS and JavaScript.
 
 **Live site:** [mogy.la](https://mogy.la)
 
 ## Tabs
 
-- **Home** — new JavaScript projects, the analav, what is here, games and demos. [Lantern](https://mogy.la/lantern/) and [ChinaRL](https://mogy.la/chinarl/) use their own project Pages sites, like Gameta. Verify those deployments before publishing the links. [szczja](https://github.com/gold-silver-copper/szczja#the-application) runs locally: its companion separates origins and sets security headers that static Pages cannot supply. [Gunfight](https://github.com/gold-silver-copper/gunfight) links to source until main is playable.
+- **Home** — JavaScript projects, the analav, what is here, games and demos. [Lantern](https://mogy.la/lantern/), [ChinaRL](https://mogy.la/chinarl/), [Gunfight](https://mogy.la/gunfight/) and [szczja](https://mogy.la/szczja/app/index.html) publish their own project Pages sites. The scripted agent demo keeps chats in memory only. For real models use [the local companion](https://github.com/gold-silver-copper/szczja#the-application), not this shared origin.
+- **Archive** — the interactive analav, earlier games and demos, the language tools and the embroidery controls.
 - **Grift** — the [grift](https://github.com/gold-silver-copper/grift) Lisp, with a REPL: grift 7.0.0 compiled to WebAssembly, running in a worker.
 - **Ruthenian** — [Slovnik](https://mogy.la/ruthenian/), the dictionary of the [Ruthenian](https://github.com/gold-silver-copper/ruthenian) language, written in Ruthenian. It is not in this repository: the `ruthenian` repository publishes it as its own GitHub Pages site, which the `mogy.la` domain serves at `/ruthenian/`. It hangs this site's cloth (`../cloth.js`) and uses its fonts (`../fonts/`).
 - **Linguistics** — [flexion](https://github.com/gold-silver-copper/flexion) and the other linguistics and readable-model experiments.
@@ -17,6 +18,7 @@ My website: plain HTML with four tabs and Slovnik, dressed as the analav of the 
 
 ```
 index.html        the page: every tab's markup            (hand-written)
+art/              original SVG illustrations             (hand-written)
 site.css          the look                                (hand-written)
 site.js           tabs, REPL, ison                       (hand-written)
 cloth.js          the cloth; /ruthenian/ loads it too     (hand-written)

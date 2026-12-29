@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 360 168">
+ <defs>
+  <path id="hill" d="M0 120l26-34 5-32 15-20 9-23 7 4 3 12 6-2 12 48 23 10 27 37z"/>
+  <g id="roof"><path fill="#122d31" d="M-19 3h38v17h-38zM-32-5l9 3 16-8 7-7 8 7 15 8 9-3-7 9h-50z"/><path fill="#ffd27e" d="M-10 6h4v8h-4zm8 0h4v8h-4zm8 0h4v8H6z"/></g>
+  <g id="bamboo" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M-4 5l-5 8m3-4h6m-3 0v14M6 5l-4 8m2-4h8m-4 0v14H4"/></g>
+ </defs>
+ <path fill="#9ac6aa" d="M0 0h360v168H0z"/><circle fill="#fa7647" cx="215" cy="55" r="38"/>
+ <g fill="#619f8c"><use xlink:href="#hill" x="6" y="-18"/><use xlink:href="#hill" x="78" y="9"/><use xlink:href="#hill" x="243" y="-6"/></g>
+ <path stroke="#dcddb2" stroke-width="3" d="M0 44h104m-47 6h85m85 2h133M135 73h148m-50-45h44"/>
+ <g fill="#35756a"><use xlink:href="#hill" x="-35"/><use xlink:href="#hill" x="57" y="32"/><use xlink:href="#hill" x="213" y="26"/><use xlink:href="#hill" x="291" y="-10"/></g>
+ <path fill="#80baa0" d="M0 101h360v67H0z"/>
+ <path stroke="#f2d998" stroke-width="2" d="M140 108h92m-49 6h61m-40 6h28m-42 6h40m-20 7h31m-39 8h18m-10 6h40m-43 6h12"/>
+ <path fill="#143537" d="M0 80l26 12 66 8 12-10 53 18 11 12-45 8-68 1 104 14 25 25H0zm360 12-54 12-48 35 26 3-40 26h116z"/>
+ <use xlink:href="#roof" transform="translate(116 83) scale(1.1)"/><use xlink:href="#roof" transform="translate(116 65) scale(.92)"/><use xlink:href="#roof" transform="translate(116 48) scale(.74)"/><path stroke="#143537" stroke-width="2" d="M116 43V18"/>
+ <g color="#9bce89"><use xlink:href="#bamboo" x="14" y="100"/><use xlink:href="#bamboo" x="40" y="108"/><use xlink:href="#bamboo" x="14" y="130"/><use xlink:href="#bamboo" x="40" y="138"/><use xlink:href="#bamboo" x="66" y="136"/><use xlink:href="#bamboo" x="308" y="124"/><use xlink:href="#bamboo" x="335" y="112"/><use xlink:href="#bamboo" x="335" y="141"/></g>
+ <path fill="none" stroke="#112d31" stroke-width="2" d="M158 35l6 3 5-5m7-9 6 3 6-4m-9 21 5 2 5-4"/>
+</svg>
