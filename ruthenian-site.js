@@ -8,8 +8,8 @@ const enc = new TextEncoder();
 const dec = new TextDecoder('utf-8', { fatal: true });
 
 // Minimal zero-dep client matching crates/slovnik-wasm ABI.
-export const REVISION = '943cad7fef933c27788ca5d73f8a836aea4e7c6f';
-export const SHA256 = '9f2e38b88ff4a3061a1af9b9e33bc64c5c2ca04f9fd220a096be8323c79c99e2';
+export const REVISION = '6b3862fb2ead1fcde0ad75570afc0d941fe5fe41';
+export const SHA256 = '5932aaf3293901c98b18009ebd3ee46b0d95c7980df9f4e11c3ca80cddffd944';
 export const SLOVNIK_WASM = `./wasm/slovnik-${REVISION}.wasm`;
 
 export function createSlovnikWasm(url = SLOVNIK_WASM) {

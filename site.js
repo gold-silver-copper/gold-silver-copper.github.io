@@ -471,7 +471,7 @@ function createLangBridge(setPart) {
     { code: 'qru-cyrl', btn: 'English', script: 'Cyrillic' },
   ];
   const getWasm = async () => {
-    if (!wasmMod) wasmMod = await import('./ruthenian-site.js?v=943cad7fef93');
+    if (!wasmMod) wasmMod = await import('./ruthenian-site.js?v=6b3862fb2ead');
     if (!wasmClient) wasmClient = wasmMod.createSlovnikWasm();
     return { mod: wasmMod, wasm: wasmClient };
   };
