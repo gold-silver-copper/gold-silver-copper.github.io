@@ -6,7 +6,7 @@ My website: plain HTML with four tabs and Slovnik, dressed as the analav of the 
 
 ## Tabs
 
-- **Home** — the analav, what is here, games and demos.
+- **Home** — new JavaScript projects, the analav, what is here, games and demos. [Lantern](https://mogy.la/lantern/) and [ChinaRL](https://mogy.la/chinarl/) use their own project Pages sites, like Gameta. Verify those deployments before publishing the links. [szczja](https://github.com/gold-silver-copper/szczja#the-application) runs locally: its companion separates origins and sets security headers that static Pages cannot supply. [Gunfight](https://github.com/gold-silver-copper/gunfight) links to source until main is playable.
 - **Grift** — the [grift](https://github.com/gold-silver-copper/grift) Lisp, with a REPL: grift 7.0.0 compiled to WebAssembly, running in a worker.
 - **Ruthenian** — [Slovnik](https://mogy.la/ruthenian/), the dictionary of the [Ruthenian](https://github.com/gold-silver-copper/ruthenian) language, written in Ruthenian. It is not in this repository: the `ruthenian` repository publishes it as its own GitHub Pages site, which the `mogy.la` domain serves at `/ruthenian/`. It hangs this site's cloth (`../cloth.js`) and uses its fonts (`../fonts/`).
 - **Linguistics** — [flexion](https://github.com/gold-silver-copper/flexion) and the other linguistics and readable-model experiments.

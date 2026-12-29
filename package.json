@@ -2,7 +2,7 @@
   "name": "gold-silver-copper.github.io",
   "version": "1.0.0",
   "type": "module",
-  "description": "The website of gold silver copper: the Grift Lisp, the Ruthenian language, linguistics experiments and ratatui work.",
+  "description": "JavaScript music, games and coding agents by gold silver copper, plus the Grift Lisp, Ruthenian, linguistics and ratatui work.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/gold-silver-copper/gold-silver-copper.github.io.git"

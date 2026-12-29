@@ -155,6 +155,11 @@ dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 18px; margi
 dt { font-weight: 700; color: var(--bone); }
 dd { margin: 0; color: var(--dust); }
 dl.rooms dt a { text-transform: uppercase; letter-spacing: 0.1em; }
+dl.projects {
+  row-gap: 10px;
+  & dd { color: var(--ash); overflow-wrap: anywhere; }
+  & summary { color: var(--gold); cursor: pointer; }
+}
 dl.legend {
   & dt { font-family: var(--ustav); font-size: 18px; line-height: 1.3; cursor: pointer; transition: color 0.18s; }
   & dd { cursor: pointer; transition: color 0.18s; }

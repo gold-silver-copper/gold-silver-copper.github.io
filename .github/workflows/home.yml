@@ -1,0 +1,14 @@
+name: Home
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  navigation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --no-save --ignore-scripts playwright-core@1.56.1
+      - run: |
+          python3 -m http.server 8000 --bind 127.0.0.1 &
+          node scripts/check-home.mjs
