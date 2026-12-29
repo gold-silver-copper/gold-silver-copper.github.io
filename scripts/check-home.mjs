@@ -19,7 +19,13 @@ try {
       await document.fonts.load('20px ChinaRL', '玩竹虎');
       await document.fonts.ready;
     });
-    await page.screenshot({ path: `preview/home-${width}.png`, fullPage: true });
+    await page.locator('#fx:visible').waitFor();
+    await page.screenshot({ path: `preview/home-${width}.png` });
+    await page.locator('#stitches').click();
+    await page.locator('body.watching').waitFor();
+    await page.keyboard.press('Escape');
+    await home.waitFor();
+    await page.locator('#ison').focus();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     for (const link of await actions.all()) {
       // A disclosure inside the last entry adds a tab stop between the launch links.

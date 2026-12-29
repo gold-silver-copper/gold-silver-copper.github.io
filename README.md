@@ -6,8 +6,8 @@ My website: four illustrated browser projects and an archive over a procedural e
 
 ## Tabs
 
-- **Home** — JavaScript projects, the analav, what is here, games and demos. [Lantern](https://mogy.la/lantern/), [ChinaRL](https://mogy.la/chinarl/), [Gunfight](https://mogy.la/gunfight/) and [szczja](https://mogy.la/szczja/app/index.html) publish their own project Pages sites. The scripted agent demo keeps chats in memory only. For real models use [the local companion](https://github.com/gold-silver-copper/szczja#the-application), not this shared origin.
-- **Archive** — the interactive analav, earlier games and demos, the language tools and the embroidery controls.
+- **Home** — JavaScript projects on the live embroidered cloth. Choose Embroidery to see it alone. [Lantern](https://mogy.la/lantern/), [ChinaRL](https://mogy.la/chinarl/), [Gunfight](https://mogy.la/gunfight/) and [szczja](https://mogy.la/szczja/app/index.html) publish their own project Pages sites. The scripted agent demo keeps chats in memory only. For real models use [the local companion](https://github.com/gold-silver-copper/szczja#the-application), not this shared origin.
+- **Archive** — the interactive analav, earlier games and demos, and the language tools.
 - **Grift** — the [grift](https://github.com/gold-silver-copper/grift) Lisp, with a REPL: grift 7.0.0 compiled to WebAssembly, running in a worker.
 - **Ruthenian** — [Slovnik](https://mogy.la/ruthenian/), the dictionary of the [Ruthenian](https://github.com/gold-silver-copper/ruthenian) language, written in Ruthenian. It is not in this repository: the `ruthenian` repository publishes it as its own GitHub Pages site, which the `mogy.la` domain serves at `/ruthenian/`. It hangs this site's cloth (`../cloth.js`) and uses its fonts (`../fonts/`).
 - **Linguistics** — [flexion](https://github.com/gold-silver-copper/flexion) and the other linguistics and readable-model experiments.
