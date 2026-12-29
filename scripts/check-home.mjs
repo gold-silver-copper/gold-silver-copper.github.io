@@ -16,6 +16,7 @@ try {
       links.flatMap(path => [`./${path}`, `https://github.com/gold-silver-copper/${path.split('/')[0]}`]));
     await page.evaluate(async () => {
       await Promise.all([...document.images].map(image => image.decode()));
+      await document.fonts.load('20px ChinaRL', '玩竹虎');
       await document.fonts.ready;
     });
     await page.screenshot({ path: `preview/home-${width}.png`, fullPage: true });

@@ -46,7 +46,7 @@ body:has(#home:not([hidden])) {
 }
 nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 
-:is(nav a, nav button, .chips button, .repl-line button) {
+:is(.library a, .library button, .chips button, .repl-line button) {
   font: 700 13px/1 var(--mono);
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -58,7 +58,7 @@ nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
   cursor: pointer;
   &:hover { color: var(--bone); border-color: var(--bone); box-shadow: 0 0 12px rgba(232, 226, 210, 0.25); }
 }
-nav a[aria-current='page'] { color: var(--black); background: var(--bone); border-color: var(--bone); box-shadow: 4px 4px 0 var(--dust); }
+.library a[aria-current='page'] { color: var(--black); background: var(--bone); border-color: var(--bone); box-shadow: 4px 4px 0 var(--dust); }
 nav button[aria-pressed='true'] { color: var(--gold); border-color: var(--gold); }
 
 /* ── panels & typography ────────────────────────────────────────────── */
@@ -330,7 +330,14 @@ body.watching { overflow: hidden; }
   & .tree { text-transform: none; letter-spacing: normal; line-height: 1.4; overflow-wrap: anywhere; }
 }
 
-/* The front page is a strip of illustrated programmes. */
+/* Use the game's own glyphs where no Chinese font is installed. */
+@font-face {
+  font-family: ChinaRL;
+  src: local('PingFang SC'), local('Microsoft YaHei'), local('Noto Sans CJK SC'), url('./chinarl/fonts/unifont.woff2') format('woff2');
+  font-display: swap;
+}
+#home [lang='zh'] { font: 20px/1 ChinaRL, sans-serif; color: var(--accent); }
+
 #home {
   --thread: #494149;
   --gold: #ffca72;
@@ -387,12 +394,13 @@ body.watching { overflow: hidden; }
   }
   #home .feature { & > div { width: 49%; } & img { width: 58%; } &::before { background: linear-gradient(90deg, #101016 42%, transparent 62%); } }
   .metals { display: none; }
+  #home .shelf { width: 100%; }
 }
 @media (max-width: 680px) {
   header { padding: 16px 16px 0; gap: 4px; }
-  h1 { font-size: 29px; }
+  h1 { font-size: clamp(23px, 7.1vw, 31px); }
   .primary { gap: 0; }
-  .primary a { font-size: 12px; padding: 0 6px; }
+  .primary a { font-size: 12px; padding: 0 5px; }
   body:has(#home:not([hidden])) main { padding: 0 16px; margin-top: 8px; }
   #home {
     & .feature, & article:not(.feature) { display: flex; flex-direction: column; gap: 16px; align-items: stretch; padding: 24px 0; }
@@ -403,6 +411,5 @@ body.watching { overflow: hidden; }
     & .feature h2 { font-size: 64px; margin: 4px 0 8px; }
     & .feature p:not(.label) { font-size: 17px; }
     & .feature .actions { margin-top: 16px; }
-    & .shelf { width: 100%; }
   }
 }
