@@ -1,4 +1,4 @@
-// grift.rs: tabs, interactive analav, executable Grift WASM REPL, and ison
+// mogy.la: tabs, interactive analav, executable Grift WASM REPL, and ison
 // audio + sewing Foley. The embroidered cloth behind them is cloth.js.
 // The Ruthenian tab is a site of its own, Slovnik, at ./ruthenian/.
 
@@ -584,12 +584,6 @@ const foley = startIson();
 const setPart = startCloth(foley);
 window.griftLang = createLangBridge(setPart);
 startTabs(setPart);
-
-// Unregister legacy service worker and caches from the old site.
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.getRegistrations().then((all) => all.forEach((one) => one.unregister()));
-  if ('caches' in window) caches.keys().then((keys) => keys.forEach((key) => caches.delete(key)));
-}
 
 function wirePlayground(setPart) {
   const form = $('#language-lab'), input = $('#lab-source'), out = $('#lab-output');

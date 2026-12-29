@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 repo=gold-silver-copper/ruthenian
-pin=$(curl -fsSL "https://grift.rs/ruthenian/wasm/engine.json?v=$(date +%s)")
+pin=$(curl -fsSL "https://mogy.la/ruthenian/wasm/engine.json?v=$(date +%s)")
 rev=$(jq -er .revision <<<"$pin")
 sha=$(jq -er .sha256 <<<"$pin")
 [[ $rev =~ ^[a-f0-9]{40}$ && $sha =~ ^[a-f0-9]{64}$ ]]

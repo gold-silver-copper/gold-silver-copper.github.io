@@ -1,4 +1,4 @@
-// grift.rs: the embroidered cloth behind every page. cloth.js stands alone:
+// mogy.la: the embroidered cloth behind every page. cloth.js stands alone:
 // give it a <canvas id="fx"> and it sews. The Embroidery button is used
 // where the page has one and done without where it does not, so other pages
 // of the site, such as /ruthenian/, hang the same cloth.
