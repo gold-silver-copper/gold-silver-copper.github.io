@@ -84,6 +84,8 @@ try {
     if (over > 1) cut.push(`${width}x${height}: ${over}`);
   }
   assert.deepEqual(cut,[]);
+  await page.setViewportSize({width:1440,height:900});
+  await open(`${base}?seed=1995&trim=1`);
   await phone.locator('#home .knot').tap();
   await phone.waitForURL('**/?seed=1995&trim=1');
   await phone.close();
@@ -108,8 +110,7 @@ try {
   await page.mouse.move(2,2);
   await page.waitForTimeout(400);
   assert.ok(await towel() === woven,'the flowers come back');
-  // From after the last name, where the focus was, back onto it or the one before.
-  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
   assert.ok(sewn.includes(await towel()),'the focus sews too');
   await page.evaluate(() => document.activeElement.blur());
   await page.waitForTimeout(400);
