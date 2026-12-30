@@ -5,10 +5,12 @@ permissions:
 jobs:
   navigation:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v7
-      - run: npm install --no-save --ignore-scripts playwright-core@1.56.1 esbuild@0.25.12
+        with:
+          fetch-depth: 0
+      - run: npm install --no-save --ignore-scripts playwright-core@1.56.1 esbuild@0.25.12 axe-core@4.14.1
       - run: node scripts/preview-home.mjs
       - uses: actions/upload-artifact@v5
         with:
@@ -16,9 +18,44 @@ jobs:
           path: preview/
       - run: |
           python3 -m http.server 8000 --bind 127.0.0.1 &
+          node scripts/check-sandbox.mjs
           node scripts/check-home.mjs
+          node scripts/check-access.mjs
+          node scripts/check-hard.mjs
+          mkdir /tmp/before && git archive origin/main | tar -x -C /tmp/before
+          node scripts/check-return.mjs
       - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: homepage
           path: captures/
+  engines:
+    # The newest that WebKit is built for.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm install --no-save --ignore-scripts playwright-core@1.66.1
+      - run: npx playwright-core install --with-deps webkit firefox
+      - run: |
+          python3 -m http.server 8000 --bind 127.0.0.1 >/dev/null 2>&1 &
+          sleep 1
+          node scripts/check-engines.mjs
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: engines
+          path: captures/
+  idle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: |
+          mkdir /tmp/before && git archive origin/main | tar -x -C /tmp/before
+          python3 -m http.server 8000 --bind 127.0.0.1 >/dev/null 2>&1 &
+          python3 -m http.server 8011 --bind 127.0.0.1 --directory /tmp/before >/dev/null 2>&1 &
+          sleep 1
+          xvfb-run -a node scripts/check-idle.mjs

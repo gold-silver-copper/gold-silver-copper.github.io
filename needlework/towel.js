@@ -4,11 +4,28 @@
 import { stream } from './seed.js';
 
 const BONE = '#e8e2d2', GOLD = '#dcba67', COPPER = '#c5824f';
-const CELL = 4, HIGH = 50, HALF = 28, END = HALF * 2 + 1, WIDE = 151;
+const HIGH = 50, HALF = 28, END = HALF * 2 + 1;
+/** Stitches across the whole towel. */
+export const WIDE = 151;
 /** The rows that the flowers have: over them a band, under them the hem. */
 const TOP = 7, FOOT = 34;
 
-/** Two mirrored ends and the folds between them, on a 604 by 200 pixel grid. */
+/** The pixels of one cross in a square of `cell`: two arms, or a block where there is no room for them. */
+function cross(cell) {
+  if (cell === 2) return [[0, 0, 1, 1], [1, 1, 1, 1]];
+  if (cell === 3) return [[0, 0, 2, 2]];
+  const thick = Math.ceil(cell / 5), long = cell - Math.max(1, Math.round(cell / 5));
+  return Array.from({ length: long }, (_, y) => {
+    const left = Math.min(y, long - thick), right = Math.max(0, long - thick - y);
+    return left === right ? [[left, y, thick, 1]] : [[left, y, thick, 1], [right, y, thick, 1]];
+  }).flat();
+}
+
+/**
+ * Two mirrored ends and the folds between them, 151 stitches by 50, each in a
+ * square of 4 pixels. Gives a function that draws the same again in squares of
+ * another size.
+ */
 export function weaveTowel(canvas, seed) {
   const random = stream(seed ^ 0xd7aec);
   const chance = (p) => random() < p;
@@ -255,12 +272,8 @@ export function weaveTowel(canvas, seed) {
     if (marks && fall !== 'even') put(x, 42 + n, BONE);
   }
 
-  canvas.width = WIDE * CELL; canvas.height = HIGH * CELL;
-  const pen = canvas.getContext('2d');
-  const stitch = (x, y, ink) => {
-    pen.fillStyle = ink;
-    for (const [a, b] of [[0, 0], [2, 0], [1, 1], [0, 2], [2, 2]]) pen.fillRect(x * CELL + a, y * CELL + b, 1, 1);
-  };
+  const laid = Array(WIDE * HIGH).fill(null);
+  const stitch = (x, y, ink) => { laid[y * WIDE + x] = ink; };
   for (const left of [0, WIDE - END]) cells.forEach((ink, i) => { if (ink) stitch(left + i % END, Math.floor(i / END), ink); });
 
   // Folds hang in one curve, closer together or farther apart, each with a stitch of its own.
@@ -277,4 +290,17 @@ export function weaveTowel(canvas, seed) {
       else if (trim === 2 && k % 2 === 0) stitch(middle + s * k, 12 + down, hemmed.c);
     }
   }
+
+  const pen = canvas.getContext('2d');
+  const draw = (cell) => {
+    const mark = cross(cell);
+    canvas.width = WIDE * cell; canvas.height = HIGH * cell;
+    laid.forEach((ink, i) => {
+      if (!ink) return;
+      pen.fillStyle = ink;
+      for (const [x, y, w, h] of mark) pen.fillRect(i % WIDE * cell + x, Math.floor(i / WIDE) * cell + y, w, h);
+    });
+  };
+  draw(4);
+  return draw;
 }

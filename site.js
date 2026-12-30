@@ -2,9 +2,11 @@
 // audio + sewing Foley. The embroidered cloth behind them is cloth.js.
 // The Ruthenian tab is a site of its own, Slovnik, at ./ruthenian/.
 
-import { startIntro } from './intro.js?v=3';
+import { startIntro } from './intro.js?v=4';
 import { startIson } from './ison.js';
 
+// From here on the sections are this script's to show; until then the address shows them (site.css).
+document.documentElement.classList.add('sewn');
 const TABS = ['home', 'grift', 'linguistics', 'ratatui'];
 const CLOTH = { home: 0, grift: 1, linguistics: 3, ratatui: 4 };
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -30,11 +32,15 @@ function startTabs() {
       panelTools ??= openPanelTools();
       panelTools.then(select => { if (!document.getElementById(name).hidden) select(CLOTH[name]); });
     }
+    // The title page keeps the cross alone, which is what a link to it shows.
+    document.title = name === 'home' ? '☦' : `${name[0].toUpperCase()}${name.slice(1)} ☦`;
     if (!opened.has(name)) { opened.add(name); onFirstOpen[name]?.(); }
   };
+  let change;
+  for (const tab of TABS) document.getElementById(tab).tabIndex = -1;
   const show = (name) => {
     if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      document.startViewTransition(() => apply(name));
+      change = document.startViewTransition(() => apply(name)).updateCallbackDone;
     } else apply(name);
   };
   const fromAddress = () => {
@@ -43,7 +49,13 @@ function startTabs() {
     if (name === 'ruthenian') { location.replace('./ruthenian/'); return; }
     show(TABS.includes(name) ? name : 'home');
   };
-  addEventListener('hashchange', () => { fromAddress(); scrollTo(0, 0); });
+  addEventListener('hashchange', async () => {
+    fromAddress();
+    scrollTo(0, 0);
+    await change;
+    // The link that led here is hidden now: go on from what it opened.
+    $('main > section:not([hidden])').focus({ preventScroll: true });
+  });
   fromAddress();
 }
 
@@ -178,9 +190,26 @@ function startRepl(onResult) {
 
   begin();
   // Support shareable ?expr=... or #grift?expr=... links.
-  const q = new URLSearchParams(location.search).get('expr')
-         || new URLSearchParams(location.hash.split('?')[1] || '').get('expr');
+  const linked = () => new URLSearchParams(location.hash.split('?')[1] || '').get('expr');
+  const met = new Set([linked()]);
+  const q = new URLSearchParams(location.search).get('expr') || linked();
   if (q) evaluate(q);
+  // Another such link, opened while this page is. The session is the visitor's own by
+  // now, with what they have defined in it: the program is shown, once, and theirs to run.
+  addEventListener('hashchange', () => {
+    const next = linked();
+    if (!next || met.has(next)) return;
+    met.add(next);
+    say('note', 'The link has a program in it. Click it to run it in this session.');
+    const offer = document.createElement('button');
+    offer.type = 'button';
+    offer.className = 'run-line';
+    offer.append(colorLisp(next));
+    offer.addEventListener('click', () => evaluate(next));
+    log.append(offer);
+    log.scrollTop = log.scrollHeight;
+    log.scrollIntoView({ block: 'nearest' });
+  });
 }
 
 // ── Click-to-copy on static code blocks (#linguistics) ─────────────────
@@ -452,7 +481,7 @@ $$('.logo span').forEach((s, i) => s.style.setProperty('--i', i));
 
 let panelTools, setPart;
 async function openPanelTools() {
-  const { startCloth } = await import('./cloth.js?v=13');
+  const { startCloth } = await import('./cloth.js?v=14');
   setPart = startCloth(startIson());
   window.griftLang = createLangBridge(setPart);
   return setPart;

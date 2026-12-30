@@ -7151,6 +7151,28 @@ if (typeof window === 'undefined' && typeof self !== 'undefined') {
   };
 }
 
+/**
+ * Frames for a canvas, for as long as it can be seen. Pages switch the cloth
+ * off by hiding it, and then nothing is asked of the browser until it is shown
+ * again. `step(now)` may give false to end it for good.
+ */
+function whileSeen(canvas, step) {
+  let asked = 0, ended = false;
+  const frame = (now) => {
+    asked = 0;
+    if (step(now) === false) ended = true;
+    look();
+  };
+  const look = () => {
+    const seen = !ended && !canvas.hidden && !document.hidden;
+    if (seen && !asked) asked = requestAnimationFrame(frame);
+    else if (!seen && asked) { cancelAnimationFrame(asked); asked = 0; }
+  };
+  new MutationObserver(look).observe(canvas, { attributeFilter: ['hidden'] });
+  document.addEventListener('visibilitychange', look);
+  look();
+}
+
 // The cloth by Canvas 2D, for where WebGL is missing or cannot be trusted:
 // the same borders, motifs, chalked designs and cartouches in the same hoops,
 // sewn as they come into view and kept until they have left it.
@@ -7208,14 +7230,11 @@ function canvasCloth(canvas, look) {
     draw(0);
   } else {
     let previous = 0;
-    function frame(now) {
-      if (!document.hidden && now - previous >= 1000 / 30) {
-        draw(now);
-        previous = now;
-      }
-      requestAnimationFrame(frame);
-    }
-    requestAnimationFrame(frame);
+    whileSeen(canvas, (now) => {
+      if (now - previous < 1000 / 30) return;
+      draw(now);
+      previous = now;
+    });
   }
   return {
     setPart(index) {
@@ -7403,6 +7422,9 @@ function glCloth(canvas, lost, insist, look) {
 
   let prevPtrPx = 0, prevPtrPy = 0;
   const rowGx = new Float32Array(CW);
+  // What is the same for every step of a frame: the weight of the stitches, the
+  // folds the wool hangs in, and the draught. As fine as they are worked out in.
+  const weight = new Float64Array(CN), rest = new Float64Array(CN), draught = new Float64Array(CN);
   const stepCloth = (seconds, clothSec, ptrClientX, ptrClientY, substeps = 2, densityAt = null, needles = null, cndX = -0.55, cndY = 0.42) => {
     // Pointer position in p-space and brush velocity.
     const asp = Math.max(0.5, window.innerWidth / Math.max(1, window.innerHeight));
@@ -7428,13 +7450,12 @@ function glCloth(canvas, lost, insist, look) {
         }
       }
 
-      for (let j = 1; j < CH - 1; j++) {
+      if (step === 0) for (let j = 1; j < CH - 1; j++) {
         const py = (j / (CH - 1) - 0.5) * DOMAIN_Y;
         const row = j * CW;
         for (let i = 1; i < CW - 1; i++) {
           const px = (i / (CW - 1) - 0.5) * DOMAIN_X;
           const k = row + i;
-          const c = clothZ[k];
 
           // Hanging Great Schema wool robe: real embroidered stitch weight &
           // metallic buckram stiffness coupled directly into Verlet dynamics.
@@ -7445,7 +7466,7 @@ function glCloth(canvas, lost, insist, look) {
             const my = Math.abs(((cy / 1.5) - Math.floor(cy / 1.5)) - 0.5);
             wEmb = mx < 0.36 && my < 0.37 ? 0.65 : 0.12;
           }
-          const bend = 0.005 + 0.026 * wEmb;
+          weight[k] = wEmb;
 
           // Mass-weighted vertical hanging pleats: heavy embroidered panels pull
           // taut along the warp while bare wool gutters gather into deeper pleats.
@@ -7453,7 +7474,24 @@ function glCloth(canvas, lost, insist, look) {
           const f2 = 13.0 * px + 1.65 * Math.sin(1.25 * py - 0.045 * seconds + 2.0);
           const deep = 0.72 + 0.28 * Math.sin(1.7 * px + 0.6 * py + 0.02 * seconds);
           const gutterBoost = 1.22 - 0.52 * wEmb;
-          const zRest = deep * gutterBoost * (0.072 * Math.sin(f1) + 0.020 * Math.sin(f2));
+          rest[k] = deep * gutterBoost * (0.072 * Math.sin(f1) + 0.020 * Math.sin(f2));
+          // Rising thermal convection plume above the flickering candle gently breathes through light wool folds.
+          const cdx = px - cndPx, cdy = py - cndPy;
+          draught[k] = 0;
+          if (cdy > -0.15 && Math.abs(cdx) < 0.55) {
+            const plume = Math.exp(-(cdx * cdx) / 0.075 - Math.max(0, cdy) * 1.4) * (1 - 0.65 * wEmb);
+            draught[k] = 0.00048 * Math.sin(seconds * 2.1 - py * 8.5 + px * 3.0) * plume;
+          }
+        }
+      }
+
+      for (let j = 1; j < CH - 1; j++) {
+        const py = (j / (CH - 1) - 0.5) * DOMAIN_Y;
+        const row = j * CW;
+        for (let i = 1; i < CW - 1; i++) {
+          const px = (i / (CW - 1) - 0.5) * DOMAIN_X;
+          const k = row + i;
+          const c = clothZ[k], wEmb = weight[k], bend = 0.005 + 0.026 * wEmb;
 
           const structX = clothZ[k - 1] + clothZ[k + 1] - 2 * c;
           const structY = clothZ[k - CW] + clothZ[k + CW] - 2 * c;
@@ -7461,13 +7499,8 @@ function glCloth(canvas, lost, insist, look) {
           const biharm = clothLap[k - 1] + clothLap[k + 1] + clothLap[k - CW] + clothLap[k + CW] - 4 * clothLap[k];
 
           // Vertical tension increases with hanging embroidered mass (catenary tautness).
-          let f = 0.075 * structX + (0.125 + 0.048 * wEmb) * structY + 0.032 * shear - bend * biharm + 0.036 * (zRest - c);
-          // Rising thermal convection plume above the flickering candle gently breathes through light wool folds.
-          const cdx = px - cndPx, cdy = py - cndPy;
-          if (cdy > -0.15 && Math.abs(cdx) < 0.55) {
-            const plume = Math.exp(-(cdx * cdx) / 0.075 - Math.max(0, cdy) * 1.4) * (1 - 0.65 * wEmb);
-            f += 0.00048 * Math.sin(seconds * 2.1 - py * 8.5 + px * 3.0) * plume;
-          }
+          let f = 0.075 * structX + (0.125 + 0.048 * wEmb) * structY + 0.032 * shear - bend * biharm + 0.036 * (rest[k] - c);
+          f += draught[k];
           // Subtle pointer brush billowing on the hanging robe.
           if (pSpeed > 0.001) {
             const dx = px - ppx, dy = py - ppy;
@@ -7741,26 +7774,22 @@ function glCloth(canvas, lost, insist, look) {
     let last = 0;
     let pace = 16;
     let counted = 0;
-    const next = (now) => {
-      if (over) return;
-      // A hidden canvas is not sewn: pages switch the cloth off by hiding it.
-      if (!document.hidden && !canvas.hidden) {
-        const took = now - last;
-        if (took < 250) {
-          pace = pace * 0.9 + took * 0.1;
-          counted += 1;
-          if (counted > 30 && pace > 30 && quality > 0.4) {
-            quality *= 0.8;
-            counted = 0;
-            pace = 16;
-          }
+    whileSeen(canvas, (now) => {
+      if (over) return false;
+      const took = now - last;
+      if (took < 250) {
+        pace = pace * 0.9 + took * 0.1;
+        counted += 1;
+        if (counted > 30 && pace > 30 && quality > 0.4) {
+          quality *= 0.8;
+          counted = 0;
+          pace = 16;
         }
-        draw(now);
       }
+      draw(now);
       last = now;
-      requestAnimationFrame(next);
-    };
-    requestAnimationFrame(next);
+      return true;
+    });
   }
 
   begun = true;
@@ -7928,7 +7957,7 @@ export function startCloth(foley) {
 
   // Whisper-subtle Embroidery HUD & clickable Panel Inspector (only mounted
   // when the page has #stitches, keeping bare-canvas embeds like Slovnik pure).
-  let hud = null, help = null, inspectEl = null, hudTimer = 0, expanded = true, inspectTarget = null;
+  let hud = null, help = null, inspectEl = null, hudTimer = 0, expanded = !matchMedia('(pointer: coarse)').matches, inspectTarget = null;
   const flash = (msg) => {
     if (!hud) return;
     hud.textContent = msg;
@@ -7949,10 +7978,21 @@ export function startCloth(foley) {
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     flash(`Exported .dst (${px}, ${py})`);
   };
-  const HELP_HINT = '<kbd>[</kbd><kbd>]</kbd> <kbd>1–6</kbd> speed · <kbd>Space</kbd> pause · <kbd>I</kbd>/click inspect · <kbd>N</kbd> seed · <kbd>?</kbd> keys';
-  const HELP_FULL =
-    '<kbd>[</kbd><kbd>]</kbd> <kbd>1–6</kbd> speed (0.5×–32×) · <kbd>Space</kbd> pause · <kbd>J</kbd> next row · <kbd>N</kbd> new seed · <kbd>I</kbd>/click inspect<br>' +
-    '<kbd>+</kbd><kbd>−</kbd><kbd>0</kbd> zoom (0.4×–4×) · <kbd>←↑↓→</kbd> pan/speed · <kbd>P</kbd> palette · <kbd>L</kbd> candle · <kbd>S</kbd> PNG · <kbd>D</kbd> .dst · <kbd>Esc</kbd> back';
+  // The guide: every key it names is also a button that does the same, and a
+  // screen without a keyboard gives their names and not their keys.
+  const finger = matchMedia('(pointer: coarse)');
+  const key = (k, label, name, face = k.toUpperCase()) => `<button type="button" data-key="${k}"${name ? ` title="${name}"` : ''}><kbd>${face}</kbd><span>${label}</span></button>`;
+  const pair = (keys, note) => `<span class="pair">${keys.join('')}<span class="note">${note}</span></span>`;
+  const speed = (note) => pair([key('[', 'slower', 'Slower'), key(']', 'faster', 'Faster')], `<kbd>1–6</kbd> ${note}`);
+  const zoom = pair([key('+', 'zoom +', 'Zoom in'), key('-', 'zoom −', 'Zoom out', '−'), key('0', 'whole', 'Zoom as at first')], 'zoom (0.4×–4×)');
+  const pause = key(' ', 'pause', '', 'Space'), seed = key('n', 'new seed'), inspect = key('i', 'inspect', 'Inspect the panel in the middle');
+  const lines = (...rows) => rows.map((row) => `<div>${row.join('<i> · </i>')}</div>`).join('');
+  const more = (label) => key('?', label, label === 'more' ? 'All the keys' : 'Fewer keys');
+  const guide = () => (expanded
+    ? lines([speed('speed (0.5×–32×)'), pause, key('j', 'next row'), seed, inspect],
+      [zoom, '<span class="note"><kbd>←↑↓→</kbd> pan/speed</span>', key('p', 'palette'), key('l', 'candle'), key('s', 'PNG', 'Save a PNG'), key('d', '.dst', 'Save the panel for a machine, .dst'), key('Escape', 'back', 'Back to the site', 'Esc'), more('less')])
+    : finger.matches ? lines([pause, seed, key('p', 'palette'), key('l', 'candle'), more('more')])
+      : lines([speed('speed'), pause, inspect, seed, more('more')]));
   const closeInspect = () => {
     inspectTarget = null;
     if (inspectEl) inspectEl.classList.remove('show');
@@ -8013,7 +8053,16 @@ export function startCloth(foley) {
     hud.setAttribute('aria-live', 'polite');
     help = document.createElement('div');
     help.id = 'cloth-help';
-    help.innerHTML = HELP_FULL;
+    help.setAttribute('role', 'region');
+    help.setAttribute('aria-label', 'The keys');
+    help.innerHTML = guide();
+    help.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      press(b.dataset.key);
+      // After a mouse or a finger the keys are the cloth's again: Space pauses, and does not press this once more.
+      if (e.detail) document.activeElement.blur();
+    });
     inspectEl = document.createElement('aside');
     inspectEl.id = 'cloth-inspect';
     inspectEl.setAttribute('aria-label', 'Panel details');
@@ -8135,7 +8184,7 @@ export function startCloth(foley) {
     look.watching = active;
     document.body.classList.toggle('watching', active);
     if (watch) {
-      watch.setAttribute('aria-pressed', String(active));
+      if (watch.localName === 'button') watch.setAttribute('aria-pressed', String(active));
       watch.textContent = active ? 'Back to site' : 'Embroidery';
     }
     const url = new URL(location.href);
@@ -8157,30 +8206,34 @@ export function startCloth(foley) {
   watch?.addEventListener('click', () => setView(!look.watching));
   window.addEventListener('keydown', (event) => {
     if (!look.watching || event.ctrlKey || event.metaKey || event.altKey) return;
-    const key = event.key;
+    // Enter and Space are a focused button's own.
+    if ((event.key === ' ' || event.key === 'Enter') && event.target.closest?.('button, a')) return;
+    if (press(event.key)) event.preventDefault();
+  });
+  /** What a key does, pressed or touched in the guide. Whether the page must not scroll by it. */
+  function press(key) {
     const k = key.toLowerCase();
     if (k === 'escape') { if (inspectTarget) closeInspect(); else setView(false); }
     else if (k === 'i') {
       if (inspectTarget) closeInspect();
       else { const [px, py] = cloth.centerPanel(); openInspect(px, py); }
     } else if (key === ' ') {
-      event.preventDefault();
       look.paused = !look.paused;
       flash(look.paused ? 'Paused' : `Resumed (${look.speed}×)`);
+      return true;
     } else if (k === ']' || k === '.' || k === '>') stepSpeed(1);
     else if (k === '[' || k === ',' || k === '<') stepSpeed(-1);
     else if (k >= '1' && k <= '6') setSpeed(SPEEDS[Number(k)]);
     else if (k === 'j' || key === 'PageDown' || key === 'Enter') {
-      event.preventDefault();
       cloth.advance(1);
       flash('Next row');
+      return true;
     } else if (k === 'n' || k === 'r') {
       look.seed = randomSeed();
       look.paused = false;
       cloth.setPart(effectivePart());
       flash(`New cloth #${look.seed}`);
     } else if (key === 'ArrowLeft' || key === 'ArrowRight' || key === 'ArrowUp' || key === 'ArrowDown') {
-      event.preventDefault();
       if (look.zoom > 1) {
         const step = 0.08 / look.zoom;
         focus(
@@ -8191,6 +8244,7 @@ export function startCloth(foley) {
       } else if (key === 'ArrowRight' || key === 'ArrowUp') stepSpeed(1);
       else if (key === 'ArrowLeft') stepSpeed(-1);
       else { cloth.advance(1); flash('Next row'); }
+      return true;
     } else if (k === '+' || k === '=') { magnify(1.4); flash(`Zoom ${look.zoom.toFixed(1)}×`); }
     else if (k === '-') { magnify(1 / 1.4); flash(`Zoom ${look.zoom.toFixed(1)}×`); }
     else if (k === '0') { focus(1, 0, 0); flash('Zoom 1.0×'); }
@@ -8210,10 +8264,13 @@ export function startCloth(foley) {
       const [px, py] = inspectTarget || cloth.centerPanel();
       downloadDST(px, py);
     } else if (help && (key === '?' || k === 'h')) {
+      const within = help.contains(document.activeElement);
       expanded = !expanded;
-      help.innerHTML = expanded ? HELP_FULL : HELP_HINT;
+      help.innerHTML = guide();
+      if (within) help.querySelector('[data-key="?"]').focus();
     }
-  });
+    return false;
+  }
 
   setView(look.watching);
   const api = (index) => {

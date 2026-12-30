@@ -3,15 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#050404">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png?v=2">
+  <noscript><style>#ison { display: none; }</style></noscript>
   <title>Embroidery · MOGY.LA</title>
-  <link rel="stylesheet" href="./site.css?v=23">
+  <link rel="stylesheet" href="./site.css?v=24">
 </head>
 <body>
-  <canvas id="fx" aria-label="A cloth of black wool and embroidered white silk"></canvas>
+  <div role="main"><canvas id="fx" role="img" aria-label="A cloth of black wool and embroidered white silk"></canvas></div>
+  <noscript><p style="padding:80px 20px;text-align:center">The cloth is sewn by JavaScript.</p></noscript>
   <nav aria-label="Cloth controls">
-    <button type="button" id="stitches" aria-pressed="true">Back to site</button>
+    <a href="./" id="stitches">Back to site</a>
     <button type="button" id="ison" aria-pressed="false">♪ ison</button>
   </nav>
-  <script type="module" src="./embroidery.js?v=2"></script>
+  <script type="module" src="./embroidery.js?v=3"></script>
 </body>
 </html>

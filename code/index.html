@@ -353,6 +353,14 @@
         };
       })();
 
+      // The terminal reads its renderer when it starts, and stops for good if
+      // that one cannot draw. Without WebGL2 it is told to use the 2D canvas.
+      if (GriftApp.getRendererPreference() === 'webgl') {
+        var probe = document.createElement('canvas').getContext('webgl2');
+        if (!probe) GriftApp.setRendererPreference('canvas');
+        else { var lose = probe.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext(); }
+      }
+
       window.griftSetRendererAndReload = function(renderer) {
         GriftApp.setRendererAndReload(renderer);
       };

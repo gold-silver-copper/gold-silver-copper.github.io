@@ -1,36 +1,9 @@
 // The pixel leaf. Every drawing has its own stream so resizing never rerolls the page.
 import { stream } from './needlework/seed.js';
-import { wordmark } from './needlework/wordmark.js';
+import { twill } from './needlework/twill.js';
 import { border } from './needlework/borders.js?v=2';
-import { bookmark } from './needlework/bookmark.js';
-import { weaveTowel } from './needlework/towel.js?v=2';
-
-function twill(seed) {
-  const random = stream(seed ^ 0x17d4);
-  const cloth = document.createElement('canvas');
-  cloth.width = cloth.height = 96;
-  const pen = cloth.getContext('2d');
-  const step = 2 + Math.floor(random() * 3);
-  const repeat = [4, 6, 8, 12][Math.floor(random() * 4)];
-  const slant = random() < .5 ? 1 : -1;
-  const herringbone = random() < .4;
-  const light = ['#0f0d0c', '#100f0d', '#0c0b0a'][Math.floor(random() * 3)];
-  pen.fillStyle = '#050404';
-  pen.fillRect(0, 0, 96, 96);
-  for (let j = 0; j * step < 96; j++) {
-    for (let i = 0; i * step < 96; i++) {
-      const warp = herringbone ? Math.abs(i % 8 - 4) : i;
-      const face = (warp + slant * j) % repeat === 0;
-      pen.fillStyle = face ? light : random() < .3 ? '#080706' : '#060505';
-      pen.fillRect(i * step, j * step, step, step);
-      if (face) {
-        pen.fillStyle = '#191512';
-        pen.fillRect(i * step, j * step, 1, 1);
-      }
-    }
-  }
-  return `url(${cloth.toDataURL()})`;
-}
+import { bookmark } from './needlework/bookmark.js?v=2';
+import { weaveTowel, WIDE } from './needlework/towel.js?v=3';
 
 function taper(ctx, random) {
   const wax = ['#ebc575', '#dbaf66', '#ecd6a0', '#d79551'][Math.floor(random() * 4)];
@@ -87,8 +60,7 @@ export function startIntro(root) {
   const canvas = selector => root.querySelector(selector);
   const trim = canvas('.trim canvas');
   const towel = canvas('.towel');
-  weaveTowel(towel, seed);
-  wordmark(canvas('.mark').getContext('2d'));
+  const drawTowel = weaveTowel(towel, seed);
   bookmark(canvas('.cloth').getContext('2d'), seed);
   root.style.setProperty('--twill', twill(seed));
   root.dataset.trim = family;
@@ -98,6 +70,22 @@ export function startIntro(root) {
     if (trim.clientWidth && trim.clientHeight) border(trim, seed, family);
   });
   resize.observe(trim);
+  // Whole stitches in whole pixels of the screen, as near as they come to the width the page gives.
+  const count = () => {
+    towel.style.width = '';
+    const room = towel.clientWidth, fine = devicePixelRatio || 1;
+    if (!room) return;
+    let cell = Math.max(2, Math.round(room * fine / WIDE));
+    if (cell > 2 && cell * WIDE / fine > room + 10) cell--;
+    if (towel.width !== cell * WIDE) drawTowel(cell);
+    towel.style.width = `${cell * WIDE / fine}px`;
+  };
+  addEventListener('resize', count);
+  // Zoom, or a move to another screen, may change its pixels and not the page's size.
+  const watch = () => matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change', () => { count(); watch(); }, { once: true });
+  watch();
+  new MutationObserver(count).observe(root, { attributeFilter: ['hidden'] });
+  count();
 
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const random = stream(seed ^ 0x12e5);
