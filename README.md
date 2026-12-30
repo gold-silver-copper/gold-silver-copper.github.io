@@ -6,7 +6,7 @@ My website: a pixel-stitched title page and a separate embroidery viewer. Plain 
 
 ## Tabs
 
-- **Home** — The top links open the projects directly. The hanging bookmark, rushnyk and trim are woven afresh on each visit. Click the small knot to pin the design in the URL. Use `?seed=1995&trim=1` to replay a pattern; `trim` selects any of the ten border families (1–10). [Lantern](https://mogy.la/lantern/), [ChinaRL](https://mogy.la/chinarl/), [Gunfight](https://mogy.la/gunfight/) and [szczja](https://mogy.la/szczja/app/index.html) publish their own project Pages sites. The scripted agent demo keeps chats in memory only. For real models use [the local companion](https://github.com/gold-silver-copper/szczja#the-application), not this shared origin.
+- **Home** — The top links open the projects directly. The hanging bookmark, rushnyk and trim are woven afresh on each visit. Each name sews its own sign on the ends of the rushnyk while it is pointed at or has the focus; left alone, the page shows the six once by itself, unless motion is reduced. The small links under the candles lead to the tabs below. Click the small knot to pin the design in the URL. Use `?seed=1995&trim=1` to replay a pattern; `trim` selects any of the ten border families (1–10). [Lantern](https://mogy.la/lantern/), [ChinaRL](https://mogy.la/chinarl/), [Gunfight](https://mogy.la/gunfight/) and [szczja](https://mogy.la/szczja/app/index.html) publish their own project Pages sites. The scripted agent demo keeps chats in memory only. For real models use [the local companion](https://github.com/gold-silver-copper/szczja#the-application), not this shared origin.
 - **Embroidery** — [the full cloth](https://mogy.la/embroidery.html), with optional ison and the original stitch inspector.
 - **Grift** — the [grift](https://github.com/gold-silver-copper/grift) Lisp, with a REPL: grift 7.0.0 compiled to WebAssembly, running in a worker.
 - **Ruthenian** — [Slovnik](https://mogy.la/ruthenian/), the dictionary of the [Ruthenian](https://github.com/gold-silver-copper/ruthenian) language, written in Ruthenian. It is not in this repository: the `ruthenian` repository publishes it as its own GitHub Pages site, which the `mogy.la` domain serves at `/ruthenian/`. It hangs this site's cloth (`../cloth.js`) and uses its fonts (`../fonts/`).
@@ -18,8 +18,9 @@ My website: a pixel-stitched title page and a separate embroidery viewer. Plain 
 ```
 index.html        the page: every tab's markup            (hand-written)
 site.css          the look                                (hand-written)
-intro.js          seed selection, twill and small animations
-needlework/       the bitmap wordmark, borders, rushnyk and analav
+intro.js          seed selection, the signs' turns and small animations
+needlework/       the bitmap wordmark, borders, rushnyk and its signs, twill and analav
+404.html, lost.js the page for an address that leads nowhere
 embroidery.js     opens the cloth viewer in embroidery.html
 ison.js           optional ison and sewing Foley
 site.js           tabs, REPL, language tools                       (hand-written)
@@ -29,7 +30,7 @@ grammar.js        8-tradition Orthodox & Ruthenian grammar(hand-written)
 dst.js            Tajima .dst encoder & round-trip decoder(hand-written)
 glyphs.js         compiled Monomakh Unicode outlines      (generated)
 corpus.js         MAP-Elites curated motif corpus         (generated)
-scripts/          glyph compiler, critics & QD search     (build tools)
+scripts/          glyph compiler, icons, critics & QD search (build tools)
 grift-worker.js   the REPL's worker                       (hand-written)
 ruthenian-site.js the Ruthenian toggle: page text as S-expression trees,
                   written, glossed and Cyrillized by Slovnik's WASM (hand-written)
@@ -70,6 +71,10 @@ Editing `index.html`, `site.css`, `site.js`, `cloth.js`, `chalk.js`, `grammar.js
 ```bash
 python3 scripts/build-glyphs.py     # fonts/MonomakhUnicode.otf -> glyphs.js
 node scripts/build-corpus.mjs       # grammar.js + critics -> corpus.js
+python3 scripts/build-icons.py      # the cross -> icon-192.png, icon-512.png
+for w in Regular Bold; do           # the letters the title page needs (fonttools, brotli)
+  pyftsubset fonts/JetBrainsMono-$w.woff2 --unicodes=U+0020-007E,U+00B7 --flavor=woff2 --output-file=fonts/JetBrainsMono-$w-latin.woff2
+done
 ```
 
 The Rust parts build via:
@@ -87,6 +92,8 @@ rustup target add wasm32-unknown-unknown
 ```bash
 python3 -m http.server 8000     # from the repository root
 ```
+
+A module of the title page is preloaded in `index.html` under the same address, `?v=` and all, as it is imported by; CI compares them.
 
 Then open `http://localhost:8000/`. It must be served over HTTP: modules, workers and WebAssembly do not load from `file://`.
 

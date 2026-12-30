@@ -102,6 +102,9 @@ try {
   assert.ok(sewn.includes(await towel()),'the focus sews too');
   await page.evaluate(() => document.activeElement.blur());
   await page.waitForTimeout(400);
+  // Every module the title page runs is preloaded under the very address it is imported by.
+  const loaded = await page.evaluate(() => performance.getEntriesByType('resource').filter(r => /\.js(\?|$)/.test(r.name)).map(r => r.name));
+  assert.equal(new Set(loaded).size, await page.locator('link[rel=modulepreload]').count(), loaded.join(' '));
   const first = await collect();
   await open(`${offline}?seed=1995&trim=1`);
   assert.ok(JSON.stringify(first) === JSON.stringify(await collect()),'preview matches served pixels');
@@ -167,6 +170,23 @@ try {
   await lively.waitForTimeout(500);
   assert.ok(halted !== before && await rest() === halted,'stilled at once, and whole');
   await lively.close();
+  // How long until the page is drawn on a slow telephone, with and without the preloading.
+  const slow = async plain => {
+    const visit = await browser.newPage({viewport:{width:390,height:844}});
+    await visit.route('https://**', route => route.abort());
+    if (plain) await visit.route(url => url.pathname === '/', async route => { const r = await route.fetch(); await route.fulfill({response:r,body:(await r.text()).replace(/<link rel="modulepreload"[^>]+>/g,'')}); });
+    const line = await visit.context().newCDPSession(visit);
+    await line.send('Network.enable');
+    await line.send('Network.emulateNetworkConditions',{offline:false,latency:150,downloadThroughput:200000,uploadThroughput:90000});
+    await visit.goto(base);
+    await visit.locator('#home[data-seed]').waitFor({state:'attached'});
+    const at = await visit.evaluate(() => Math.round(performance.now()));
+    await visit.close();
+    return at;
+  };
+  const drawn = {preloaded:[],plain:[]};
+  for (let i=0;i<5;i++) { drawn.preloaded.push(await slow(false)); drawn.plain.push(await slow(true)); }
+  console.log('Drawn on a slow line after ms:', JSON.stringify(drawn));
   for (const [width,height] of [[360,640],[1280,800]]) {
     await page.setViewportSize({width,height});
     await page.goto(`${base}404.html`);

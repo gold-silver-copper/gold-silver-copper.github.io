@@ -13,8 +13,9 @@ const TOP = 7, FOOT = 34;
 
 /** The pixels of one cross in a square of `cell`: two arms, or a block where there is no room for them. */
 function cross(cell) {
-  if (cell < 4) return [[0, 0, cell - 1, cell - 1]];
-  const thick = Math.max(1, Math.round(cell / 6)), long = cell - Math.max(1, Math.round(cell / 5));
+  if (cell === 2) return [[0, 0, 1, 1], [1, 1, 1, 1]];
+  if (cell === 3) return [[0, 0, 2, 2]];
+  const thick = Math.ceil(cell / 5), long = cell - Math.max(1, Math.round(cell / 5));
   return Array.from({ length: long }, (_, y) => {
     const left = Math.min(y, long - thick), right = Math.max(0, long - thick - y);
     return left === right ? [[left, y, thick, 1]] : [[left, y, thick, 1], [right, y, thick, 1]];
