@@ -10,7 +10,7 @@ export function mount(root) {
   #copperlake canvas{display:block;width:100%}
   #copperlake .stage{min-height:330px;position:relative;display:grid;place-content:center;grid-template-columns:100%;isolation:isolate}
   #copperlake .depth{position:absolute;inset:0;height:100%;z-index:-1}
-  #copperlake h1{margin:0 auto;width:min(100%,160vh,1460px);filter:drop-shadow(0 5px 15px #080014)}
+  #copperlake h1{pointer-events:none;margin:0 auto;width:min(100%,160vh,1460px);filter:drop-shadow(0 5px 15px #080014)}
   #copperlake .by{font:bold clamp(11px,1.2vw,18px) var(--mono);text-shadow:2px 2px #391373,0 0 6px #000;letter-spacing:.25em;color:var(--ice);margin-bottom:-1.3vw}
   #copperlake .scroll{height:70px;background:#0d0521de;border-block:2px solid var(--rose);box-shadow:0 -4px #472583,0 4px #472583,0 8px var(--ice),0 -8px var(--ice)}
   #copperlake button{padding:10px 17px;font:bold 12px var(--mono);background:#12082a;color:var(--rose);border:1px solid;letter-spacing:.1em;cursor:pointer}

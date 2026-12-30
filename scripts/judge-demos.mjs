@@ -37,9 +37,9 @@ async function judge(id, width, height, motion) {
     if (motion) {
       // The cloth moves even under a static candidate. Measure the entry alone.
       const hideCloth = await page.addStyleTag({ content: '#fx {opacity:0!important}' });
-      const a = await page.screenshot({ quality: 90 });
+      const a = await page.screenshot({ type: 'jpeg', quality: 90 });
       await page.waitForTimeout(650);
-      const b = await page.screenshot({ quality: 90 });
+      const b = await page.screenshot({ type: 'jpeg', quality: 90 });
       await hideCloth.evaluate(el => el.remove());
       record.moved = !a.equals(b);
       assert.ok(record.moved, 'no visible motion');

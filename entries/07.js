@@ -18,7 +18,7 @@ export function mount(root) {
   #matrix button {font:700 13px var(--mono);letter-spacing:.13em;min-height:44px;padding-inline:14px;cursor:pointer;border:1px solid transparent;background:none;color:#f0dbac;text-transform:uppercase}
   #matrix button[aria-pressed=true]{background:#f4c883;color:#211117}
   #matrix button:hover {border-color:#f4c883}
-  @media(max-width:740px){#loom{display:grid;grid-template-columns:1fr 1fr;padding:10px;gap:4px} #loom a{padding:4px 9px;font-size:13px} #mark h1{font-size:22vw} #matrix button{padding-inline:7px;font-size:11px}}
+  @media(max-width:740px){#loom{display:grid;grid-template-columns:1fr 1fr;padding:10px;gap:4px} #loom a{padding:4px 9px;font-size:13px} #mark h1{font-size:19vw} #matrix button{padding-inline:7px;font-size:11px}}
   </style>
   <nav id="loom" aria-label="Software">${[['Lantern','lantern/'],['Gunfight','gunfight/'],['ChinaRL','chinarl/'],['szczja','szczja/app/index.html'],['Ruthenian','ruthenian/'],['Archive','#archive']].map(([text,path],i)=>`<a href="./${path}"><i>0${i+1}</i>${text}</a>`).join('')}</nav>
   <section id="vault"><canvas aria-hidden="true"></canvas><div id="mark"><h1>MOGY.LA</h1><p>gold · silver · copper</p></div></section>
