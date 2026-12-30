@@ -54,6 +54,12 @@ for (const [engine, kind] of Object.entries({ webkit, firefox })) {
         await page.locator('#repl-form button').click();
         await page.locator('#repl-log .out').getByText('42').waitFor();
       }
+      if (id === 'ratatui') {
+        // Something of the terminal is drawn, whichever renderer it has.
+        await page.frameLocator('#tui').locator('#app-root canvas').first().waitFor();
+        await page.waitForTimeout(1500);
+        await page.locator('#tui').screenshot({ path: `captures/${engine}-${size}-terminal.png` });
+      }
       await page.goBack();
       await page.locator('#home').waitFor();
     });
