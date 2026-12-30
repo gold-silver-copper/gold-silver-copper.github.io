@@ -20,8 +20,8 @@ async function pack(source, dest, js) {
   await writeFile(`preview/${dest}`, html);
 }
 await mkdir('preview', {recursive:true});
-const home = `const home = './round-three.html#'+(new URLSearchParams(location.search).get('from') || '01');`;
-await pack('demo.html','round-three.html',`window.review=${JSON.stringify({css,entries:await entries('round3')})};\n${await load('entries/show.js')}`);
+const home = `const originParams = new URLSearchParams(location.search); const home = './round-four.html?seed='+(originParams.get('seed')||'')+'#'+(originParams.get('from') || '01');`;
+await pack('demo.html','round-four.html',`window.review=${JSON.stringify({css,entries:{...await entries('round4'),kit:await load('round4/kit.js')}})};\n${await load('entries/show.js')}`);
 await pack('lab.html','lab.html',`${home}\ndocument.querySelector('#lab a').href=home;\nwindow.review=${JSON.stringify(await entries('round2'))};\n${await load('lab.js')}`);
 // A blob module keeps import.meta.url usable by the cloth's original digitiser worker.
 const loadIson = await load("ison.js");

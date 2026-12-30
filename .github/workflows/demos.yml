@@ -12,7 +12,7 @@ jobs:
       - run: node scripts/pack-demos.mjs
       - uses: actions/upload-artifact@v5
         with:
-          name: round-three
+          name: round-four
           path: preview/
       - run: |
           python3 -m http.server 8000 --bind 127.0.0.1 &

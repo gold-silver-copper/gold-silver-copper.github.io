@@ -5,11 +5,23 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const web = 'http://127.0.0.1:8000/demo.html';
-const offline = pathToFileURL(resolve('preview/round-three.html')).href;
+const offline = pathToFileURL(resolve('preview/round-four.html')).href;
 const destinations = ['./lantern/', './gunfight/', './chinarl/', './szczja/app/index.html', './ruthenian/', './embroidery.html', './lab.html', './#archive'];
 const ids = Array.from({length:10}, (_,i) => String(i+1).padStart(2,'0'));
 const browser = await chromium.launch({ channel: 'chrome' });
 const results = [];
+let originalMark, originalCloth;
+async function sample(frame) {
+  return frame.locator('main').evaluate(el => {
+    const png = type => el.querySelector(`canvas.${type}`).toDataURL();
+    const parts = [...el.querySelectorAll('canvas.mark, canvas.cloth, canvas.candle, canvas.knot')];
+    const visible = parts.every(c => {
+      const box = c.getBoundingClientRect();
+      return box.width >= 9 && box.height >= 9 && box.right <= innerWidth + 1 && box.left >= -1;
+    });
+    return {mark:png('mark'),cloth:png('cloth'),visible, candles:el.querySelectorAll('canvas.candle').length};
+  });
+}
 async function visit(width, height, motion) {
   const page = await browser.newPage({ viewport: { width, height }, reducedMotion: motion ? 'no-preference' : 'reduce', hasTouch: width===360 });
   page.setDefaultTimeout(20000);
@@ -19,6 +31,12 @@ async function visit(width, height, motion) {
   const base = width === 1280 ? web : offline;
   await page.goto(`${base}?seed=1995#01`);
   const frame = page.frameLocator('#stage');
+  if (base === web) originalMark = await page.evaluate(async () => {
+    const {mount} = await import('./round3/04.js');
+    const ref = document.createElement('main');
+    mount(ref);
+    return ref.querySelector('h1 canvas').toDataURL();
+  });
   assert.equal(await page.locator('#fx').count(), 0);
   for (const id of ids) {
     const record = { id, width, errors };
@@ -36,6 +54,13 @@ async function visit(width, height, motion) {
         const b = await page.screenshot();
         record.moved = !a.equals(b);
       }
+      const snapshot = await sample(frame);
+      if (!originalCloth) originalCloth = snapshot.cloth;
+      assert.ok(snapshot.mark === originalMark, 'wordmark differs from round three 04');
+      assert.ok(snapshot.cloth === originalCloth, 'seed is inconsistent across layouts');
+      assert.equal(snapshot.candles,2, 'two candles');
+      assert.ok(snapshot.visible, 'one or more ornaments outside the viewport');
+      assert.ok(await root.locator('canvas.knot').isVisible());
       const layout = await root.evaluate(el => ({
         overflow: document.documentElement.scrollWidth - innerWidth,
         height: document.documentElement.scrollHeight,
@@ -65,6 +90,14 @@ async function visit(width, height, motion) {
     console.log(id, width, record.moved, errors.slice(0,2));
     errors=[];
   }
+  await page.getByRole('button',{name:'Reseed'}).click();
+  await frame.locator('body[data-ready="10"]:not([data-seed="1995"])').waitFor();
+  const fresh = await sample(frame);
+  assert.ok(fresh.cloth !== originalCloth && fresh.mark === originalMark);
+  await page.getByRole('link',{name:'Pin this pattern'}).click();
+  await page.waitForURL(/seed=\d+#10$/);
+  await frame.locator('body[data-ready="10"]').waitFor();
+  assert.ok((await sample(frame)).cloth === fresh.cloth, 'pinned cloth does not reproduce');
   await page.close();
 }
 async function checkLab() {
@@ -79,7 +112,7 @@ async function checkLab() {
   await page.goto(new URL('embroidery.html?seed=1995&from=03',offline).href);
   await page.locator('body.watching #fx:visible').waitFor();
   await page.keyboard.press('Escape');
-  await page.waitForURL('**/round-three.html#03');
+  await page.waitForURL('**/round-four.html?seed=1995#03');
   await page.close();
 }
 try {
