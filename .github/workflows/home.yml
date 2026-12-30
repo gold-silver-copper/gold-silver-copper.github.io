@@ -5,9 +5,11 @@ permissions:
 jobs:
   navigation:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - run: npm install --no-save --ignore-scripts playwright-core@1.56.1 esbuild@0.25.12 axe-core@4.14.1
       - run: node scripts/preview-home.mjs
       - uses: actions/upload-artifact@v5
@@ -19,6 +21,8 @@ jobs:
           node scripts/check-home.mjs
           node scripts/check-access.mjs
           node scripts/check-hard.mjs
+          mkdir /tmp/before && git archive origin/main | tar -x -C /tmp/before
+          node scripts/check-return.mjs
       - uses: actions/upload-artifact@v5
         if: always()
         with:

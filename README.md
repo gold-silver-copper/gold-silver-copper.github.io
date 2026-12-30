@@ -6,7 +6,7 @@ My website: a pixel-stitched title page and a separate embroidery viewer. Plain 
 
 ## Tabs
 
-- **Home** — The top links open the projects directly. The hanging bookmark, rushnyk and trim are woven afresh on each visit. Each name sews its own sign on the ends of the rushnyk while it is pointed at or has the focus; left alone, the page shows the six once by itself, unless motion is reduced. The small links under the candles lead to the tabs below. Click the small knot to pin the design in the URL. Use `?seed=1995&trim=1` to replay a pattern; `trim` selects any of the ten border families (1–10). [Lantern](https://mogy.la/lantern/), [ChinaRL](https://mogy.la/chinarl/), [Gunfight](https://mogy.la/gunfight/) and [szczja](https://mogy.la/szczja/app/index.html) publish their own project Pages sites. The scripted agent demo keeps chats in memory only. For real models use [the local companion](https://github.com/gold-silver-copper/szczja#the-application), not this shared origin.
+- **Home** — The top links open the projects directly. The hanging bookmark, rushnyk and trim are woven afresh on each visit. Each name sews its own sign on the ends of the rushnyk while it is pointed at or has the focus; left alone, the page shows the six once by itself, unless motion is reduced. The small links under the candles lead to the tabs below. Click the small knot to pin the design in the URL. Use `?seed=1995&trim=1` to replay a pattern; `trim` selects any of the ten border families (1–10). [Lantern](https://mogy.la/lantern/), [ChinaRL](https://mogy.la/chinarl/), [Gunfight](https://mogy.la/gunfight/) and [szczja](https://szczja.mogy.la/) publish their own project Pages sites.
 - **Embroidery** — [the full cloth](https://mogy.la/embroidery.html), with optional ison and the original stitch inspector.
 - **Grift** — the [grift](https://github.com/gold-silver-copper/grift) Lisp, with a REPL: grift 7.0.0 compiled to WebAssembly, running in a worker.
 - **Ruthenian** — [Slovnik](https://mogy.la/ruthenian/), the dictionary of the [Ruthenian](https://github.com/gold-silver-copper/ruthenian) language, written in Ruthenian. It is not in this repository: the `ruthenian` repository publishes it as its own GitHub Pages site, which the `mogy.la` domain serves at `/ruthenian/`. It hangs this site's cloth (`../cloth.js`) and uses its fonts (`../fonts/`).
@@ -48,6 +48,8 @@ md-tui/           vendored markdown renderer the ratatui tab's blog uses
 ```
 
 GitHub Pages serves the repository root, so `pkg/` and `tui/` are committed.
+
+Two other sites load files from here, by these addresses: Slovnik `cloth.js?v=5` (`startCloth(null)` on a page with a bare `#fx`), and szczja `needlework/borders.js` and `needlework/towel.js` (`border(canvas, seed, family)`, `weaveTowel(canvas, seed)`). Both use the whole `fonts/MonomakhUnicode.otf` and `fonts/JetBrainsMono-{Regular,Bold}.woff2`. CI keeps to these.
 
 ## The cloth
 

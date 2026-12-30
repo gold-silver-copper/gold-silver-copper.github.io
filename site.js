@@ -190,9 +190,12 @@ function startRepl(onResult) {
 
   begin();
   // Support shareable ?expr=... or #grift?expr=... links.
-  const q = new URLSearchParams(location.search).get('expr')
-         || new URLSearchParams(location.hash.split('?')[1] || '').get('expr');
+  const linked = () => new URLSearchParams(location.hash.split('?')[1] || '').get('expr');
+  let ran = linked();
+  const q = new URLSearchParams(location.search).get('expr') || ran;
   if (q) evaluate(q);
+  // Another such link, opened while this page is.
+  addEventListener('hashchange', () => { const next = linked(); if (next && next !== ran) evaluate(ran = next); });
 }
 
 // ── Click-to-copy on static code blocks (#linguistics) ─────────────────

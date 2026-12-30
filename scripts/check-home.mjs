@@ -4,7 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const links = ['./lantern/', './gunfight/', './chinarl/', './szczja/app/index.html', './ruthenian/', './embroidery.html'];
+const links = ['./lantern/', './gunfight/', './chinarl/', 'https://szczja.mogy.la/', './ruthenian/', './embroidery.html'];
 const browser = await chromium.launch({ channel: 'chrome' });
 const base = 'http://127.0.0.1:8000/';
 const offline = pathToFileURL(resolve('preview/index.html')).href;
@@ -241,6 +241,11 @@ try {
   await page.goto(`${base}#grift`);
   await page.locator('#grift').waitFor();
   await page.locator('#stitches').waitFor();
+  // A shared expression is run when its link is opened, and so is the next one opened in the same tab.
+  for (const [expr,answer] of [['(add 40 2)','42'],['(multiply 6 9)','54']]) {
+    await page.evaluate(e => { location.hash = `grift?expr=${encodeURIComponent(e)}`; }, expr);
+    await page.locator('#repl-log .out').getByText(answer,{exact:true}).waitFor();
+  }
   await page.locator('nav [data-tab="home"]').click();
   await home.waitFor();
   await page.locator('#home a[href="./embroidery.html"]').click();
@@ -306,6 +311,23 @@ try {
   await hand.locator('#stitches').tap();
   await hand.locator('#home[data-seed="77"][data-trim="3"]').waitFor();
   await hand.close();
+  // What other sites load from here, as they do it (README, Layout).
+  await page.goto(`${base}404.html`);
+  const neighbours = await page.evaluate(async () => {
+    const out = {};
+    const { border } = await import('./needlework/borders.js'), { weaveTowel } = await import('./needlework/towel.js');
+    const trim = document.querySelector('.trim canvas'), towel = document.createElement('canvas');
+    border(trim, 7, 3); weaveTowel(towel, 7);
+    out.towel = [towel.width, towel.height, towel.getContext('2d').getImageData(0,0,604,200).data.some(v => v)];
+    out.fonts = await Promise.all(['MonomakhUnicode.otf','JetBrainsMono-Regular.woff2','JetBrainsMono-Bold.woff2'].map(async f => (await fetch(`./fonts/${f}`,{method:'HEAD'})).status));
+    document.body.innerHTML = '<canvas id="fx"></canvas><p>Slovnik</p>';
+    const part = (await import('./cloth.js?v=5')).startCloth(null);
+    part(2);
+    out.cloth = [typeof part, document.body.classList.contains('watching'), document.querySelectorAll('button, #cloth-help').length];
+    return out;
+  });
+  await page.waitForTimeout(1500);
+  assert.deepEqual(neighbours,{towel:[604,200,true],fonts:[200,200,200],cloth:['function',false,0]});
   await writeFile('captures/measurements.json',JSON.stringify({diversity,errors},null,2));
   assert.deepEqual(errors,[]);
 } finally { await browser.close(); }
