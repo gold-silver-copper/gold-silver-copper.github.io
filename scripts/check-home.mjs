@@ -209,6 +209,8 @@ try {
   await dark.goto(`${base}?seed=1995&trim=1`);
   const drawing = () => dark.evaluate(() => [...document.querySelectorAll('#home canvas')].map(c=>c.toDataURL()).join());
   const taper = dark.locator('.taper').first();
+  // In the midst of the tour.
+  await dark.locator('#apps a.lit').waitFor();
   await taper.click();
   for (const again of [false,true]) {
     if (again) await dark.reload();

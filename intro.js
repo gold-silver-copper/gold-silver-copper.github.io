@@ -136,14 +136,22 @@ export function startIntro(root) {
 
   // Still if the visitor's settings say so, or if they have put the candles out, which is remembered.
   const asked = matchMedia('(prefers-reduced-motion: reduce)'), KEPT = 'mogy-still', tapers = [...root.querySelectorAll('.taper')];
-  const calm = Object.assign(new EventTarget(), { out: false, get matches() { return this.out || asked.matches; } });
+  const calm = new class extends EventTarget {
+    out = false;
+    get matches() { return this.out || asked.matches; }
+  }();
   try { calm.out = localStorage.getItem(KEPT) === '1'; } catch { /* Nothing is kept then. */ }
-  const told = () => { tapers[0].setAttribute('aria-pressed', String(calm.out)); for (const t of tapers) t.title = calm.out ? 'Light the candles' : 'Put out the candles'; calm.dispatchEvent(new Event('change')); };
-  asked.addEventListener('change', told);
+  const label = () => {
+    tapers[0].setAttribute('aria-pressed', String(calm.out));
+    for (const t of tapers) t.title = calm.out ? 'Light the candles' : 'Put out the candles';
+  };
+  const turned = () => { label(); calm.dispatchEvent(new Event('change')); };
+  label();
+  asked.addEventListener('change', turned);
   for (const t of tapers) t.addEventListener('click', () => {
     calm.out = !calm.out;
     try { localStorage.setItem(KEPT, calm.out ? '1' : '0'); } catch { /* As above. */ }
-    told();
+    turned();
   });
   startSigns(root, sew, calm);
   const random = stream(seed ^ 0x12e5);
@@ -165,5 +173,5 @@ export function startIntro(root) {
   new MutationObserver(sync).observe(root, {attributeFilter: ['hidden']});
   document.addEventListener('visibilitychange', sync);
   calm.addEventListener('change', sync);
-  told();
+  sync();
 }
