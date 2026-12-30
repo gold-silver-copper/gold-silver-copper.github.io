@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>MOGY.LA / round four</title>
+  <link rel="stylesheet" href="./site.css">
+  <style>
+    body {padding:0;overflow:hidden}
+    #stage {position:fixed;inset:0;width:100%;height:100%;border:0}
+    #switch {position:fixed;bottom:5px;left:5px;display:flex;align-items:center;gap:4px;font:700 12px var(--mono);background:#090709f7;color:#f5e3bc;border:1px solid #846d4d}
+    #switch a, #switch button {font:inherit;color:inherit;background:none;border:0;padding:11px;cursor:pointer;text-decoration:none}
+    #switch :is(a,button):hover {color:#050404;background:#f5e3bc}
+    #switch a:last-child {font-size:10px;padding-inline:5px 10px;letter-spacing:.05em;text-decoration:underline}
+    #switch button {border-left:1px solid #846d4d}
+  </style>
+</head>
+<body>
+  <iframe id="stage" title="Homepage candidate"></iframe>
+  <aside id="switch" aria-label="Compare designs">
+    <a aria-label="Previous design">◀</a><span></span><a aria-label="Next design">▶</a>
+    <button type="button" title="Weave a new pattern">Reseed</button><a title="Pin this pattern and design in the address bar" aria-label="Pin this pattern"></a>
+  </aside>
+  <script type="module" src="./entries/show.js"></script>
+</body>
+</html>
