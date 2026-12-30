@@ -7422,6 +7422,9 @@ function glCloth(canvas, lost, insist, look) {
 
   let prevPtrPx = 0, prevPtrPy = 0;
   const rowGx = new Float32Array(CW);
+  // What is the same for every step of a frame: the weight of the stitches, the
+  // folds the wool hangs in, and the draught. As fine as they are worked out in.
+  const weight = new Float64Array(CN), rest = new Float64Array(CN), draught = new Float64Array(CN);
   const stepCloth = (seconds, clothSec, ptrClientX, ptrClientY, substeps = 2, densityAt = null, needles = null, cndX = -0.55, cndY = 0.42) => {
     // Pointer position in p-space and brush velocity.
     const asp = Math.max(0.5, window.innerWidth / Math.max(1, window.innerHeight));
@@ -7447,13 +7450,12 @@ function glCloth(canvas, lost, insist, look) {
         }
       }
 
-      for (let j = 1; j < CH - 1; j++) {
+      if (step === 0) for (let j = 1; j < CH - 1; j++) {
         const py = (j / (CH - 1) - 0.5) * DOMAIN_Y;
         const row = j * CW;
         for (let i = 1; i < CW - 1; i++) {
           const px = (i / (CW - 1) - 0.5) * DOMAIN_X;
           const k = row + i;
-          const c = clothZ[k];
 
           // Hanging Great Schema wool robe: real embroidered stitch weight &
           // metallic buckram stiffness coupled directly into Verlet dynamics.
@@ -7464,7 +7466,7 @@ function glCloth(canvas, lost, insist, look) {
             const my = Math.abs(((cy / 1.5) - Math.floor(cy / 1.5)) - 0.5);
             wEmb = mx < 0.36 && my < 0.37 ? 0.65 : 0.12;
           }
-          const bend = 0.005 + 0.026 * wEmb;
+          weight[k] = wEmb;
 
           // Mass-weighted vertical hanging pleats: heavy embroidered panels pull
           // taut along the warp while bare wool gutters gather into deeper pleats.
@@ -7472,7 +7474,24 @@ function glCloth(canvas, lost, insist, look) {
           const f2 = 13.0 * px + 1.65 * Math.sin(1.25 * py - 0.045 * seconds + 2.0);
           const deep = 0.72 + 0.28 * Math.sin(1.7 * px + 0.6 * py + 0.02 * seconds);
           const gutterBoost = 1.22 - 0.52 * wEmb;
-          const zRest = deep * gutterBoost * (0.072 * Math.sin(f1) + 0.020 * Math.sin(f2));
+          rest[k] = deep * gutterBoost * (0.072 * Math.sin(f1) + 0.020 * Math.sin(f2));
+          // Rising thermal convection plume above the flickering candle gently breathes through light wool folds.
+          const cdx = px - cndPx, cdy = py - cndPy;
+          draught[k] = 0;
+          if (cdy > -0.15 && Math.abs(cdx) < 0.55) {
+            const plume = Math.exp(-(cdx * cdx) / 0.075 - Math.max(0, cdy) * 1.4) * (1 - 0.65 * wEmb);
+            draught[k] = 0.00048 * Math.sin(seconds * 2.1 - py * 8.5 + px * 3.0) * plume;
+          }
+        }
+      }
+
+      for (let j = 1; j < CH - 1; j++) {
+        const py = (j / (CH - 1) - 0.5) * DOMAIN_Y;
+        const row = j * CW;
+        for (let i = 1; i < CW - 1; i++) {
+          const px = (i / (CW - 1) - 0.5) * DOMAIN_X;
+          const k = row + i;
+          const c = clothZ[k], wEmb = weight[k], bend = 0.005 + 0.026 * wEmb;
 
           const structX = clothZ[k - 1] + clothZ[k + 1] - 2 * c;
           const structY = clothZ[k - CW] + clothZ[k + CW] - 2 * c;
@@ -7480,13 +7499,8 @@ function glCloth(canvas, lost, insist, look) {
           const biharm = clothLap[k - 1] + clothLap[k + 1] + clothLap[k - CW] + clothLap[k + CW] - 4 * clothLap[k];
 
           // Vertical tension increases with hanging embroidered mass (catenary tautness).
-          let f = 0.075 * structX + (0.125 + 0.048 * wEmb) * structY + 0.032 * shear - bend * biharm + 0.036 * (zRest - c);
-          // Rising thermal convection plume above the flickering candle gently breathes through light wool folds.
-          const cdx = px - cndPx, cdy = py - cndPy;
-          if (cdy > -0.15 && Math.abs(cdx) < 0.55) {
-            const plume = Math.exp(-(cdx * cdx) / 0.075 - Math.max(0, cdy) * 1.4) * (1 - 0.65 * wEmb);
-            f += 0.00048 * Math.sin(seconds * 2.1 - py * 8.5 + px * 3.0) * plume;
-          }
+          let f = 0.075 * structX + (0.125 + 0.048 * wEmb) * structY + 0.032 * shear - bend * biharm + 0.036 * (rest[k] - c);
+          f += draught[k];
           // Subtle pointer brush billowing on the hanging robe.
           if (pSpeed > 0.001) {
             const dx = px - ppx, dy = py - ppy;
