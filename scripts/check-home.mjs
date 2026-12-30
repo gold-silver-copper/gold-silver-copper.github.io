@@ -163,12 +163,16 @@ try {
   // Its own turning: a touch of the towel, then motion no longer welcome in the midst of the sewing.
   await lively.locator('.towel').tap({ position: { x: 24, y: 24 } });
   await lively.locator('#apps a.lit[data-sign="lantern"]').waitFor();
-  await lively.waitForTimeout(200);
+  // Looked at just after the page itself has heard of it.
+  await lively.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => { window.halted = document.querySelector('.towel').toDataURL(); }));
   await lively.emulateMedia({ reducedMotion: 'reduce' });
-  await lively.waitForTimeout(200);
-  const halted = await rest();
-  await lively.waitForTimeout(500);
-  assert.ok(halted !== before && await rest() === halted,'stilled at once, and whole');
+  await lively.waitForFunction(() => window.halted);
+  assert.ok(await lively.evaluate(async () => {
+    const { weaveTowel } = await import('./needlework/towel.js?v=3');
+    const mine = document.querySelector('.towel'), other = document.createElement('canvas'), loom = weaveTowel(other, 1995);
+    loom.size(mine.width / 151); loom.sew('lantern', true);
+    return window.halted === other.toDataURL();
+  }),'stilled at once, and whole');
   await lively.close();
   // How long until the page is drawn on a slow telephone, with and without the preloading.
   const slow = async plain => {
