@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>MOGY.LA / ten intros</title>
+  <link rel="stylesheet" href="./site.css">
+  <style>
+    #switch, #stitches {position:fixed;z-index:100;bottom:6px;font:700 12px var(--mono);background:#090709ed;color:#f5e3bc;border:1px solid #846d4d}
+    #switch {display:flex;align-items:center;gap:4px;right:6px;bottom:50px}
+    #switch a, #stitches {padding:10px;cursor:pointer}
+    #switch a {text-decoration:none}
+    #stitches {right:6px}
+    .watching #stitches {bottom:auto}
+    .watching #switch {display:none}
+    @media(max-width:700px) { #switch {right:auto;left:6px;bottom:6px} }
+  </style>
+</head>
+<body>
+  <canvas id="fx" aria-hidden="true"></canvas>
+  <main></main>
+  <aside id="switch" aria-label="Compare designs"></aside>
+  <button id="stitches" type="button" hidden>Embroidery</button>
+  <script type="module" src="./entries/show.js"></script>
+</body>
+</html>

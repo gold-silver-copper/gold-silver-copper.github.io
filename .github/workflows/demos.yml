@@ -1,0 +1,20 @@
+name: Ten intros
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm install --ignore-scripts --no-save playwright-core@1.56.1 esbuild@0.25.12
+      - run: node scripts/pack-demos.mjs
+      - run: |
+          python3 -m http.server 8000 --bind 127.0.0.1 &
+          node scripts/judge-demos.mjs
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: ten-intros
+          path: preview/
