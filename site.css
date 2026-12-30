@@ -359,7 +359,7 @@ body:has(#home:not([hidden])) {
   & .knot:hover { background: #302213; }
   & .knot canvas { width: 52px; height: 52px; }
   & .profiles { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 10px; margin-top: 15px; }
-  & .profiles a { padding: 8px 5px; font-size: 13px; text-decoration-color: var(--clay); text-underline-offset: 6px; }
+  & .profiles a { min-width: 44px; padding: 8px 5px; font-size: 13px; text-decoration-color: var(--clay); text-underline-offset: 6px; }
 }
 
 /* A wrong address: Adam's skull stands for the nought. */
@@ -455,6 +455,7 @@ body:has(#home:not([hidden])) {
 }
 @media (min-width: 660px) and (max-width: 900px) and (orientation: portrait) {
   #home:not([hidden]) #apps { width: min(100%, 650px); grid-template-columns: repeat(6, auto); }
+  #home:not([hidden]) .cloth { width: clamp(44px, 16svh - 74px, 112px); }
 }
 /* Nearest-neighbour downsampling drops whole stitch rows on 1× screens. */
 @media (max-width: 699px) and (max-resolution: 1.5dppx), (max-height: 450px) and (max-resolution: 2dppx) {

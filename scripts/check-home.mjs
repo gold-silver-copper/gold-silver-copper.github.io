@@ -89,7 +89,8 @@ try {
   await page.mouse.move(2,2);
   await page.waitForTimeout(400);
   assert.ok(await towel() === woven,'the flowers come back');
-  await page.keyboard.press('Tab');
+  // From after the last name, where the focus was, back onto it or the one before.
+  await page.keyboard.press('Shift+Tab');
   assert.ok(sewn.includes(await towel()),'the focus sews too');
   await page.evaluate(() => document.activeElement.blur());
   await page.waitForTimeout(400);
