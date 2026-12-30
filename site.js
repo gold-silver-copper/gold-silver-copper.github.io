@@ -30,11 +30,15 @@ function startTabs() {
       panelTools ??= openPanelTools();
       panelTools.then(select => { if (!document.getElementById(name).hidden) select(CLOTH[name]); });
     }
+    // The title page keeps the cross alone, which is what a link to it shows.
+    document.title = name === 'home' ? '☦' : `${name[0].toUpperCase()}${name.slice(1)} ☦`;
     if (!opened.has(name)) { opened.add(name); onFirstOpen[name]?.(); }
   };
+  let change;
+  for (const tab of TABS) document.getElementById(tab).tabIndex = -1;
   const show = (name) => {
     if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      document.startViewTransition(() => apply(name));
+      change = document.startViewTransition(() => apply(name)).updateCallbackDone;
     } else apply(name);
   };
   const fromAddress = () => {
@@ -43,7 +47,13 @@ function startTabs() {
     if (name === 'ruthenian') { location.replace('./ruthenian/'); return; }
     show(TABS.includes(name) ? name : 'home');
   };
-  addEventListener('hashchange', () => { fromAddress(); scrollTo(0, 0); });
+  addEventListener('hashchange', async () => {
+    fromAddress();
+    scrollTo(0, 0);
+    await change;
+    // The link that led here is hidden now: go on from what it opened.
+    $('main > section:not([hidden])').focus({ preventScroll: true });
+  });
   fromAddress();
 }
 

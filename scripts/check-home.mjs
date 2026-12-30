@@ -23,7 +23,7 @@ try {
     await page.evaluate(() => document.fonts.ready);
     await page.waitForFunction(() => document.querySelector('.trim canvas').width !== 300);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    assert.equal(await home.locator('p, img, article, input, button, iframe').count(), 0);
+    assert.equal(await home.locator('p, img, article, input, button:not(.taper), iframe').count(), 0);
     assert.equal(await page.locator('a[href*="gameta"]').count(),0);
     assert.ok(await page.evaluate(() => !performance.getEntriesByType('resource').some(r=>r.name.includes('/cloth.js'))));
   }
@@ -59,9 +59,9 @@ try {
       const towel = document.querySelector('.towel'), shown = towel.getBoundingClientRect().width * devicePixelRatio;
       if (towel.width % 151 || Math.abs(shown - towel.width) > .5) report.push(`towel ${towel.width} drawn as ${shown}`);
       const area = el => el.getBoundingClientRect();
-      for (const a of document.querySelectorAll('#home a')) {
+      for (const a of document.querySelectorAll('#home a, #home button')) {
         const b = area(a);
-        if (b.width < 44 || b.height < 44 || !a.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))) report.push(a.textContent||a.title);
+        if (b.width < 44 || b.height < 44 || !a.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))) report.push(a.textContent.trim()||a.title);
       }
       for (const el of document.querySelectorAll('#home .cloth, #home .towel')) {
         const b = area(el);
@@ -73,6 +73,17 @@ try {
     console.log('Touch layout:',width,height,issues);
     errors.push(...issues.map(issue=>`${width}x${height}: ${issue}`));
   }
+  // Nothing is cut off in any window, of a laptop, a tablet held either way, or one made narrow.
+  const cut = [];
+  for (const [width,height] of [[901,541],[1024,600],[1280,600],[1366,650],[1280,720],[1920,1080],[2560,1300],[660,800],[600,800],[560,700],[559,626],[500,640],[450,721],[540,960],[559,320]]) {
+    await page.setViewportSize({width,height});
+    await page.goto(`${base}?trim=1&seed=1995`);
+    await page.locator('#home[data-seed]').waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    const over = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
+    if (over > 1) cut.push(`${width}x${height}: ${over}`);
+  }
+  assert.deepEqual(cut,[]);
   await phone.locator('#home .knot').tap();
   await phone.waitForURL('**/?seed=1995&trim=1');
   await phone.close();
@@ -191,6 +202,28 @@ try {
   const drawn = {preloaded:[],plain:[]};
   for (let i=0;i<5;i++) { drawn.preloaded.push(await slow(false)); drawn.plain.push(await slow(true)); }
   console.log('Drawn on a slow line after ms:', JSON.stringify(drawn));
+  // The candles put out hold everything still, now and on the next visit, until they are lit.
+  const dark = await browser.newPage({viewport:{width:1280,height:800}});
+  await dark.route('https://**', route => route.abort());
+  await dark.goto(`${base}?seed=1995&trim=1`);
+  const drawing = () => dark.evaluate(() => [...document.querySelectorAll('#home canvas')].map(c=>c.toDataURL()).join());
+  const taper = dark.locator('.taper').first();
+  await taper.click();
+  for (const again of [false,true]) {
+    if (again) await dark.reload();
+    await dark.locator('.taper[aria-pressed=true]').waitFor();
+    await dark.waitForFunction(() => document.querySelector('.trim canvas').width !== 300);
+    const still = await drawing();
+    await dark.waitForTimeout(3800);
+    assert.ok(await drawing() === still,'nothing moves by itself');
+    assert.equal(await dark.locator('#apps .lit').count(),0);
+  }
+  await dark.screenshot({path:'captures/dark.png'});
+  await taper.click();
+  const lit = await drawing();
+  await dark.waitForTimeout(700);
+  assert.ok(await drawing() !== lit,'and they burn again');
+  await dark.close();
   for (const [width,height] of [[360,640],[1280,800]]) {
     await page.setViewportSize({width,height});
     await page.goto(`${base}404.html`);
@@ -205,6 +238,17 @@ try {
   await page.locator('#stitches').waitFor();
   await page.locator('nav [data-tab="home"]').click();
   await home.waitFor();
+  await page.locator('#home a[href="./embroidery.html"]').click();
+  // By keyboard into a section: its name on the tab, and the focus in it.
+  await page.goBack();
+  await home.waitFor();
+  await page.locator('.profiles a[href="#linguistics"]').focus();
+  await page.keyboard.press('Enter');
+  await page.locator('#linguistics:focus').waitFor();
+  assert.equal(await page.title(),'Linguistics ☦');
+  await page.goBack();
+  await home.waitFor();
+  assert.equal(await page.title(),'☦');
   await page.locator('#home a[href="./embroidery.html"]').click();
   const guide = page.locator('body.watching #cloth-help');
   const pinned = () => guide.evaluate(el => {

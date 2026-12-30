@@ -30,6 +30,7 @@ function taper(ctx, random) {
   return time => {
     const lean = [0,0,1,0,-1,0,0,1][(phase + Math.floor(time / interval)) % 8];
     ctx.clearRect(0, 0, 13, y);
+    if (time === null) { ink(6, y - 3, 1, 3, '#5a4030'); return; }
     ink(6, y - 4, 1, 4, '#8c5935');
     ink(6 + lean, y - (lean ? 8 : 9), 1, 4, '#d98338');
     ink(5, y - 6, 3, 4, '#efaf48');
@@ -133,15 +134,27 @@ export function startIntro(root) {
   new MutationObserver(count).observe(root, { attributeFilter: ['hidden'] });
   count();
 
-  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  // Still if the visitor's settings say so, or if they have put the candles out, which is remembered.
+  const asked = matchMedia('(prefers-reduced-motion: reduce)'), KEPT = 'mogy-still', tapers = [...root.querySelectorAll('.taper')];
+  const calm = Object.assign(new EventTarget(), { out: false, get matches() { return this.out || asked.matches; } });
+  try { calm.out = localStorage.getItem(KEPT) === '1'; } catch { /* Nothing is kept then. */ }
+  const told = () => { tapers[0].setAttribute('aria-pressed', String(calm.out)); for (const t of tapers) t.title = calm.out ? 'Light the candles' : 'Put out the candles'; calm.dispatchEvent(new Event('change')); };
+  asked.addEventListener('change', told);
+  for (const t of tapers) t.addEventListener('click', () => {
+    calm.out = !calm.out;
+    try { localStorage.setItem(KEPT, calm.out ? '1' : '0'); } catch { /* As above. */ }
+    told();
+  });
   startSigns(root, sew, calm);
   const random = stream(seed ^ 0x12e5);
   const draw = [...root.querySelectorAll('.candle')].map(el => taper(el.getContext('2d'), random));
   draw.push(trefoil(canvas('.knot canvas').getContext('2d'), random));
+  const knot = draw.pop();
   let timer;
   function paint() {
     const time = calm.matches ? 0 : performance.now();
-    for (const frame of draw) frame(time);
+    for (const flame of draw) flame(calm.out ? null : time);
+    knot(time);
   }
   function sync() {
     clearInterval(timer);
@@ -152,5 +165,5 @@ export function startIntro(root) {
   new MutationObserver(sync).observe(root, {attributeFilter: ['hidden']});
   document.addEventListener('visibilitychange', sync);
   calm.addEventListener('change', sync);
-  sync();
+  told();
 }

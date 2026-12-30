@@ -68,9 +68,9 @@
         <canvas class="cloth" width="59" height="310" role="img" aria-label="Embroidered cross over Adam’s skull and crossed bones"></canvas>
         <div class="signature">
           <div class="vigil">
-            <canvas class="candle" width="13" height="35" aria-hidden="true"></canvas>
+            <button type="button" class="taper" aria-pressed="false" aria-label="Hold everything still" title="Put out the candles"><canvas class="candle" width="13" height="35"></canvas></button>
             <a class="knot" aria-label="Link to this pattern" title="Link to this pattern"><canvas width="40" height="40" aria-hidden="true"></canvas></a>
-            <canvas class="candle" width="13" height="35" aria-hidden="true"></canvas>
+            <button type="button" class="taper" tabindex="-1" aria-hidden="true" title="Put out the candles"><canvas class="candle" width="13" height="35"></canvas></button>
           </div>
           <div class="profiles" role="navigation" aria-label="More">
             <a href="#grift">Grift</a>
@@ -244,7 +244,7 @@ for c in Noun::new("бокр").candidates((Case::Accusative, Number::Singular)) 
       </section>
 
       <!-- ────────────────────────────── RATATUI ────────────────────────────── -->
-      <section id="ratatui" class="panel terminal" hidden>
+      <section id="ratatui" class="panel terminal" aria-label="Ratatui" hidden>
         <p class="dim terminal-note">
           This tab is a ratatui application, compiled to WebAssembly and drawn by ratzilla. Click
           inside it to give it the keyboard.
