@@ -96,8 +96,6 @@ rustup target add wasm32-unknown-unknown
 python3 -m http.server 8000     # from the repository root
 ```
 
-A module of the title page is preloaded in `index.html` under the same address, `?v=` and all, as it is imported by; CI compares them.
-
 Then open `http://localhost:8000/`. It must be served over HTTP: modules, workers and WebAssembly do not load from `file://`.
 
 ### Slovnik engine
