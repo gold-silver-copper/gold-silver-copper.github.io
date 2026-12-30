@@ -82,6 +82,8 @@ try {
     await page.evaluate(() => document.fonts.ready);
     const over = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
     if (over > 1) cut.push(`${width}x${height}: ${over}`);
+    const covered = await page.evaluate(() => [...document.querySelectorAll('#home a, #home button')].filter(a => { const b = a.getBoundingClientRect(); return !a.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)); }).map(a => a.textContent.trim() || a.title));
+    if (covered.length) cut.push(`${width}x${height}: ${covered} covered`);
   }
   assert.deepEqual(cut,[]);
   await page.setViewportSize({width:1440,height:900});

@@ -361,8 +361,10 @@ body:has(#home:not([hidden])) {
     &.lit { --hem: var(--brass); color: var(--brass); }
     &:is(:hover, :focus-visible) { --hem: var(--brass); color: var(--black); background: var(--brass); }
   }
-  & .towel { grid-area: 2 / 1 / 3 / 4; width: 604px; height: auto; justify-self: center; align-self: start; }
-  & .cloth { grid-area: 2 / 2; width: clamp(46px, min(11.6svh, 19svh - 53px), 130px); height: auto; padding-top: 80px; align-self: start; }
+  /* The folds hang over the top of the bookmark, whichever way they fall. */
+  & .name, & .taper, & .knot, & .profiles { position: relative; z-index: 2; }
+  & .towel { position: relative; z-index: 1; grid-area: 2 / 1 / 3 / 4; width: 604px; height: auto; justify-self: center; align-self: start; }
+  & .cloth { grid-area: 2 / 2; width: clamp(46px, min(11.6svh, 19svh - 53px), 130px); height: auto; padding-top: 62px; align-self: start; }
   & .name, & .signature { grid-row: 2; align-self: center; margin-top: 130px; }
   & .name { grid-column: 1; width: min(100%,420px); justify-self: end; text-align: right; }
   & h1 { margin: 0; }
@@ -437,7 +439,7 @@ body:has(#home:not([hidden])) {
     & .towel { width: min(100%, 604px, 72svh); }
     & .cloth {
       width: clamp(44px, min(19vw, 16svh - 58px), 112px);
-      margin-top: min(13%, 80px); padding: 0;
+      margin-top: min(9.4%, 60px); padding: 0;
     }
     & .signature, & .vigil { display: contents; }
     & .taper { grid-row: 3; justify-self: center; align-self: center; margin-top: min(26%, 160px); }
@@ -470,7 +472,7 @@ body:has(#home:not([hidden])) {
     & #apps { gap: 4px; }
     & nav a { padding-inline: clamp(4px, 1vw, 10px); font-size: clamp(11px, 1.6vw, 14px); }
     & .towel { width: min(68vw, 67svh); }
-    & .cloth { width: clamp(36px, 16svh - 22px, 94px); padding-top: min(9vw, 9svh); }
+    & .cloth { width: clamp(36px, 16svh - 22px, 94px); padding-top: min(7vw, 6.9svh); }
     & .name, & .signature { width: 92%; max-width: 360px; margin-top: 17svh; }
     & .author { font-size: 11px; letter-spacing: .02em; }
     & .candle { width: 19px; height: auto; }
