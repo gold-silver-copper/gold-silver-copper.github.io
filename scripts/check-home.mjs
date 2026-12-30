@@ -56,6 +56,8 @@ try {
     await phone.screenshot({path:`captures/touch-${width}.png`, fullPage:true});
     const issues = await phone.evaluate(() => {
       const report = [];
+      const towel = document.querySelector('.towel'), shown = towel.getBoundingClientRect().width * devicePixelRatio;
+      if (towel.width % 151 || Math.abs(shown - towel.width) > .5) report.push(`towel ${towel.width} drawn as ${shown}`);
       const area = el => el.getBoundingClientRect();
       for (const a of document.querySelectorAll('#home a')) {
         const b = area(a);
@@ -131,6 +133,9 @@ try {
   lively.on('pageerror', error => errors.push(error.message));
   await lively.route('https://**', route => route.abort());
   await lively.goto(`${base}?seed=1995&trim=1`);
+  await lively.locator('#home[data-seed]').waitFor();
+  const rest = () => lively.evaluate(() => document.querySelector('.towel').toDataURL());
+  const before = await rest();
   for (const name of ['lantern','gunfight','chinarl','szczja','ruthenian','embroidery']) {
     await lively.locator(`#apps a.lit[data-sign="${name}"]`).waitFor();
     await lively.waitForTimeout(1200);
@@ -138,8 +143,7 @@ try {
   }
   await lively.locator('#apps:not(:has(.lit))').waitFor();
   await lively.waitForTimeout(1500);
-  const rest = () => lively.evaluate(() => document.querySelector('.towel').toDataURL());
-  assert.ok(await rest() === woven,'the tour ends as it began');
+  assert.ok(await rest() === before,'the tour ends as it began');
   await lively.close();
   for (const [width,height] of [[360,640],[1280,800]]) {
     await page.setViewportSize({width,height});
