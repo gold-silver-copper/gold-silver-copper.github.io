@@ -2,6 +2,7 @@
 // audio + sewing Foley. The embroidered cloth behind them is cloth.js.
 // The Ruthenian tab is a site of its own, Slovnik, at ./ruthenian/.
 
+import { startIntro } from './intro.js?v=1';
 import { startCloth } from './cloth.js?v=12';
 
 const TABS = ['home', 'archive', 'grift', 'linguistics', 'ratatui'];
@@ -580,6 +581,7 @@ onFirstOpen.ratatui = () => { const t = $('#tui'); t.src = t.dataset.src; };
 // Assign logo wave phase once via CSS variable instead of 7 nth-child rules.
 $$('.logo span').forEach((s, i) => s.style.setProperty('--i', i));
 
+startIntro($('#home'));
 const foley = startIson();
 const setPart = startCloth(foley);
 window.griftLang = createLangBridge(setPart);

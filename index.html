@@ -11,11 +11,19 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <link rel="stylesheet" href="./site.css?v=18" />
+    <link rel="stylesheet" href="./site.css?v=19" />
     <title>MOGY.LA – gold silver copper</title>
   </head>
   <body>
     <canvas id="fx" aria-hidden="true"></canvas>
+    <nav id="apps" aria-label="Projects">
+      <a href="./lantern/">Lantern</a>
+      <a href="./gunfight/">Gunfight</a>
+      <a href="./chinarl/">ChinaRL</a>
+      <a href="./szczja/app/index.html" aria-label="szczja, scripted demo, no model or key" title="Scripted demo. No model or key. Chats reset on reload. Do not enter private information.">szczja</a>
+      <a href="./ruthenian/">Ruthenian</a>
+      <a href="#archive" data-tab="archive">Archive</a>
+    </nav>
     <header>
       <h1 class="logo" aria-label="MOGY.LA">
         <span>M</span><span>O</span><span>G</span><span>Y</span><span class="dot">.</span><span>L</span><span>A</span>
@@ -26,11 +34,8 @@
       </p>
       <nav aria-label="Sections">
         <a href="#home" data-tab="home">☦ Home</a>
-        <a href="#archive" data-tab="archive">Archive</a>
         <a href="#grift" data-tab="grift">Grift</a>
-        <a href="./ruthenian/">Ruthenian</a>
         <a href="#linguistics" data-tab="linguistics">Linguistics</a>
-        <a href="./gameta-open/">Gameta</a>
         <a href="#ratatui" data-tab="ratatui">Ratatui</a>
         <button type="button" id="stitches" aria-pressed="false" hidden>Embroidery</button>
         <button type="button" id="lang-btn" title="Live ruthenian-ast WASM: English / Rusinskyj (S1) / Русински (S1a)">Русински</button>
@@ -40,63 +45,18 @@
 
     <main>
       <!-- ─────────────────────────────── HOME ─────────────────────────────── -->
-      <section id="home" class="panel" aria-label="Browser projects" hidden>
-        <article>
-          <img src="./art/lantern.svg" alt="" width="640" height="344" fetchpriority="high" />
-          <div>
-            <p class="label">01 / Music studio</p>
-            <h2>Lantern</h2>
-            <p>Play a song, then change the JavaScript as you listen. Hear your edits on the next bar, from breakcore to baroque.</p>
-          </div>
-          <div class="actions">
-            <a class="launch" href="./lantern/">Make music</a>
-            <a href="https://github.com/gold-silver-copper/lantern" aria-label="Lantern source">Source ↗</a>
-          </div>
-        </article>
-        <article>
-          <img src="./art/gunfight.svg" alt="" width="360" height="168" />
-          <div>
-            <p class="label">02 / Top-down shooter</p>
-            <h2>Gunfight</h2>
-            <p>Fight your way out in ten days. Shoot through a wall or bring it down. You’ll need a keyboard, mouse and WebGL2.</p>
-          </div>
-          <div class="actions">
-            <a class="launch" href="./gunfight/">Play Gunfight</a>
-            <a href="https://github.com/gold-silver-copper/gunfight" aria-label="Gunfight source">Source ↗</a>
-          </div>
-        </article>
-        <article>
-          <img src="./art/chinarl.svg" alt="" width="360" height="168" />
-          <div>
-            <p class="label">03 / Chinese roguelike</p>
-            <h2>ChinaRL</h2>
-            <p>Walk through a world written in Chinese. Tap <span lang="zh">玩</span> to play and hold a tile to look it up. <span lang="zh">竹</span> is bamboo. <span lang="zh">虎</span> is trouble.</p>
-          </div>
-          <div class="actions">
-            <a class="launch" href="./chinarl/">Play ChinaRL</a>
-            <a href="https://github.com/gold-silver-copper/chinarl" aria-label="ChinaRL source">Source ↗</a>
-          </div>
-        </article>
-        <article>
-          <img src="./art/szczja.svg" alt="" width="360" height="168" />
-          <div>
-            <p class="label">04 / Coding agent</p>
-            <h2>szczja</h2>
-            <p>Try “Paint the fox” in this scripted demo of Rig in JavaScript. No model or key. Chats reset on reload. Don’t enter private information.</p>
-            <details>
-              <summary>Run the local companion</summary>
-              Clone <a href="https://github.com/gold-silver-copper/szczja#the-application">szczja</a>. From its folder, with Node 22+ and no provider keys set, run <code>node companion/serve.js</code> and open the address it prints. Keep token links private.
-            </details>
-          </div>
-          <div class="actions">
-            <a class="launch" href="./szczja/app/index.html">Try the demo</a>
-            <a href="https://github.com/gold-silver-copper/szczja" aria-label="szczja source">Source ↗</a>
-          </div>
-        </article>
-        <footer>
-          <a href="#archive">From the archive →</a>
-          <a href="https://github.com/gold-silver-copper">github.com/gold-silver-copper</a>
-        </footer>
+      <section id="home" aria-label="MOGY.LA">
+        <div class="orbit">
+          <canvas width="1120" height="1120" aria-hidden="true"></canvas>
+          <span class="rim">Bead engine</span><span class="rim count"></span>
+          <h1>MOGY<span>.</span>LA</h1>
+        </div>
+        <div class="cabinet" role="group" aria-label="Knot and rotation">
+          <button type="button">Trefoil</button>
+          <button type="button">Star</button>
+          <button type="button">Rose</button>
+          <button type="button" id="spin">Hold</button>
+        </div>
       </section>
 
       <section id="archive" class="panel" hidden>
@@ -144,8 +104,6 @@
           <dd data-t="home.rooms.ruthenian">a Latin-script East Slavic literary language, and Slovnik, its dictionary, written in it</dd>
           <dt><a href="#linguistics">Linguistics</a></dt>
           <dd data-t="home.rooms.linguistics">grammars learned from Wiktionary, sound laws, Church Slavonic, readable language models</dd>
-          <dt><a href="./gameta-open/">Gameta</a></dt>
-          <dd>games, music and demos in Rust that run in this browser</dd>
           <dt><a href="#ratatui">Ratatui</a></dt>
           <dd data-t="home.rooms.ratatui">terminal interfaces; that tab is itself a terminal</dd>
         </dl>
@@ -165,12 +123,22 @@
           <dt data-m="ga">Г А</dt><dd data-m="ga">the head of Adam</dd>
         </dl>
 
+        <h2>Source code</h2>
+        <p>
+          <a href="https://github.com/gold-silver-copper/lantern">Lantern</a> ·
+          <a href="https://github.com/gold-silver-copper/gunfight">Gunfight</a> ·
+          <a href="https://github.com/gold-silver-copper/chinarl">ChinaRL</a> ·
+          <a href="https://github.com/gold-silver-copper/szczja#the-application">szczja</a>
+        </p>
+        <p>The public szczja demo is scripted. It uses no model or key and forgets chats on reload.
+          Keep private information out. For the local companion, clone szczja and run
+          <code>node companion/serve.js</code> with Node 22 or newer.</p>
+
         <h2>Games and demos</h2>
         <ul class="works">
           <li><a href="https://github.com/gold-silver-copper/pustynnik">pustynnik</a> An Old Church Slavonic reimagining of Rogue 5.4.5.</li>
           <li><a href="https://github.com/gold-silver-copper/mrzavec">mrzavec</a> A Rust/Bevy rewrite of Rogue 5.4.5.</li>
           <li><a href="https://github.com/gold-silver-copper/tcdemo">tcdemo</a> TERMINAL COLLECTIVE: a demo of classic terminals in a lab at night, raymarched in Rust and WGSL, to a chip-and-dubstep score.</li>
-          <li><a href="https://github.com/gold-silver-copper/gameta-open">gameta-open</a> A pure-Rust engine with games, procedural audio, demoscene demos and scripted real-time films. Many of them <a href="./gameta-open/">play in the browser</a>.</li>
           <li><a href="https://github.com/gold-silver-copper/bevy_noodle">bevy_noodle</a> A generic, typed node graph editor for Bevy UI.</li>
         </ul>
 
@@ -362,7 +330,7 @@ for c in Noun::new("бокр").candidates((Case::Accusative, Number::Singular)) 
       </section>
     </main>
 
-    <script type="module" src="./site.js?v=18-943cad7fef93"></script>
+    <script type="module" src="./site.js?v=19-943cad7fef93"></script>
     <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "e03b6c9b26564ab9a089e95917e39c04"}'></script>
   </body>
 </html>

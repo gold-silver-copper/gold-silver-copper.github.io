@@ -10,8 +10,6 @@ jobs:
       - uses: actions/checkout@v4
       - run: npm install --no-save --ignore-scripts playwright-core@1.56.1
       - run: |
-          mkdir -p chinarl/fonts
-          curl -fsSL --retry 2 https://mogy.la/chinarl/fonts/unifont.woff2 -o chinarl/fonts/unifont.woff2
           python3 -m http.server 8000 --bind 127.0.0.1 &
           node scripts/check-home.mjs
       - uses: actions/upload-artifact@v5

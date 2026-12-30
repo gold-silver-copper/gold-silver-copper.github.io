@@ -1,25 +1,24 @@
 # gold.silver.copper – mogy.la
 
-My website: four illustrated browser projects and an archive over a procedural embroidered cloth. Plain HTML, CSS and JavaScript.
+My website: a real-time intro and an archive over a procedural embroidered cloth. Plain HTML, CSS and JavaScript.
 
 **Live site:** [mogy.la](https://mogy.la)
 
 ## Tabs
 
-- **Home** — JavaScript projects on the live embroidered cloth. Choose Embroidery to see it alone. [Lantern](https://mogy.la/lantern/), [ChinaRL](https://mogy.la/chinarl/), [Gunfight](https://mogy.la/gunfight/) and [szczja](https://mogy.la/szczja/app/index.html) publish their own project Pages sites. The scripted agent demo keeps chats in memory only. For real models use [the local companion](https://github.com/gold-silver-copper/szczja#the-application), not this shared origin.
+- **Home** — Launch the four JavaScript projects from the top of the demo. Choose Embroidery to see it alone. [Lantern](https://mogy.la/lantern/), [ChinaRL](https://mogy.la/chinarl/), [Gunfight](https://mogy.la/gunfight/) and [szczja](https://mogy.la/szczja/app/index.html) publish their own project Pages sites. The scripted agent demo keeps chats in memory only. For real models use [the local companion](https://github.com/gold-silver-copper/szczja#the-application), not this shared origin.
 - **Archive** — the interactive analav, earlier games and demos, and the language tools.
 - **Grift** — the [grift](https://github.com/gold-silver-copper/grift) Lisp, with a REPL: grift 7.0.0 compiled to WebAssembly, running in a worker.
 - **Ruthenian** — [Slovnik](https://mogy.la/ruthenian/), the dictionary of the [Ruthenian](https://github.com/gold-silver-copper/ruthenian) language, written in Ruthenian. It is not in this repository: the `ruthenian` repository publishes it as its own GitHub Pages site, which the `mogy.la` domain serves at `/ruthenian/`. It hangs this site's cloth (`../cloth.js`) and uses its fonts (`../fonts/`).
 - **Linguistics** — [flexion](https://github.com/gold-silver-copper/flexion) and the other linguistics and readable-model experiments.
-- **Gameta** — a link to [games, music and demos](https://mogy.la/gameta-open/) from [gameta-open](https://github.com/gold-silver-copper/gameta-open), compiled to WebAssembly. They are not in this repository: `gameta-open` publishes them as its own GitHub Pages site, which the `mogy.la` domain serves at `/gameta-open/`.
 - **Ratatui** — terminal work. This tab alone is a ratatui application, drawn by [Ratzilla](https://github.com/ratatui/ratzilla) with [TachyonFX](https://github.com/ratatui/tachyonfx), in an iframe.
 
 ## Layout
 
 ```
 index.html        the page: every tab's markup            (hand-written)
-art/              original SVG illustrations             (hand-written)
 site.css          the look                                (hand-written)
+intro.js          the interactive vectorball knots       (hand-written)
 site.js           tabs, REPL, ison                       (hand-written)
 cloth.js          the cloth; /ruthenian/ loads it too     (hand-written)
 chalk.js          CPU signed-distance evaluator & layouts (hand-written)
