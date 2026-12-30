@@ -88,6 +88,12 @@ try {
     await page.screenshot({path:`captures/sign-${i+1}.png`,clip:{x:400,y:50,width:640,height:290}});
   }
   assert.equal(new Set([woven,...sewn]).size,7,'six signs, none alike');
+  const uneven = await page.evaluate(async () => {
+    const { signs, BROAD, DEEP } = await import('./needlework/signs.js');
+    const names = [...document.querySelectorAll('#apps a')].map(a => a.dataset.sign);
+    return names.filter(n => signs[n]?.length !== 2 || signs[n].some(end => end.length !== DEEP || end.some(row => !new RegExp(`^[#gc.]{${BROAD}}$`).test(row))));
+  });
+  assert.deepEqual(uneven,[],'every name has two ends of the full measure');
   await page.mouse.move(2,2);
   await page.waitForTimeout(400);
   assert.ok(await towel() === woven,'the flowers come back');
