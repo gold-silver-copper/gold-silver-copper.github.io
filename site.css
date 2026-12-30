@@ -10,7 +10,7 @@
 
 :root {
   --black: #050404; --soot: #0e0d0c; --iron: #3d3b38;
-  --bone: #e8e2d2; --ash: #b8b0a0; --dust: #786e62;
+  --bone: #e8e2d2; --ash: #b8b0a0; --dust: #857b6e;
   --gold: #cfb53b; --silver: #d6d0c4; --copper: #b87333;
   --mono: 'JetBrains Mono', ui-monospace, 'DejaVu Sans Mono', monospace;
   --ustav: 'Monomakh', 'JetBrains Mono', serif;
@@ -249,6 +249,23 @@ body.watching { overflow: hidden; }
 #cloth-help {
   color: var(--ash); max-width: 100%; text-wrap: pretty;
   & kbd { font: 700 11px/1 var(--mono); color: var(--bone); border: 1px solid var(--iron); padding: 1px 4px; margin-right: 3px; }
+  & i { font-style: normal; }
+  & button {
+    pointer-events: auto; font: inherit; letter-spacing: 0; text-transform: none; color: inherit; background: none; border: 0; padding: 0; cursor: pointer;
+    &:hover { color: var(--gold); & kbd { border-color: var(--gold); } }
+  }
+  & .pair button > span { position: absolute; clip-path: inset(50%); }
+}
+/* Without a keyboard: names to touch, and no keys. */
+@media (pointer: coarse) {
+  #cloth-help {
+    pointer-events: auto;
+    & :is(kbd, i, .note) { display: none; }
+    & > div, & .pair { display: contents; }
+    & .pair button > span { position: static; clip-path: none; }
+    & button { min-width: 44px; min-height: 40px; padding: 0 9px; border: 1px solid var(--iron); color: var(--bone); font-size: 12px; }
+  }
+  .watching #cloth-help { display: flex; flex-wrap: wrap; gap: 5px; }
 }
 #cloth-inspect {
   display: none; max-width: min(360px, 100%); max-height: 35dvh; overflow: auto;

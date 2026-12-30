@@ -226,6 +226,33 @@ try {
   assert.ok(await pinned());
   await page.keyboard.press('Escape');
   await home.waitFor();
+  // By keyboard: Enter on the way back is the way back, and not the next row.
+  await page.goto(`${base}embroidery.html`);
+  await page.locator('#cloth-help button').first().waitFor();
+  await page.locator('#stitches').focus();
+  await page.keyboard.press('Enter');
+  await home.waitFor();
+  // By finger: the guide has names to touch, and the way back leads to the cloth that was left.
+  const hand = await browser.newPage({viewport:{width:360,height:740},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+  hand.on('pageerror', error => errors.push(error.message));
+  await hand.route('https://**', route => route.abort());
+  await hand.goto(`${base}?seed=77&trim=3`);
+  await hand.locator('#apps a[data-sign=embroidery]').tap();
+  const names = hand.locator('#cloth-help button');
+  await names.first().waitFor();
+  const small = () => hand.evaluate(() => [...document.querySelectorAll('#cloth-help button')].map(b => [b.innerText,b.getBoundingClientRect()]).filter(([,b]) => b.width<44||b.height<40||b.left<0||b.right>innerWidth||b.bottom>innerHeight).map(([t])=>t));
+  assert.deepEqual(await small(),[]);
+  await hand.screenshot({path:'captures/embroidery-hand.png'});
+  await hand.locator('#cloth-help').getByText('palette').tap();
+  await hand.waitForURL('**palette=1**');
+  await hand.locator('#cloth-help').getByText('more').tap();
+  await hand.locator('#cloth-help').getByText('faster').tap();
+  await hand.locator('#cloth-hud.show').getByText('Speed 2').waitFor();
+  assert.deepEqual(await small(),[]);
+  await hand.screenshot({path:'captures/embroidery-hand-more.png'});
+  await hand.locator('#stitches').tap();
+  await hand.locator('#home[data-seed="77"][data-trim="3"]').waitFor();
+  await hand.close();
   await writeFile('captures/measurements.json',JSON.stringify({diversity,errors},null,2));
   assert.deepEqual(errors,[]);
 } finally { await browser.close(); }

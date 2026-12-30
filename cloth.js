@@ -7928,7 +7928,7 @@ export function startCloth(foley) {
 
   // Whisper-subtle Embroidery HUD & clickable Panel Inspector (only mounted
   // when the page has #stitches, keeping bare-canvas embeds like Slovnik pure).
-  let hud = null, help = null, inspectEl = null, hudTimer = 0, expanded = true, inspectTarget = null;
+  let hud = null, help = null, inspectEl = null, hudTimer = 0, expanded = !matchMedia('(pointer: coarse)').matches, inspectTarget = null;
   const flash = (msg) => {
     if (!hud) return;
     hud.textContent = msg;
@@ -7949,10 +7949,21 @@ export function startCloth(foley) {
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     flash(`Exported .dst (${px}, ${py})`);
   };
-  const HELP_HINT = '<kbd>[</kbd><kbd>]</kbd> <kbd>1–6</kbd> speed · <kbd>Space</kbd> pause · <kbd>I</kbd>/click inspect · <kbd>N</kbd> seed · <kbd>?</kbd> keys';
-  const HELP_FULL =
-    '<kbd>[</kbd><kbd>]</kbd> <kbd>1–6</kbd> speed (0.5×–32×) · <kbd>Space</kbd> pause · <kbd>J</kbd> next row · <kbd>N</kbd> new seed · <kbd>I</kbd>/click inspect<br>' +
-    '<kbd>+</kbd><kbd>−</kbd><kbd>0</kbd> zoom (0.4×–4×) · <kbd>←↑↓→</kbd> pan/speed · <kbd>P</kbd> palette · <kbd>L</kbd> candle · <kbd>S</kbd> PNG · <kbd>D</kbd> .dst · <kbd>Esc</kbd> back';
+  // The guide: every key it names is also a button that does the same, and a
+  // screen without a keyboard gives their names and not their keys.
+  const finger = matchMedia('(pointer: coarse)');
+  const key = (k, label, name, face = k.toUpperCase()) => `<button type="button" data-key="${k}"${name ? ` aria-label="${name}" title="${name}"` : ''}><kbd>${face}</kbd><span>${label}</span></button>`;
+  const pair = (keys, note) => `<span class="pair">${keys.join('')}<span class="note">${note}</span></span>`;
+  const speed = (note) => pair([key('[', 'slower', 'Slower'), key(']', 'faster', 'Faster')], `<kbd>1–6</kbd> ${note}`);
+  const zoom = pair([key('+', 'zoom +', 'Zoom in'), key('-', 'zoom −', 'Zoom out', '−'), key('0', 'whole', 'Zoom as at first')], 'zoom (0.4×–4×)');
+  const pause = key(' ', 'pause', '', 'Space'), seed = key('n', 'new seed'), inspect = key('i', 'inspect', 'Inspect the panel in the middle');
+  const lines = (...rows) => rows.map((row) => `<div>${row.join('<i> · </i>')}</div>`).join('');
+  const more = (label) => key('?', label, label === 'more' ? 'All the keys' : 'Fewer keys');
+  const guide = () => (expanded
+    ? lines([speed('speed (0.5×–32×)'), pause, key('j', 'next row'), seed, inspect],
+      [zoom, '<span class="note"><kbd>←↑↓→</kbd> pan/speed</span>', key('p', 'palette'), key('l', 'candle'), key('s', 'PNG', 'Save a PNG'), key('d', '.dst', 'Save the panel for a machine, .dst'), key('Escape', 'back', 'Back to the site', 'Esc'), more('less')])
+    : finger.matches ? lines([pause, seed, key('p', 'palette'), key('l', 'candle'), more('more')])
+      : lines([speed('speed'), pause, inspect, seed, more('more')]));
   const closeInspect = () => {
     inspectTarget = null;
     if (inspectEl) inspectEl.classList.remove('show');
@@ -8013,7 +8024,8 @@ export function startCloth(foley) {
     hud.setAttribute('aria-live', 'polite');
     help = document.createElement('div');
     help.id = 'cloth-help';
-    help.innerHTML = HELP_FULL;
+    help.innerHTML = guide();
+    help.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) press(b.dataset.key); });
     inspectEl = document.createElement('aside');
     inspectEl.id = 'cloth-inspect';
     inspectEl.setAttribute('aria-label', 'Panel details');
@@ -8157,30 +8169,34 @@ export function startCloth(foley) {
   watch?.addEventListener('click', () => setView(!look.watching));
   window.addEventListener('keydown', (event) => {
     if (!look.watching || event.ctrlKey || event.metaKey || event.altKey) return;
-    const key = event.key;
+    // Enter and Space are a focused button's own.
+    if ((event.key === ' ' || event.key === 'Enter') && event.target.closest?.('button, a')) return;
+    if (press(event.key)) event.preventDefault();
+  });
+  /** What a key does, pressed or touched in the guide. Whether the page must not scroll by it. */
+  function press(key) {
     const k = key.toLowerCase();
     if (k === 'escape') { if (inspectTarget) closeInspect(); else setView(false); }
     else if (k === 'i') {
       if (inspectTarget) closeInspect();
       else { const [px, py] = cloth.centerPanel(); openInspect(px, py); }
     } else if (key === ' ') {
-      event.preventDefault();
       look.paused = !look.paused;
       flash(look.paused ? 'Paused' : `Resumed (${look.speed}×)`);
+      return true;
     } else if (k === ']' || k === '.' || k === '>') stepSpeed(1);
     else if (k === '[' || k === ',' || k === '<') stepSpeed(-1);
     else if (k >= '1' && k <= '6') setSpeed(SPEEDS[Number(k)]);
     else if (k === 'j' || key === 'PageDown' || key === 'Enter') {
-      event.preventDefault();
       cloth.advance(1);
       flash('Next row');
+      return true;
     } else if (k === 'n' || k === 'r') {
       look.seed = randomSeed();
       look.paused = false;
       cloth.setPart(effectivePart());
       flash(`New cloth #${look.seed}`);
     } else if (key === 'ArrowLeft' || key === 'ArrowRight' || key === 'ArrowUp' || key === 'ArrowDown') {
-      event.preventDefault();
       if (look.zoom > 1) {
         const step = 0.08 / look.zoom;
         focus(
@@ -8191,6 +8207,7 @@ export function startCloth(foley) {
       } else if (key === 'ArrowRight' || key === 'ArrowUp') stepSpeed(1);
       else if (key === 'ArrowLeft') stepSpeed(-1);
       else { cloth.advance(1); flash('Next row'); }
+      return true;
     } else if (k === '+' || k === '=') { magnify(1.4); flash(`Zoom ${look.zoom.toFixed(1)}×`); }
     else if (k === '-') { magnify(1 / 1.4); flash(`Zoom ${look.zoom.toFixed(1)}×`); }
     else if (k === '0') { focus(1, 0, 0); flash('Zoom 1.0×'); }
@@ -8210,10 +8227,13 @@ export function startCloth(foley) {
       const [px, py] = inspectTarget || cloth.centerPanel();
       downloadDST(px, py);
     } else if (help && (key === '?' || k === 'h')) {
+      const within = help.contains(document.activeElement);
       expanded = !expanded;
-      help.innerHTML = expanded ? HELP_FULL : HELP_HINT;
+      help.innerHTML = guide();
+      if (within) help.querySelector('[data-key="?"]').focus();
     }
-  });
+    return false;
+  }
 
   setView(look.watching);
   const api = (index) => {

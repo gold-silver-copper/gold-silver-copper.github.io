@@ -452,7 +452,7 @@ $$('.logo span').forEach((s, i) => s.style.setProperty('--i', i));
 
 let panelTools, setPart;
 async function openPanelTools() {
-  const { startCloth } = await import('./cloth.js?v=13');
+  const { startCloth } = await import('./cloth.js?v=14');
   setPart = startCloth(startIson());
   window.griftLang = createLangBridge(setPart);
   return setPart;

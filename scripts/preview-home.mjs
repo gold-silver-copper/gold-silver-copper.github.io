@@ -21,6 +21,6 @@ const cloth = await read('embroidery.html');
 const ison = await read('ison.js');
 const show = (await read('embroidery.js'))
   .replace("import { startIson } from './ison.js';", () => ison)
-  .replace("import { startCloth } from './cloth.js?v=13';", () => `const {startCloth}=await import(URL.createObjectURL(new Blob([${JSON.stringify(asset('cloth.js'))}],{type:'text/javascript'})));`)
+  .replace("const { startCloth } = await import('./cloth.js?v=14');", () => `const {startCloth}=await import(URL.createObjectURL(new Blob([${JSON.stringify(asset('cloth.js'))}],{type:'text/javascript'})));`)
   .replace("location.replace('./')", "location.replace('./index.html')");
 await writeFile('preview/embroidery.html', cloth.replace(/<link[^>]+>/,()=>style).replace(/<script[^>]*><\/script>/,()=>script(show)));
