@@ -42,7 +42,7 @@ try {
     }
     assert.ok(await home.locator('.cloth').isVisible());
     assert.equal(await home.locator('.candle:visible').count(),2);
-    assert.ok(await home.locator('.profiles a[href="https://github.com/gold-silver-copper"]').isVisible());
+    for (const href of ['#grift','#linguistics','#ratatui','https://github.com/gold-silver-copper']) assert.ok(await home.locator(`.profiles a[href="${href}"]`).isVisible());
   }
   const phone = await browser.newPage({isMobile:true,hasTouch:true,deviceScaleFactor:2,reducedMotion:'reduce'});
   phone.on('pageerror', error => errors.push(error.message));
@@ -74,6 +74,25 @@ try {
   await phone.locator('#home .knot').tap();
   await phone.waitForURL('**/?seed=1995&trim=1');
   await phone.close();
+  // A name's sign is on the towel while it is pointed at or has the focus, and not after.
+  const towel = () => page.evaluate(() => document.querySelector('.towel').toDataURL());
+  await page.mouse.move(2,2);
+  await page.evaluate(() => document.activeElement.blur());
+  await page.waitForTimeout(400);
+  const woven = await towel(), sewn = [];
+  for (const [i,link] of (await actions.all()).entries()) {
+    await link.hover();
+    sewn.push(await towel());
+    await page.screenshot({path:`captures/sign-${i+1}.png`,clip:{x:400,y:50,width:640,height:290}});
+  }
+  assert.equal(new Set([woven,...sewn]).size,7,'six signs, none alike');
+  await page.mouse.move(2,2);
+  await page.waitForTimeout(400);
+  assert.ok(await towel() === woven,'the flowers come back');
+  await page.keyboard.press('Tab');
+  assert.ok(sewn.includes(await towel()),'the focus sews too');
+  await page.evaluate(() => document.activeElement.blur());
+  await page.waitForTimeout(400);
   const first = await collect();
   await open(`${offline}?seed=1995&trim=1`);
   assert.ok(JSON.stringify(first) === JSON.stringify(await collect()),'preview matches served pixels');
@@ -106,6 +125,30 @@ try {
   console.log('Distinct rendered designs:', JSON.stringify(diversity));
   assert.ok(diversity.bookmarks>=240 && diversity.towels>=240 && diversity.trims.every(n=>n>=10));
   assert.equal(await page.locator('#archive, a[href="#archive"], a[href="./lab.html"]').count(),0);
+  // Left alone, and where motion is welcome, the page shows every sign once and is still again.
+  const lively = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  lively.on('pageerror', error => errors.push(error.message));
+  await lively.route('https://**', route => route.abort());
+  await lively.goto(`${base}?seed=1995&trim=1`);
+  for (const name of ['lantern','gunfight','chinarl','szczja','ruthenian','embroidery']) {
+    await lively.locator(`#apps a.lit[data-sign="${name}"]`).waitFor();
+    await lively.waitForTimeout(1200);
+    await lively.screenshot({path:`captures/tour-${name}.png`});
+  }
+  await lively.locator('#apps:not(:has(.lit))').waitFor();
+  await lively.waitForTimeout(1500);
+  const rest = () => lively.evaluate(() => document.querySelector('.towel').toDataURL());
+  assert.ok(await rest() === woven,'the tour ends as it began');
+  await lively.close();
+  for (const [width,height] of [[360,640],[1280,800]]) {
+    await page.setViewportSize({width,height});
+    await page.goto(`${base}404.html`);
+    await page.locator('#lost[style*="--twill"]').waitFor();
+    await page.locator('#lost a[href="/"]').waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight + 1));
+    await page.screenshot({path:`captures/lost-${width}.png`});
+  }
+  await page.setViewportSize({width:1280,height:800});
   await page.goto(`${base}#grift`);
   await page.locator('#grift').waitFor();
   await page.locator('#stitches').waitFor();
