@@ -24,6 +24,8 @@
     <link rel="modulepreload" href="./needlework/towel.js?v=3" />
     <link rel="modulepreload" href="./needlework/signs.js" />
     <title>☦</title>
+    <!-- What only a script can answer is not offered without one. -->
+    <noscript><style>#lang-btn, #ison, .repl, #repl-examples, #language-lab, #ast-load, #tui { display: none !important; }</style></noscript>
   </head>
   <body>
     <canvas id="fx" aria-hidden="true"></canvas>
@@ -102,6 +104,7 @@
           evaluates, Shift+Enter makes a new line, ↑ and ↓ walk your history. A program that runs
           for more than five seconds is stopped and the session starts again.
         </p>
+        <noscript><p>This part needs JavaScript.</p></noscript>
         <div class="repl">
           <div id="repl-log" class="repl-log" role="log" aria-live="polite"></div>
           <form id="repl-form" class="repl-line">
@@ -144,6 +147,7 @@ square                                      ; =&gt; #[applicative #[operative (x
       <!-- ──────────────────────────── LINGUISTICS ──────────────────────────── -->
       <section id="linguistics" class="panel" hidden>
         <h2>Ruthenian playground</h2>
+        <noscript><p>This part needs JavaScript.</p></noscript>
         <form id="language-lab" class="ast-box">
           <label for="lab-source">Write a tree in either notation, or read a Latin-script Ruthenian sentence.</label>
           <div class="ast-bar">
@@ -249,6 +253,7 @@ for c in Noun::new("бокр").candidates((Case::Accusative, Number::Singular)) 
           inside it to give it the keyboard.
           <a href="./tui/" target="_blank" rel="noopener">Open it alone</a>.
         </p>
+        <noscript><p>This part needs JavaScript.</p></noscript>
         <iframe id="tui" title="A ratatui terminal" data-src="./tui/index.html"></iframe>
       </section>
     </main>

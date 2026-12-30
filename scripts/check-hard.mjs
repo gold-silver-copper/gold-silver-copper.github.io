@@ -36,6 +36,29 @@ try {
     if (how === 'no scripts') { await page.locator('#stitches').click(); await page.waitForURL(base); }
     await page.close();
   }
+  // With the scripts off every page has the links that it has with them, to the same places, and offers no button.
+  const seen = {};
+  for (const scripts of [true, false]) {
+    const page = await visit({ viewport: { width: 1280, height: 800 }, javaScriptEnabled: scripts, reducedMotion: 'reduce' });
+    for (const path of ['', '#grift', '#linguistics', '#ratatui', 'embroidery.html', '404.html']) {
+      await page.goto('about:blank');
+      await page.goto(base + path);
+      await page.waitForTimeout(scripts ? 1500 : 300);
+      const list = async (what) => { const out = []; for (const el of await page.locator(what).all()) if (await el.isVisible()) out.push(await el.evaluate((e) => `${e.textContent.trim() || e.getAttribute('aria-label')} -> ${e.href ?? 'button'}`)); return out; };
+      (seen[path] ??= {})[scripts] = await list('a');
+      if (!scripts) {
+        for (const b of await list('button')) wrong.push(`no scripts, ${path || 'title page'}: offers ${b}`);
+        await page.screenshot({ path: `captures/off-${path.replace(/\W/g, '') || 'home'}.png` });
+      }
+    }
+    await page.close();
+  }
+  for (const [path, { true: on, false: off }] of Object.entries(seen)) {
+    // The knot is the address of what a script has woven.
+    const lost = on.filter((l) => !off.includes(l) && !l.startsWith('Link to this pattern')), other = off.filter((l) => !on.includes(l));
+    say('links with scripts off,', path || 'title page', `${off.length} of ${on.length}, lost ${JSON.stringify(lost)}, other ${JSON.stringify(other)}`);
+    if (lost.length || other.length) wrong.push(`no scripts, ${path || 'title page'}: other links`);
+  }
   // Without the fonts, nor any that the page can count on.
   const bare = await visit({ reducedMotion: 'reduce' }, (p) => p.route('**/fonts/**', (r) => r.abort()));
   for (const [width, height] of [[320, 568], [360, 640], [390, 844], [768, 1024], [844, 390], [901, 541], [1280, 600], [1440, 900]]) {
