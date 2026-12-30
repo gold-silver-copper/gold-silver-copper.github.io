@@ -362,8 +362,7 @@ html.sewn body:has(#home:not([hidden])), html:not(.sewn) body:not(:has(main > se
     font: 400 14px/1 var(--mono); letter-spacing: 0; text-transform: none;
     color: var(--bone); background: #080706; border: 0;
     box-shadow: 0 -2px var(--hem), 0 2px var(--hem), -2px 0 var(--hem), 2px 0 var(--hem);
-    &.lit { --hem: var(--brass); color: var(--brass); }
-    &:is(:hover, :focus-visible) { --hem: var(--brass); color: var(--black); background: var(--brass); }
+    &:hover, &:focus-visible { --hem: var(--brass); color: var(--black); background: var(--brass); }
   }
   /* The folds hang over the top of the bookmark, whichever way they fall. */
   & .name, & .taper, & .knot, & .profiles { position: relative; z-index: 2; }
@@ -380,11 +379,7 @@ html.sewn body:has(#home:not([hidden])), html:not(.sewn) body:not(:has(main > se
   & .vigil { display: flex; align-items: center; justify-content: space-around; }
   /* What only a script draws is not offered before it is drawn. */
   &:not([data-seed]) :is(.taper, .knot) { visibility: hidden; }
-  /* A line under them, as under the small links, for they too can be touched. */
-  & .taper {
-    min-width: 44px; padding: 4px 4px 3px; border: 0; border-bottom: 2px solid var(--clay); background: none; cursor: pointer;
-    &:is(:hover, :focus-visible) { background: #302213; border-color: var(--brass); }
-  }
+  & .taper { min-width: 44px; padding: 4px 4px 3px; border-bottom: 2px solid var(--clay); }
   & .candle { width: 26px; height: 70px; margin: 0 auto; }
   & .knot { padding: 4px; }
   & .knot:hover { background: #302213; }

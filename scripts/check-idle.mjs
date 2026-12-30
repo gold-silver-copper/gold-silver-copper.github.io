@@ -59,7 +59,6 @@ for (const order of [['main', 'here'], ['here', 'main']]) for (const site of ord
   const url = `http://127.0.0.1:${PORTS[site]}/?seed=1995&trim=1`;
   let tab = await open(url);
   await tab.front(); await wait(4);
-  if (site === 'here') { await measure(tab, site, 'the tour'); await wait(20); }
   await measure(tab, site, 'at rest');
   await spare.front(); await wait(1.5);
   await measure(tab, site, 'behind another tab');
@@ -73,20 +72,12 @@ for (const order of [['main', 'here'], ['here', 'main']]) for (const site of ord
   await tab.front(); await wait(2);
   await measure(tab, site, 'reduced motion');
   await tab.close();
-  if (site === 'here') {
-    tab = await open(url);
-    await tab.front(); await wait(1);
-    await tab.run('document.querySelector(".taper").click()'); await wait(1);
-    await measure(tab, site, 'candles out');
-    await tab.run('document.querySelector(".taper").click()');
-    await tab.close();
-  }
 }
 chrome.kill();
 for (const r of rows.filter((x) => x.site === 'here')) {
   const say = () => wrong.push(`${r.state}: ${JSON.stringify(r)}`);
   if (r.state === 'behind another tab' && r.seen !== 'hidden') wrong.push('the tab behind another was not hidden, and nothing was learned of it');
-  if (['behind another tab', 'reduced motion', 'candles out'].includes(r.state) && r.timers + r.frames + r.strokes > 0) say();
+  if (['behind another tab', 'reduced motion'].includes(r.state) && r.timers + r.frames + r.strokes > 0) say();
   if (['at rest', 'home again from Grift'].includes(r.state) && (r.frames > 0 || r.timers > 12)) say();
   if (r.state === 'Grift, with its cloth' && r.frames < 5) say();
 }

@@ -29,7 +29,6 @@ function taper(ctx, random) {
   return time => {
     const lean = [0,0,1,0,-1,0,0,1][(phase + Math.floor(time / interval)) % 8];
     ctx.clearRect(0, 0, 13, y);
-    if (time === null) { ink(6, y - 3, 1, 3, '#5a4030'); return; }
     ink(6, y - 4, 1, 4, '#8c5935');
     ink(6 + lean, y - (lean ? 8 : 9), 1, 4, '#d98338');
     ink(5, y - 6, 3, 4, '#efaf48');
@@ -54,50 +53,6 @@ function trefoil(ctx, random) {
   };
 }
 
-/**
- * Each name sews its own sign on the towel, for as long as it is pointed at or
- * has the focus. Left alone, the page goes through them once by itself, the
- * name of each lit, since a finger cannot point without pressing.
- */
-function startSigns(root, sew, calm) {
-  const names = [...root.querySelectorAll('#apps a')], WAIT = 3200, HOLD = 3800;
-  /** Which sign is on the towel, none for the flowers; and the name a mouse is over. */
-  let at = -1, pointed = null, touring = false, timer;
-  const later = (f, ms) => { clearTimeout(timer); timer = setTimeout(f, ms); };
-  const show = (i, lit = false) => {
-    at = i;
-    names.forEach((a, k) => a.classList.toggle('lit', lit && k === i));
-    sew(names[i]?.dataset.sign, calm.matches);
-  };
-  /** The one that is asked for, if any is. */
-  const held = () => names.indexOf(pointed ?? names.find((a) => a.matches(':focus-visible')));
-  const rest = () => { clearTimeout(timer); touring = false; show(held()); };
-  const hold = (i, lit) => { clearTimeout(timer); touring = false; show(i, lit); };
-  const tour = () => {
-    if (root.hidden || document.hidden) { later(tour, WAIT); return; }
-    if (at + 1 === names.length) { rest(); return; }
-    show(at + 1, true);
-    later(tour, HOLD);
-  };
-  names.forEach((a, i) => {
-    // A touch may leave a hover behind it and never say that it went.
-    a.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch') pointed = a; hold(i); });
-    a.addEventListener('pointerleave', () => { if (pointed === a) pointed = null; later(rest, 260); });
-    a.addEventListener('focus', () => { if (a.matches(':focus-visible')) hold(i); });
-    a.addEventListener('blur', () => later(rest, 260));
-  });
-  // A touch of the towel itself turns to the next sign, and after the last to the flowers.
-  root.querySelector('.towel').addEventListener('click', () => {
-    hold(at + 1 < names.length ? at + 1 : -1, true);
-    later(rest, HOLD * 2);
-  });
-  addEventListener('keydown', (e) => { if (e.key === 'Escape' && touring) rest(); });
-  addEventListener('pageshow', (e) => { if (e.persisted) { pointed = null; rest(); } });
-  calm.addEventListener('change', () => { if (touring) rest(); else show(at, Boolean(names[at]?.classList.contains('lit'))); });
-  if (held() >= 0) rest();
-  else if (!calm.matches) { touring = true; later(tour, WAIT); }
-}
-
 export function startIntro(root) {
   const params = new URLSearchParams(location.search);
   const seed = /^\d+$/.test(params.get('seed')) ? Number(params.get('seed')) >>> 0 : crypto.getRandomValues(new Uint32Array(1))[0];
@@ -105,7 +60,7 @@ export function startIntro(root) {
   const canvas = selector => root.querySelector(selector);
   const trim = canvas('.trim canvas');
   const towel = canvas('.towel');
-  const { sew, size } = weaveTowel(towel, seed);
+  const drawTowel = weaveTowel(towel, seed);
   bookmark(canvas('.cloth').getContext('2d'), seed);
   root.style.setProperty('--twill', twill(seed));
   root.dataset.trim = family;
@@ -122,7 +77,7 @@ export function startIntro(root) {
     if (!room) return;
     let cell = Math.max(2, Math.round(room * fine / WIDE));
     if (cell > 2 && cell * WIDE / fine > room + 10) cell--;
-    size(cell);
+    if (towel.width !== cell * WIDE) drawTowel(cell);
     towel.style.width = `${cell * WIDE / fine}px`;
   };
   addEventListener('resize', count);
@@ -132,34 +87,14 @@ export function startIntro(root) {
   new MutationObserver(count).observe(root, { attributeFilter: ['hidden'] });
   count();
 
-  // Still if the visitor's settings say so, or if they have put the candles out, which is remembered.
-  const asked = matchMedia('(prefers-reduced-motion: reduce)'), KEPT = 'mogy-still', tapers = [...root.querySelectorAll('.taper')];
-  const calm = new class extends EventTarget {
-    out = false;
-    get matches() { return this.out || asked.matches; }
-  }();
-  try { calm.out = localStorage.getItem(KEPT) === '1'; } catch { /* Nothing is kept then. */ }
-  const label = () => {
-    tapers[0].setAttribute('aria-pressed', String(calm.out));
-    for (const t of tapers) t.title = calm.out ? 'Light the candles' : 'Put out the candles';
-  };
-  const turned = () => { label(); calm.dispatchEvent(new Event('change')); };
-  label();
-  asked.addEventListener('change', turned);
-  for (const t of tapers) t.addEventListener('click', () => {
-    calm.out = !calm.out;
-    try { localStorage.setItem(KEPT, calm.out ? '1' : '0'); } catch { /* As above. */ }
-    turned();
-  });
-  startSigns(root, sew, calm);
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const random = stream(seed ^ 0x12e5);
-  const flames = [...root.querySelectorAll('.candle')].map(el => taper(el.getContext('2d'), random));
-  const knot = trefoil(canvas('.knot canvas').getContext('2d'), random);
+  const draw = [...root.querySelectorAll('.candle')].map(el => taper(el.getContext('2d'), random));
+  draw.push(trefoil(canvas('.knot canvas').getContext('2d'), random));
   let timer;
   function paint() {
     const time = calm.matches ? 0 : performance.now();
-    for (const flame of flames) flame(calm.out ? null : time);
-    knot(time);
+    for (const frame of draw) frame(time);
   }
   function sync() {
     clearInterval(timer);

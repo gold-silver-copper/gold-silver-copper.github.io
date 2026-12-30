@@ -78,7 +78,7 @@ try {
     const found = await near.evaluate(() => {
       const out = [], wide = document.documentElement.scrollWidth - innerWidth;
       if (wide > 1) out.push(`${wide} too wide`);
-      const all = [...document.querySelectorAll('#home a, #home button, #home .mark')];
+      const all = [...document.querySelectorAll('#home a, #home .mark')];
       for (const a of all) {
         a.scrollIntoView({ block: 'center' });
         const b = a.getBoundingClientRect();
@@ -99,23 +99,6 @@ try {
   await slow.locator('#home[data-seed]').waitFor();
   await slow.waitForTimeout(2500);
   say('slow machine, long tasks at the start [at, for ms]', JSON.stringify(await slow.evaluate(() => window.long.splice(0))));
-  const sewing = await slow.evaluate(async () => {
-    const names = [...document.querySelectorAll('#apps a')], out = [];
-    for (const a of names) {
-      const from = performance.now();
-      a.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
-      const answered = performance.now() - from, gaps = [];
-      let was = await new Promise(requestAnimationFrame);
-      const first = was - from;
-      while (performance.now() - from < 1000) { const now = await new Promise(requestAnimationFrame); gaps.push(now - was); was = now; }
-      gaps.sort((x, y) => x - y);
-      out.push({ sign: a.dataset.sign, handler: +answered.toFixed(1), first: Math.round(first), median: Math.round(gaps[gaps.length >> 1]), worst: Math.round(gaps.at(-1)) });
-    }
-    return out;
-  });
-  for (const s of sewing) say('slow machine, sewing', JSON.stringify(s));
-  say('slow machine, long tasks while sewing', JSON.stringify(await slow.evaluate(() => window.long)));
-  for (const s of sewing) if (s.handler > 50 || s.worst > 100) wrong.push(`slow machine: ${s.sign} ${JSON.stringify(s)}`);
   // When the name of the site is first painted on a slow line.
   const wire = await visit({ viewport: { width: 390, height: 844 } }), c = await wire.context().newCDPSession(wire);
   await c.send('Network.enable');

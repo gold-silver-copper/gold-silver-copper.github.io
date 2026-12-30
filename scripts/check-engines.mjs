@@ -19,13 +19,6 @@ for (const [engine, kind] of Object.entries({ webkit, firefox, chromium })) {
     page.on('pageerror', (e) => wrong.push(`${where}: ${e.message}`));
     await page.route('https://**', (r) => r.abort());
     const step = async (what, f) => { try { await f(); } catch (e) { wrong.push(`${where}, ${what}: ${e.message.split('\n')[0]}`); } };
-    /** Whether the towel is that sign, stitch for stitch, or the flowers. */
-    const sewn = (name) => page.waitForFunction(async (sign) => {
-      const { weaveTowel } = await import('./needlework/towel.js?v=3');
-      const mine = document.querySelector('.towel'), other = document.createElement('canvas'), loom = weaveTowel(other, 1995);
-      loom.size(mine.width / 151); loom.sew(sign, true);
-      return mine.toDataURL() === other.toDataURL();
-    }, name, { polling: 200 });
     await page.goto(`${base}?seed=1995&trim=1`);
     await step('the title page', async () => {
       await page.locator('#home[data-seed]').waitFor();
@@ -34,18 +27,12 @@ for (const [engine, kind] of Object.entries({ webkit, firefox, chromium })) {
       assert.ok(over.every((v) => v <= 1), `too large by ${over}`);
       await page.screenshot({ path: `captures/${engine}-${size}.png` });
     });
-    await step('the tour', async () => { await page.locator('#apps a.lit[data-sign=lantern]').waitFor(); await sewn('lantern'); });
-    await step('a sign asked for', async () => {
-      if (size === 'desk') await page.locator('#apps a[data-sign=chinarl]').hover(); else await page.locator('.towel').tap({ position: { x: 24, y: 24 } });
-      await sewn(size === 'desk' ? 'chinarl' : 'gunfight');
-      await page.screenshot({ path: `captures/${engine}-${size}-sign.png` });
-    });
-    await step('the candles', async () => {
-      if (size === 'desk') await page.locator('.taper').first().click(); else await page.locator('.taper').first().tap();
-      await page.locator('.taper[aria-pressed=true]').waitFor();
-      await sewn(undefined);
-      await page.locator('.taper').first().click();
-      await page.locator('.taper[aria-pressed=false]').waitFor();
+    await step('the cloth, which nothing changes', async () => {
+      const cloth = () => page.evaluate(() => [...document.querySelectorAll('.towel, .cloth')].map((c) => c.toDataURL()).join()), woven = await cloth();
+      for (const link of await page.locator('#apps a').all()) { await link.hover(); assert.ok(await cloth() === woven); }
+      await page.mouse.move(2, 2);
+      await page.waitForTimeout(3600);
+      assert.ok(await cloth() === woven);
     });
     for (const [id, name] of [['grift', 'Grift'], ['linguistics', 'Linguistics'], ['ratatui', 'Ratatui']]) await step(`to ${name} and back`, async () => {
       await page.locator(`.profiles a[href="#${id}"]`).click();
@@ -66,7 +53,7 @@ for (const [engine, kind] of Object.entries({ webkit, firefox, chromium })) {
       await page.locator('#home').waitFor();
     });
     await step('the embroidery and back', async () => {
-      await page.locator('#apps a[data-sign=embroidery]').click();
+      await page.locator('#apps a[href="./embroidery.html"]').click();
       await page.locator('#cloth-help button').first().waitFor();
       await page.waitForTimeout(2500);
       await page.screenshot({ path: `captures/${engine}-${size}-embroidery.png` });

@@ -23,7 +23,7 @@ try {
     await page.evaluate(() => document.fonts.ready);
     await page.waitForFunction(() => document.querySelector('.trim canvas').width !== 300);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    assert.equal(await home.locator('p, img, article, input, button:not(.taper), iframe').count(), 0);
+    assert.equal(await home.locator('p, img, article, input, button, iframe').count(), 0);
     assert.equal(await page.locator('a[href*="gameta"]').count(),0);
     assert.ok(await page.evaluate(() => !performance.getEntriesByType('resource').some(r=>r.name.includes('/cloth.js'))));
   }
@@ -59,9 +59,9 @@ try {
       const towel = document.querySelector('.towel'), shown = towel.getBoundingClientRect().width * devicePixelRatio;
       if (towel.width % 151 || Math.abs(shown - towel.width) > .5) report.push(`towel ${towel.width} drawn as ${shown}`);
       const area = el => el.getBoundingClientRect();
-      for (const a of document.querySelectorAll('#home a, #home button')) {
+      for (const a of document.querySelectorAll('#home a')) {
         const b = area(a);
-        if (b.width < 44 || b.height < 44 || !a.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))) report.push(a.textContent.trim()||a.title);
+        if (b.width < 44 || b.height < 44 || !a.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))) report.push(a.textContent||a.title);
       }
       for (const el of document.querySelectorAll('#home .cloth, #home .towel')) {
         const b = area(el);
@@ -82,7 +82,7 @@ try {
     await page.evaluate(() => document.fonts.ready);
     const over = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
     if (over > 1) cut.push(`${width}x${height}: ${over}`);
-    const covered = await page.evaluate(() => [...document.querySelectorAll('#home a, #home button')].filter(a => { const b = a.getBoundingClientRect(); return !a.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)); }).map(a => a.textContent.trim() || a.title));
+    const covered = await page.evaluate(() => [...document.querySelectorAll('#home a')].filter(a => { const b = a.getBoundingClientRect(); return !a.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)); }).map(a => a.textContent.trim() || a.title));
     if (covered.length) cut.push(`${width}x${height}: ${covered} covered`);
   }
   assert.deepEqual(cut,[]);
@@ -91,31 +91,16 @@ try {
   await phone.locator('#home .knot').tap();
   await phone.waitForURL('**/?seed=1995&trim=1');
   await phone.close();
-  // A name's sign is on the towel while it is pointed at or has the focus, and not after.
-  const towel = () => page.evaluate(() => document.querySelector('.towel').toDataURL());
-  await page.mouse.move(2,2);
-  await page.evaluate(() => document.activeElement.blur());
-  await page.waitForTimeout(400);
-  const woven = await towel(), sewn = [];
-  for (const [i,link] of (await actions.all()).entries()) {
+  // The cloth is what was woven for the visit, whatever is pointed at, reached by keyboard or touched.
+  const cloth = () => page.evaluate(() => [...document.querySelectorAll('.towel, .cloth')].map(c => c.toDataURL()).join());
+  const woven = await cloth();
+  for (const link of await home.locator('a').all()) {
     await link.hover();
-    sewn.push(await towel());
-    await page.screenshot({path:`captures/sign-${i+1}.png`,clip:{x:400,y:50,width:640,height:290}});
+    await link.focus();
+    assert.ok(await cloth() === woven);
   }
-  assert.equal(new Set([woven,...sewn]).size,7,'six signs, none alike');
-  const uneven = await page.evaluate(async () => {
-    const { signs, BROAD, DEEP } = await import('./needlework/signs.js');
-    const names = [...document.querySelectorAll('#apps a')].map(a => a.dataset.sign);
-    return names.filter(n => signs[n]?.length !== 2 || signs[n].some(end => end.length !== DEEP || end.some(row => !new RegExp(`^[#gc.]{${BROAD}}$`).test(row))));
-  });
-  assert.deepEqual(uneven,[],'every name has two ends of the full measure');
-  await page.mouse.move(2,2);
-  await page.waitForTimeout(400);
-  assert.ok(await towel() === woven,'the flowers come back');
-  await page.keyboard.press('Tab');
-  assert.ok(sewn.includes(await towel()),'the focus sews too');
   await page.evaluate(() => document.activeElement.blur());
-  await page.waitForTimeout(400);
+  await page.mouse.move(2,2);
   // Every module the title page runs is preloaded under the very address it is imported by.
   const loaded = await page.evaluate(() => performance.getEntriesByType('resource').filter(r => r.name.startsWith(location.origin) && /\.js(\?|$)/.test(r.name)).map(r => r.name));
   assert.equal(new Set(loaded).size, await page.locator('link[rel=modulepreload]').count(), loaded.join(' '));
@@ -151,42 +136,20 @@ try {
   console.log('Distinct rendered designs:', JSON.stringify(diversity));
   assert.ok(diversity.bookmarks>=240 && diversity.towels>=240 && diversity.trims.every(n=>n>=10));
   assert.equal(await page.locator('#archive, a[href="#archive"], a[href="./lab.html"]').count(),0);
-  // Left alone, and where motion is welcome, the page shows every sign once and is still again.
+  // Nor does it change by itself, where motion is welcome, or under a finger. Only the flames and the knot move.
   const lively = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   lively.on('pageerror', error => errors.push(error.message));
   await lively.route('https://**', route => route.abort());
   await lively.goto(`${base}?seed=1995&trim=1`);
   await lively.locator('#home[data-seed]').waitFor();
-  const rest = () => lively.evaluate(() => document.querySelector('.towel').toDataURL());
-  const before = await rest();
-  for (const name of ['lantern','gunfight','chinarl','szczja','ruthenian','embroidery']) {
-    await lively.locator(`#apps a.lit[data-sign="${name}"]`).waitFor();
-    await lively.waitForTimeout(1200);
-    // The sign itself, as another towel of the same seed and size has it.
-    assert.ok(await lively.evaluate(async name => {
-      const { weaveTowel } = await import('./needlework/towel.js?v=3');
-      const mine = document.querySelector('.towel'), other = document.createElement('canvas'), loom = weaveTowel(other, 1995);
-      loom.size(mine.width / 151); loom.sew(name, true);
-      return mine.toDataURL() === other.toDataURL();
-    }, name), `${name} is sewn whole on the tour`);
-    await lively.screenshot({path:`captures/tour-${name}.png`});
-  }
-  await lively.locator('#apps:not(:has(.lit))').waitFor();
-  await lively.waitForTimeout(1500);
-  assert.ok(await rest() === before,'the tour ends as it began');
-  // Its own turning: a touch of the towel, then motion no longer welcome in the midst of the sewing.
+  const seen = what => lively.evaluate(w => [...document.querySelectorAll(w)].map(c => c.toDataURL()).join(), what);
+  const before = await seen('.towel, .cloth'), flames = await seen('.candle, .knot canvas');
+  await lively.waitForTimeout(5000);
   await lively.locator('.towel').tap({ position: { x: 24, y: 24 } });
-  await lively.locator('#apps a.lit[data-sign="lantern"]').waitFor();
-  // Looked at just after the page itself has heard of it.
-  await lively.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => { window.halted = document.querySelector('.towel').toDataURL(); }));
-  await lively.emulateMedia({ reducedMotion: 'reduce' });
-  await lively.waitForFunction(() => window.halted);
-  assert.ok(await lively.evaluate(async () => {
-    const { weaveTowel } = await import('./needlework/towel.js?v=3');
-    const mine = document.querySelector('.towel'), other = document.createElement('canvas'), loom = weaveTowel(other, 1995);
-    loom.size(mine.width / 151); loom.sew('lantern', true);
-    return window.halted === other.toDataURL();
-  }),'stilled at once, and whole');
+  await lively.waitForTimeout(1500);
+  assert.ok(await seen('.towel, .cloth') === before);
+  assert.ok(await seen('.candle, .knot canvas') !== flames);
+  await lively.screenshot({path:'captures/phone.png'});
   await lively.close();
   // How long until the page is drawn on a slow telephone, with and without the preloading.
   const slow = async plain => {
@@ -205,30 +168,6 @@ try {
   const drawn = {preloaded:[],plain:[]};
   for (let i=0;i<5;i++) { drawn.preloaded.push(await slow(false)); drawn.plain.push(await slow(true)); }
   console.log('Drawn on a slow line after ms:', JSON.stringify(drawn));
-  // The candles put out hold everything still, now and on the next visit, until they are lit.
-  const dark = await browser.newPage({viewport:{width:1280,height:800}});
-  await dark.route('https://**', route => route.abort());
-  await dark.goto(`${base}?seed=1995&trim=1`);
-  const drawing = () => dark.evaluate(() => [...document.querySelectorAll('#home canvas')].map(c=>c.toDataURL()).join());
-  const taper = dark.locator('.taper').first();
-  // In the midst of the tour.
-  await dark.locator('#apps a.lit').waitFor();
-  await taper.click();
-  for (const again of [false,true]) {
-    if (again) await dark.reload();
-    await dark.locator('.taper[aria-pressed=true]').waitFor();
-    await dark.waitForFunction(() => document.querySelector('.trim canvas').width !== 300);
-    const still = await drawing();
-    await dark.waitForTimeout(3800);
-    assert.ok(await drawing() === still,'nothing moves by itself');
-    assert.equal(await dark.locator('#apps .lit').count(),0);
-  }
-  await dark.screenshot({path:'captures/dark.png'});
-  await taper.click();
-  const lit = await drawing();
-  await dark.waitForTimeout(700);
-  assert.ok(await drawing() !== lit,'and they burn again');
-  await dark.close();
   for (const [width,height] of [[360,640],[1280,800]]) {
     await page.setViewportSize({width,height});
     await page.goto(`${base}404.html`);
@@ -326,7 +265,7 @@ try {
   hand.on('pageerror', error => errors.push(error.message));
   await hand.route('https://**', route => route.abort());
   await hand.goto(`${base}?seed=77&trim=3`);
-  await hand.locator('#apps a[data-sign=embroidery]').tap();
+  await hand.locator('#apps a[href="./embroidery.html"]').tap();
   const names = hand.locator('#cloth-help button');
   await names.first().waitFor();
   const small = () => hand.evaluate(() => [...document.querySelectorAll('#cloth-help button')].map(b => [b.innerText,b.getBoundingClientRect()]).filter(([,b]) => b.width<44||b.height<40||b.left<0||b.right>innerWidth||b.bottom>innerHeight).map(([t])=>t));
