@@ -1,16 +1,16 @@
-// The ways through the site in the engines of Safari and Firefox, on a desk and on a telephone.
+// The ways through the site in the engines of Safari, Firefox and Chrome, on a desk and on a telephone.
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
-import { firefox, webkit } from 'playwright-core';
+import { chromium, firefox, webkit } from 'playwright-core';
 
 const base = 'http://127.0.0.1:8000/', wrong = [];
 await mkdir('captures', { recursive: true });
-for (const [engine, kind] of Object.entries({ webkit, firefox })) {
-  const browser = await kind.launch();
+for (const [engine, kind] of Object.entries({ webkit, firefox, chromium })) {
+  const browser = await kind.launch(kind === chromium ? { channel: 'chrome' } : {});
   for (const [size, options] of Object.entries({
     desk: { viewport: { width: 1280, height: 800 } },
     // Firefox has no telephone to imitate here.
-    phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, ...(engine === 'webkit' && { isMobile: true }) },
+    phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, ...(engine !== 'firefox' && { isMobile: true }) },
   })) {
     const page = await browser.newPage(options), where = `${engine}, ${size}`;
     page.setDefaultTimeout(15000);
@@ -68,6 +68,24 @@ for (const [engine, kind] of Object.entries({ webkit, firefox })) {
       await page.locator('#cloth-help button').first().waitFor();
       await page.waitForTimeout(2500);
       await page.screenshot({ path: `captures/${engine}-${size}-embroidery.png` });
+      if (size === 'desk') {
+        // By keyboard alone: a button of the guide that Tab has reached is pressed by Space and by Enter, once each, and keeps the focus.
+        const palette = () => new URL(page.url()).searchParams.get('palette') ?? '0', focus = () => page.evaluate(() => document.activeElement?.dataset?.key ?? null);
+        await page.evaluate(() => document.activeElement?.blur());
+        for (let i = 0; i < 40 && await focus() !== 'p'; i++) await page.keyboard.press(engine === 'webkit' ? 'Alt+Tab' : 'Tab');
+        assert.equal(await focus(), 'p', 'Tab reaches it');
+        for (const [press, now] of [['Space', '1'], ['Enter', '2']]) {
+          await page.keyboard.press(press);
+          await page.waitForTimeout(200);
+          assert.equal(palette(), now, `${press} presses it once`);
+          assert.equal(await focus(), 'p', 'the focus stays');
+        }
+        // After a click the same key is the cloth's.
+        await page.locator('#cloth-help [data-key=p]').click();
+        await page.keyboard.press('Space');
+        await page.locator('#cloth-hud.show').getByText('Paused').waitFor();
+        assert.equal(palette(), '3', 'and presses nothing');
+      }
       await page.locator('#stitches').click();
       await page.locator('#home[data-seed="1995"]').waitFor();
     });

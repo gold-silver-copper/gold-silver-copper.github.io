@@ -9,11 +9,11 @@ import { extname, join, normalize } from 'node:path';
 import { chromium } from 'playwright-core';
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.wasm': 'application/wasm', '.woff2': 'font/woff2', '.otf': 'font/otf' };
-let root = '/tmp/before', pages = 600;
+let root = '/tmp/before', pages = 600, oldPages = false;
 const server = createServer(async (ask, give) => {
   const path = normalize(decodeURIComponent(new URL(ask.url, 'http://x').pathname));
   try {
-    const file = path.endsWith('/') ? `${path}index.html` : path, body = await readFile(join(root, file)), tag = `"${createHash('sha1').update(body).digest('hex')}"`;
+    const file = path.endsWith('/') ? `${path}index.html` : path, body = await readFile(join(oldPages && file.endsWith('.html') ? '/tmp/before' : root, file)), tag = `"${createHash('sha1').update(body).digest('hex')}"`;
     const head = { ETag: tag, 'Cache-Control': `max-age=${file.endsWith('.html') ? pages : 600}`, 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream' };
     if (ask.headers['if-none-match'] === tag) { give.writeHead(304, head); give.end(); return; }
     give.writeHead(200, head); give.end(body);
@@ -58,8 +58,17 @@ for (const [how, seen, fresh] of [
   await walk(context, how, true);
   await context.close();
 }
+// All of that is a new page with files that may be old. The other way about, an old page with new
+// files, can only be while the two are ten minutes apart. It is told here, and not held against the branch.
+{
+  oldPages = true;
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await walk(context, 'OLD PAGE, NEW FILES', true);
+  await context.close();
+  oldPages = false;
+}
 await browser.close(); server.close(); server.closeAllConnections();
 for (const w of wrong) console.log('RETURN', w);
 // A page that is still kept has the faults it had, for its ten minutes. Anything else is this branch's.
 const old = new Set(wrong.filter((w) => w.includes(' (before)')).map((w) => w.replace(' (before)', '')));
-assert.deepEqual(wrong.filter((w) => !w.includes(' (before)') && !(w.includes('still kept') && old.has(w))), []);
+assert.deepEqual(wrong.filter((w) => !w.startsWith('OLD PAGE') && !w.includes(' (before)') && !(w.includes('still kept') && old.has(w))), []);
