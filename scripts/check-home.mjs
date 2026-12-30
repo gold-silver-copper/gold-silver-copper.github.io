@@ -296,6 +296,12 @@ try {
   assert.ok(await pinned());
   assert.match(await guide.textContent(), /pause.*zoom/s);
   await page.screenshot({path:'captures/embroidery-desktop.png'});
+  // A click in it leaves the keys to the cloth: Space pauses, and does not press the same again.
+  await guide.getByText('palette').click();
+  await page.waitForURL('**palette=1**');
+  await page.keyboard.press('Space');
+  await page.locator('#cloth-hud.show').getByText('Paused').waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('palette'),'1');
   await page.setViewportSize({width:360,height:800});
   await page.keyboard.press('i');
   const inspector = page.locator('#cloth-inspect.show');

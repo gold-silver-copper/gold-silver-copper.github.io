@@ -153,13 +153,12 @@ export function startIntro(root) {
   });
   startSigns(root, sew, calm);
   const random = stream(seed ^ 0x12e5);
-  const draw = [...root.querySelectorAll('.candle')].map(el => taper(el.getContext('2d'), random));
-  draw.push(trefoil(canvas('.knot canvas').getContext('2d'), random));
-  const knot = draw.pop();
+  const flames = [...root.querySelectorAll('.candle')].map(el => taper(el.getContext('2d'), random));
+  const knot = trefoil(canvas('.knot canvas').getContext('2d'), random);
   let timer;
   function paint() {
     const time = calm.matches ? 0 : performance.now();
-    for (const flame of draw) flame(calm.out ? null : time);
+    for (const flame of flames) flame(calm.out ? null : time);
     knot(time);
   }
   function sync() {

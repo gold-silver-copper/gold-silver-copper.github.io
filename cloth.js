@@ -8056,7 +8056,13 @@ export function startCloth(foley) {
     help.setAttribute('role', 'region');
     help.setAttribute('aria-label', 'The keys');
     help.innerHTML = guide();
-    help.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) press(b.dataset.key); });
+    help.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      press(b.dataset.key);
+      // After a mouse or a finger the keys are the cloth's again: Space pauses, and does not press this once more.
+      if (e.detail) document.activeElement.blur();
+    });
     inspectEl = document.createElement('aside');
     inspectEl.id = 'cloth-inspect';
     inspectEl.setAttribute('aria-label', 'Panel details');
