@@ -240,7 +240,18 @@ try {
   await page.waitForURL('**palette=1**');
   await page.keyboard.press('Space');
   await page.locator('#cloth-hud.show').getByText('Paused').waitFor();
-  assert.equal(new URL(page.url()).searchParams.get('palette'),'1');
+  const palette = () => new URL(page.url()).searchParams.get('palette');
+  assert.equal(palette(),'1');
+  // Reached by Tab, the same button is pressed by Space and by Enter, once each, and keeps the focus.
+  const focus = () => page.evaluate(() => document.activeElement.dataset.key);
+  for (let i=0;i<40 && await focus()!=='p';i++) await page.keyboard.press('Tab');
+  for (const [press,now] of [['Space','2'],['Enter','3']]) {
+    await page.keyboard.press(press);
+    await page.waitForTimeout(200);
+    assert.equal(palette(),now);
+    assert.equal(await focus(),'p');
+  }
+  await page.evaluate(() => document.activeElement.blur());
   await page.setViewportSize({width:360,height:800});
   await page.keyboard.press('i');
   const inspector = page.locator('#cloth-inspect.show');
