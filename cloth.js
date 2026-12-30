@@ -7952,7 +7952,7 @@ export function startCloth(foley) {
   // The guide: every key it names is also a button that does the same, and a
   // screen without a keyboard gives their names and not their keys.
   const finger = matchMedia('(pointer: coarse)');
-  const key = (k, label, name, face = k.toUpperCase()) => `<button type="button" data-key="${k}"${name ? ` aria-label="${name}" title="${name}"` : ''}><kbd>${face}</kbd><span>${label}</span></button>`;
+  const key = (k, label, name, face = k.toUpperCase()) => `<button type="button" data-key="${k}"${name ? ` title="${name}"` : ''}><kbd>${face}</kbd><span>${label}</span></button>`;
   const pair = (keys, note) => `<span class="pair">${keys.join('')}<span class="note">${note}</span></span>`;
   const speed = (note) => pair([key('[', 'slower', 'Slower'), key(']', 'faster', 'Faster')], `<kbd>1–6</kbd> ${note}`);
   const zoom = pair([key('+', 'zoom +', 'Zoom in'), key('-', 'zoom −', 'Zoom out', '−'), key('0', 'whole', 'Zoom as at first')], 'zoom (0.4×–4×)');
@@ -8024,6 +8024,8 @@ export function startCloth(foley) {
     hud.setAttribute('aria-live', 'polite');
     help = document.createElement('div');
     help.id = 'cloth-help';
+    help.setAttribute('role', 'region');
+    help.setAttribute('aria-label', 'The keys');
     help.innerHTML = guide();
     help.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) press(b.dataset.key); });
     inspectEl = document.createElement('aside');
