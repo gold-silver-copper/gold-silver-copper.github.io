@@ -1,12 +1,12 @@
-// mogy.la: tabs, interactive analav, executable Grift WASM REPL, and ison
+// mogy.la: tabs, executable Grift WASM REPL, and ison
 // audio + sewing Foley. The embroidered cloth behind them is cloth.js.
 // The Ruthenian tab is a site of its own, Slovnik, at ./ruthenian/.
 
 import { startIntro } from './intro.js?v=2';
 import { startIson } from './ison.js';
 
-const TABS = ['home', 'archive', 'grift', 'linguistics', 'ratatui'];
-const CLOTH = { home: 0, archive: 0, grift: 1, linguistics: 3, ratatui: 4 };
+const TABS = ['home', 'grift', 'linguistics', 'ratatui'];
+const CLOTH = { home: 0, grift: 1, linguistics: 3, ratatui: 4 };
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const opened = new Set();
@@ -27,8 +27,8 @@ function startTabs() {
     }
     $('#fx').hidden = name === 'home' || new URLSearchParams(location.search).get('view') === 'plain';
     if (name !== 'home') {
-      archive ??= openArchive();
-      archive.then(select => { if (!document.getElementById(name).hidden) select(CLOTH[name]); });
+      panelTools ??= openPanelTools();
+      panelTools.then(select => { if (!document.getElementById(name).hidden) select(CLOTH[name]); });
     }
     if (!opened.has(name)) { opened.add(name); onFirstOpen[name]?.(); }
   };
@@ -45,21 +45,6 @@ function startTabs() {
   };
   addEventListener('hashchange', () => { fromAddress(); scrollTo(0, 0); });
   fromAddress();
-}
-
-// ── Interactive Archive Analav cross <-> legend cross-highlighting ────────
-function wireAnalav() {
-  const archive = document.getElementById('archive');
-  if (!archive) return;
-  let active = null;
-  const set = (key) => {
-    if (key === active) return;
-    active = key;
-    for (const el of $$('[data-m]', archive)) el.classList.toggle('lit', !!key && el.dataset.m === key);
-  };
-  archive.addEventListener('pointerover', (e) => { const m = e.target.closest?.('[data-m]'); if (m) set(m.dataset.m); });
-  archive.addEventListener('pointerout', (e) => { if (e.target.closest?.('[data-m]') && !e.relatedTarget?.closest?.('[data-m]')) set(null); });
-  archive.addEventListener('click', (e) => { const m = e.target.closest?.('[data-m]'); if (m) set(active === m.dataset.m ? null : m.dataset.m); });
 }
 
 // ── S-expression syntax coloring (pure DOM nodes, zero innerHTML) ──────
@@ -357,7 +342,7 @@ function createLangBridge(setPart) {
     { code: 'qru-cyrl', btn: 'English', script: 'Cyrillic' },
   ];
   const getWasm = async () => {
-    if (!wasmMod) wasmMod = await import('./ruthenian-site.js?v=943cad7fef93');
+    if (!wasmMod) wasmMod = await import('./ruthenian-site.js?v=2-943cad7fef93');
     if (!wasmClient) wasmClient = wasmMod.createSlovnikWasm();
     return { mod: wasmMod, wasm: wasmClient };
   };
@@ -455,7 +440,6 @@ function createLangBridge(setPart) {
 }
 
 // ── Boot ───────────────────────────────────────────────────────────────
-onFirstOpen.archive = wireAnalav;
 onFirstOpen.grift = () => startRepl((text, _say, expr) => {
   const sewn = setPart?.sewSexpr?.(text);
   if (sewn) renderStitchCard(sewn, expr);
@@ -466,9 +450,9 @@ onFirstOpen.ratatui = () => { const t = $('#tui'); t.src = t.dataset.src; };
 // Assign logo wave phase once via CSS variable instead of 7 nth-child rules.
 $$('.logo span').forEach((s, i) => s.style.setProperty('--i', i));
 
-let archive, setPart;
-async function openArchive() {
-  const { startCloth } = await import('./cloth.js?v=12');
+let panelTools, setPart;
+async function openPanelTools() {
+  const { startCloth } = await import('./cloth.js?v=13');
   setPart = startCloth(startIson());
   window.griftLang = createLangBridge(setPart);
   return setPart;

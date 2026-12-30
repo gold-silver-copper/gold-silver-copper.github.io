@@ -151,31 +151,6 @@ ul.works {
   }
 }
 
-dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 18px; margin: 0 0 16px; }
-dt { font-weight: 700; color: var(--bone); }
-dd { margin: 0; color: var(--dust); }
-dl.rooms dt a { text-transform: uppercase; letter-spacing: 0.1em; }
-dl.legend {
-  & dt { font-family: var(--ustav); font-size: 18px; line-height: 1.3; cursor: pointer; transition: color 0.18s; }
-  & dd { cursor: pointer; transition: color 0.18s; }
-  & .lit { color: var(--gold); }
-}
-
-/* ── home analav & tables ───────────────────────────────────────────── */
-
-.analav {
-  display: block; width: min(300px, 78vw); margin: 0 auto; overflow: visible;
-  & .cross { fill: none; stroke: var(--bone); stroke-width: 4; stroke-linecap: square; filter: drop-shadow(0 0 5px rgba(232, 226, 210, 0.35)); }
-  & .cross .eye { fill: var(--bone); stroke: none; }
-  & .arms { stroke: var(--ash); stroke-width: 2; fill: var(--ash); }
-  & .letters {
-    fill: var(--bone); font: 21px var(--ustav); text-anchor: middle;
-    & text { cursor: pointer; transition: fill 0.18s, filter 0.18s; }
-    & text.lit { fill: var(--gold); filter: drop-shadow(0 0 6px rgba(207, 181, 59, 0.7)); }
-  }
-}
-.rope { text-align: center; color: var(--iron); white-space: nowrap; overflow: hidden; margin: 6px 0 4px; }
-
 .scroll-x { overflow-x: auto; margin: 0 0 14px; }
 table { border-collapse: collapse; width: 100%; font-size: 14px; }
 caption { caption-side: top; text-align: left; color: var(--dust); padding-bottom: 6px; }
@@ -240,8 +215,6 @@ input, textarea {
 
 @media (max-width: 560px) {
   body { font-size: 14px; }
-  dl { grid-template-columns: 1fr; gap: 0; }
-  dd { margin-bottom: 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .logo span, .panel.enter { animation: none; }
@@ -255,23 +228,29 @@ body.watching { overflow: hidden; }
 .watching #stitches { right: 12px; color: var(--bone); border-color: var(--dust); }
 .watching #ison { left: 12px; color: var(--ash); border-color: var(--iron); }
 
-:is(#cloth-hud, #cloth-help, #cloth-inspect) {
-  display: none; position: fixed; bottom: 14px; z-index: 5;
-  font: 12px/1.55 var(--mono); background: rgba(14, 13, 12, 0.86);
-  border: 1px solid var(--iron); opacity: 0; pointer-events: none;
-  transition: opacity 0.35s ease;
+#cloth-overlays, #cloth-hud {
+  display: none; position: fixed; z-index: 5; pointer-events: none;
+  font: 12px/1.55 var(--mono); color: var(--bone);
 }
-.watching :is(#cloth-hud, #cloth-help, #cloth-inspect) { display: block; }
-.watching :is(#cloth-hud, #cloth-help).show { opacity: 1; }
-#cloth-hud { right: 14px; color: var(--bone); letter-spacing: 0.03em; padding: 5px 10px; }
+#cloth-overlays {
+  left: max(14px, env(safe-area-inset-left)); bottom: max(14px, env(safe-area-inset-bottom));
+  right: max(14px, env(safe-area-inset-right));
+  flex-direction: column; align-items: flex-start; gap: 8px;
+}
+.watching #cloth-overlays { display: flex; }
+:is(#cloth-hud, #cloth-help, #cloth-inspect) {
+  background: rgba(14, 13, 12, 0.9); border: 1px solid var(--iron); padding: 5px 10px;
+}
+#cloth-hud { top: 58px; right: 14px; letter-spacing: 0.03em; }
+.watching #cloth-hud.show { display: block; }
 #cloth-help {
-  left: 14px; color: var(--ash); padding: 5px 10px;
+  color: var(--ash); max-width: 100%; text-wrap: pretty;
   & kbd { font: 700 11px/1 var(--mono); color: var(--bone); border: 1px solid var(--iron); padding: 1px 4px; margin-right: 3px; }
 }
 #cloth-inspect {
-  left: 14px; z-index: 6; max-width: min(360px, calc(100vw - 28px));
+  display: none; max-width: min(360px, 100%); max-height: 35dvh; overflow: auto;
   color: var(--ash); background: rgba(10, 9, 9, 0.92); padding: 10px 12px;
-  .watching &.show { opacity: 1; pointer-events: auto; }
+  &.show { display: block; pointer-events: auto; }
   & .insp-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 3px; }
   & strong { color: var(--bone); font-size: 13px; }
   & .insp-sub { color: var(--gold); margin-bottom: 2px; }
@@ -395,16 +374,13 @@ body:has(#home:not([hidden])) {
     & .knot canvas { width: 40px; height: 40px; }
   }
 }
-@media (min-width: 431px) and (max-width: 720px) {
-  #home #apps { display: grid; grid-template-columns: repeat(4, auto); text-align: center; }
-}
-@media (max-width: 430px) {
-  #home #apps { max-width: 256px; justify-self: center; }
+@media (max-width: 640px) {
+  #home #apps { display: grid; grid-template-columns: repeat(3, auto); text-align: center; }
 }
 @media (max-width: 480px) {
   #home:not([hidden]) {
     padding: 45px 39px; gap: 14px 12px;
     & .trim { inset: 4px; }
-    & nav a { padding-inline: 5px; font-size: 12px; }
+    & nav a { padding-inline: 4px; font-size: 12px; }
   }
 }

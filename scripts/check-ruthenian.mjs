@@ -27,7 +27,9 @@ for (const script of ['Latin', 'Cyrillic']) {
     for (const t of tokens.filter(t => t.lemma)) assert.ok(t.slug && t.gloss && t.pos);
   }
   prayers.flat().forEach(glyphs);
-  assert.ok(blocks['home.rooms.h'].some(t => t.gloss?.includes('book')));
+  const books = await wasm.call('lib_write', { source: '(zzitj (kniga mn) (v (dom sjej)))' });
+  const words = await glossTokens(wasm, books.text, books.tree, script);
+  assert.ok(words.some(t => t.gloss?.includes('book')));
   console.log(`${slots.length} ${script} blocks`);
 }
 const texts = await readerTexts(wasm);

@@ -4,7 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const links = ['./lantern/', './gunfight/', './chinarl/', './szczja/app/index.html', './ruthenian/', './embroidery.html', './lab.html', '#archive'];
+const links = ['./lantern/', './gunfight/', './chinarl/', './szczja/app/index.html', './ruthenian/', './embroidery.html'];
 const browser = await chromium.launch({ channel: 'chrome' });
 const base = 'http://127.0.0.1:8000/';
 const offline = pathToFileURL(resolve('preview/index.html')).href;
@@ -75,23 +75,35 @@ try {
   });
   console.log('Distinct rendered designs:', JSON.stringify(diversity));
   assert.ok(diversity.bookmarks>=240 && diversity.towels>=240 && diversity.trims.every(n=>n>=10));
-  await page.locator('#home a[href="#archive"]').click();
-  await page.locator('#archive .analav').waitFor();
-  await page.locator('#stitches').waitFor();
-  await page.locator('nav [data-tab="grift"]').click();
+  assert.equal(await page.locator('#archive, a[href="#archive"], a[href="./lab.html"]').count(),0);
+  await page.goto(`${base}#grift`);
   await page.locator('#grift').waitFor();
-  await page.goBack(); await page.locator('#archive').waitFor();
-  await page.goBack(); await home.waitFor();
-  await page.locator('#home a[href="./lab.html"]').click();
-  for(let n=1;n<=10;n++) {
-    const id=String(n).padStart(2,'0');
-    if(n>1)await page.locator('#lab select').selectOption(id);
-    await page.locator(`body[data-ready="${id}"]`).waitFor();
-  }
-  await page.locator('#lab a').click();
+  await page.locator('#stitches').waitFor();
+  await page.locator('nav [data-tab="home"]').click();
   await home.waitFor();
   await page.locator('#home a[href="./embroidery.html"]').click();
-  await page.locator('body.watching #fx:visible').waitFor();
+  const guide = page.locator('body.watching #cloth-help');
+  const pinned = () => guide.evaluate(el => {
+    const b = el.getBoundingClientRect();
+    return getComputedStyle(el).opacity === '1' && b.left <= 20 && innerHeight - b.bottom <= 20 && b.right <= innerWidth;
+  });
+  await guide.waitFor();
+  // The former hint vanished after 4.5 seconds.
+  await page.waitForTimeout(5000);
+  assert.ok(await pinned());
+  assert.match(await guide.textContent(), /pause.*zoom/s);
+  await page.screenshot({path:'captures/embroidery-desktop.png'});
+  await page.setViewportSize({width:360,height:800});
+  await page.keyboard.press('i');
+  const inspector = page.locator('#cloth-inspect.show');
+  await inspector.waitFor();
+  assert.ok(await pinned());
+  const panel = await inspector.boundingBox();
+  assert.ok(panel.y + panel.height <= (await guide.boundingBox()).y);
+  await page.screenshot({path:'captures/embroidery-phone.png'});
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('h');
+  assert.ok(await pinned());
   await page.keyboard.press('Escape');
   await home.waitFor();
   await writeFile('captures/measurements.json',JSON.stringify({diversity,errors},null,2));

@@ -7928,7 +7928,7 @@ export function startCloth(foley) {
 
   // Whisper-subtle Embroidery HUD & clickable Panel Inspector (only mounted
   // when the page has #stitches, keeping bare-canvas embeds like Slovnik pure).
-  let hud = null, help = null, inspectEl = null, hudTimer = 0, helpTimer = 0, helpPinned = false, inspectTarget = null;
+  let hud = null, help = null, inspectEl = null, hudTimer = 0, expanded = true, inspectTarget = null;
   const flash = (msg) => {
     if (!hud) return;
     hud.textContent = msg;
@@ -8006,22 +8006,6 @@ export function startCloth(foley) {
     }
     inspectEl.append(head, sub, tech, actions);
     inspectEl.classList.add('show');
-    hideHelp();
-  };
-  const showHelp = (pinned) => {
-    if (!help) return;
-    if (pinned) closeInspect();
-    helpPinned = pinned;
-    help.innerHTML = pinned ? HELP_FULL : HELP_HINT;
-    help.classList.add('show');
-    clearTimeout(helpTimer);
-    if (!pinned) helpTimer = setTimeout(() => { if (!helpPinned) help.classList.remove('show'); }, 4500);
-  };
-  const hideHelp = () => {
-    if (!help) return;
-    helpPinned = false;
-    clearTimeout(helpTimer);
-    help.classList.remove('show');
   };
   if (watch) {
     hud = document.createElement('div');
@@ -8029,10 +8013,14 @@ export function startCloth(foley) {
     hud.setAttribute('aria-live', 'polite');
     help = document.createElement('div');
     help.id = 'cloth-help';
+    help.innerHTML = HELP_FULL;
     inspectEl = document.createElement('aside');
     inspectEl.id = 'cloth-inspect';
     inspectEl.setAttribute('aria-label', 'Panel details');
-    document.body.append(hud, help, inspectEl);
+    const overlays = document.createElement('div');
+    overlays.id = 'cloth-overlays';
+    overlays.append(inspectEl, help);
+    document.body.append(hud, overlays);
   }
 
   // A canvas that has given a WebGL context gives no other, so Canvas 2D
@@ -8158,12 +8146,10 @@ export function startCloth(foley) {
     try { history.replaceState(null, '', url); } catch { /* the address stays as it was */ }
     if (active) {
       cloth.redraw();
-      if (!helpPinned) showHelp(false);
     } else {
       release();
       look.speed = 1;
       look.paused = false;
-      hideHelp();
       closeInspect();
       focus(1, 0, 0);
     }
@@ -8223,8 +8209,9 @@ export function startCloth(foley) {
     } else if (k === 'd') {
       const [px, py] = inspectTarget || cloth.centerPanel();
       downloadDST(px, py);
-    } else if (key === '?' || k === 'h') {
-      if (helpPinned) hideHelp(); else showHelp(true);
+    } else if (help && (key === '?' || k === 'h')) {
+      expanded = !expanded;
+      help.innerHTML = expanded ? HELP_FULL : HELP_HINT;
     }
   });
 
