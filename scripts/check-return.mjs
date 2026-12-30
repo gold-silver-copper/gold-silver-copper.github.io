@@ -60,5 +60,6 @@ for (const [how, seen, fresh] of [
 }
 await browser.close(); server.close(); server.closeAllConnections();
 for (const w of wrong) console.log('RETURN', w);
-// The site before this branch may have faults of its own; they are told, and not held against it.
-assert.deepEqual(wrong.filter((w) => !w.includes('(before)')), []);
+// A page that is still kept has the faults it had, for its ten minutes. Anything else is this branch's.
+const old = new Set(wrong.filter((w) => w.includes(' (before)')).map((w) => w.replace(' (before)', '')));
+assert.deepEqual(wrong.filter((w) => !w.includes(' (before)') && !(w.includes('still kept') && old.has(w))), []);
