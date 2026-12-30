@@ -8,11 +8,8 @@ const CELL = 4, HIGH = 50, HALF = 28, END = HALF * 2 + 1, WIDE = 151;
 /** The rows that the flowers have: over them a band, under them the hem. */
 const TOP = 7, FOOT = 34;
 
-/**
- * Weaves the towel of `seed` on `canvas` and sets its size: two ends and the
- * folds between them, 604 by 200, or one end alone, 228 by 200.
- */
-export function weaveTowel(canvas, seed, paired) {
+/** Two mirrored ends and the folds between them, on a 604 by 200 pixel grid. */
+export function weaveTowel(canvas, seed) {
   const random = stream(seed ^ 0xd7aec);
   const chance = (p) => random() < p;
   const whole = (from, to) => from + Math.floor(random() * (to - from + 1));
@@ -258,16 +255,13 @@ export function weaveTowel(canvas, seed, paired) {
     if (marks && fall !== 'even') put(x, 42 + n, BONE);
   }
 
-  // ---- The canvas: the end once or twice, and the folds between. ----
-  const wide = paired ? WIDE : END;
-  canvas.width = wide * CELL; canvas.height = HIGH * CELL;
+  canvas.width = WIDE * CELL; canvas.height = HIGH * CELL;
   const pen = canvas.getContext('2d');
   const stitch = (x, y, ink) => {
     pen.fillStyle = ink;
     for (const [a, b] of [[0, 0], [2, 0], [1, 1], [0, 2], [2, 2]]) pen.fillRect(x * CELL + a, y * CELL + b, 1, 1);
   };
-  for (const left of paired ? [0, WIDE - END] : [0]) cells.forEach((ink, i) => { if (ink) stitch(left + i % END, Math.floor(i / END), ink); });
-  if (!paired) return;
+  for (const left of [0, WIDE - END]) cells.forEach((ink, i) => { if (ink) stitch(left + i % END, Math.floor(i / END), ink); });
 
   // Folds hang in one curve, closer together or farther apart, each with a stitch of its own.
   const middle = WIDE >> 1, reach = middle - END, sag = whole(4, 6), curve = 0.8 + random() * 0.5;
