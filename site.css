@@ -369,7 +369,6 @@ body:has(#home:not([hidden])) {
   & .author { margin-top: 16px; font: 700 12px/1.4 var(--mono); letter-spacing: .1em; }
   & .author span { color: var(--brass); }
   & .author span:last-child { color: var(--clay); }
-  & .apart { justify-content: flex-end; gap: 10px; margin-top: 30px; }
   & .signature { grid-column: 3; justify-self: start; width: min(100%,306px); text-align: center; }
   & .vigil { display: flex; align-items: center; justify-content: space-around; }
   & .candle { width: 26px; height: 70px; }
@@ -390,18 +389,22 @@ body:has(#home:not([hidden])) {
     & .name, & .signature { margin: 0; align-self: center; justify-self: center; text-align: center; }
     & .name { grid-area: 3 / 2; }
     & .author { margin-top: 10px; font-size: 10px; letter-spacing: .03em; }
-    & .apart { justify-content: center; gap: 6px; margin-top: 17px; }
     & .signature { grid-area: 4 / 2; }
     & .profiles { margin-top: 4px; gap: 4px; font-size: 13px; }
     & .candle { width: 20px; height: auto; }
     & .knot canvas { width: 40px; height: 40px; }
   }
 }
+@media (min-width: 431px) and (max-width: 720px) {
+  #home #apps { display: grid; grid-template-columns: repeat(4, auto); text-align: center; }
+}
+@media (max-width: 430px) {
+  #home #apps { max-width: 256px; justify-self: center; }
+}
 @media (max-width: 480px) {
   #home:not([hidden]) {
     padding: 45px 39px; gap: 14px 12px;
     & .trim { inset: 4px; }
     & nav a { padding-inline: 5px; font-size: 12px; }
-    & .apart a { font-size: 11px; }
   }
 }

@@ -4,7 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const links = ['./lantern/', './gunfight/', './chinarl/', './szczja/app/index.html', './ruthenian/'];
+const links = ['./lantern/', './gunfight/', './chinarl/', './szczja/app/index.html', './ruthenian/', './embroidery.html', './lab.html', '#archive'];
 const browser = await chromium.launch({ channel: 'chrome' });
 const base = 'http://127.0.0.1:8000/';
 const offline = pathToFileURL(resolve('preview/index.html')).href;
@@ -28,7 +28,7 @@ try {
     assert.ok(await page.evaluate(() => !performance.getEntriesByType('resource').some(r=>r.name.includes('/cloth.js'))));
   }
   const collect = () => page.evaluate(() => [...document.querySelectorAll('#home canvas')].map(c=>c.toDataURL()));
-  for (const width of [320,360,768,960,1440]) {
+  for (const width of [320,360,430,481,720,768,960,1440]) {
     await page.setViewportSize({width,height:width===1440?900:800});
     await open(`${base}?seed=1995&trim=1`);
     await page.screenshot({path:`captures/home-${width}.png`,fullPage:true});
