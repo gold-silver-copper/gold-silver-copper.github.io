@@ -434,7 +434,7 @@ html:not(.sewn) main:has(> section[hidden]:target) > #home:not([hidden]) { displ
   #cloth-inspect :is(.insp-dst, .insp-replay, .insp-x) { min-height: 40px; min-width: 40px; }
 }
 /* Centre the bookmark under the folds, with a taper under each end. */
-@media (max-width: 900px) and (orientation: portrait) {
+@media (max-width: 900px) and (orientation: portrait), (max-width: 479px) {
   #home:not([hidden]) {
     grid-template: repeat(5, auto) / repeat(2, minmax(0,1fr));
     align-content: space-evenly; justify-items: center; align-items: center;
@@ -477,7 +477,12 @@ html:not(.sewn) main:has(> section[hidden]:target) > #home:not([hidden]) { displ
   #home:not([hidden]) .knot { grid-area: 3 / 1 / 4 / 2; justify-self: center; align-self: end; }
   #home:not([hidden]) .cloth { width: clamp(36px, 16svh - 62px, 112px); }
 }
-@media (max-width: 900px) and (orientation: landscape), (min-width: 901px) and (max-height: 540px) {
+/* A window this small is most often a page made large. It scrolls, and nothing in it gives way. */
+@media (max-width: 479px) and (orientation: landscape) {
+  #home:not([hidden]) .towel { width: 100%; }
+  #home:not([hidden]) .cloth { width: 64px; }
+}
+@media (min-width: 480px) and (max-width: 900px) and (orientation: landscape), (min-width: 901px) and (max-height: 540px) {
   #home:not([hidden]) {
     --edge: clamp(23px, 6svh, 45px);
     gap: clamp(8px, 2svh, 16px) 5vw;

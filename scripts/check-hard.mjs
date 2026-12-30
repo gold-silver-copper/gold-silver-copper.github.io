@@ -47,6 +47,26 @@ try {
     if (width === 390) await bare.screenshot({ path: 'captures/hard-no-fonts.png' });
   }
   await bare.close();
+  // Made large by the visitor: a laptop's window at 200, 300 and 400 per cent may scroll down, never across, and nothing covers a link.
+  for (const [width, height, large] of [[640, 400, 2], [480, 300, 2.67], [427, 267, 3], [320, 256, 4], [320, 200, 4]]) {
+    const near = await visit({ viewport: { width, height }, deviceScaleFactor: large, reducedMotion: 'reduce' });
+    await near.goto(`${base}?seed=1995&trim=1`);
+    await near.locator('#home[data-seed]').waitFor();
+    const found = await near.evaluate(() => {
+      const out = [], wide = document.documentElement.scrollWidth - innerWidth;
+      if (wide > 1) out.push(`${wide} too wide`);
+      const all = [...document.querySelectorAll('#home a, #home button, #home .mark')];
+      for (const a of all) {
+        a.scrollIntoView({ block: 'center' });
+        const b = a.getBoundingClientRect();
+        if (!a.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)) || b.left < 0 || b.right > innerWidth) out.push(`${a.textContent.trim() || a.title || a.className} covered`);
+      }
+      return out;
+    });
+    if (found.length) wrong.push(`made ${large} times larger, ${width}x${height}: ${found}`);
+    if (large === 4) await near.screenshot({ path: `captures/hard-large-${height}.png`, fullPage: true });
+    await near.close();
+  }
   // On a machine six times slower than this one.
   const slow = await visit({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 });
   const line = await slow.context().newCDPSession(slow);
