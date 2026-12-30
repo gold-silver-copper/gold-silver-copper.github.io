@@ -139,6 +139,8 @@ pre {
   padding: 2px 6px; cursor: pointer; white-space: pre;
   &:hover { background: rgba(207, 181, 59, 0.10); box-shadow: inset 2px 0 0 var(--gold); }
 }
+/* One that a link brought is read whole before it is run. */
+.repl-log .run-line { white-space: pre-wrap; overflow-wrap: anywhere; }
 .op { color: var(--gold); }
 .st { color: var(--copper); }
 .nu { color: var(--silver); }

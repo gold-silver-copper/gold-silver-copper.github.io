@@ -241,11 +241,36 @@ try {
   await page.goto(`${base}#grift`);
   await page.locator('#grift').waitFor();
   await page.locator('#stitches').waitFor();
-  // A shared expression is run when its link is opened, and so is the next one opened in the same tab.
-  for (const [expr,answer] of [['(add 40 2)','42'],['(multiply 6 9)','54']]) {
-    await page.evaluate(e => { location.hash = `grift?expr=${encodeURIComponent(e)}`; }, expr);
-    await page.locator('#repl-log .out').getByText(answer,{exact:true}).waitFor();
-  }
+  // A shared program runs by itself only in the fresh session of a page opened with it.
+  const typed = async e => { await page.locator('#repl-input').fill(e); await page.keyboard.press('Enter'); };
+  const asked = () => page.locator('#repl-log .in').allTextContents();
+  const follow = e => page.evaluate(x => { location.hash = `grift?expr=${encodeURIComponent(x)}`; }, e);
+  await page.goto('about:blank');
+  await page.goto(`${base}#grift?expr=${encodeURIComponent('(add 40 2)')}`);
+  await page.locator('#repl-log .out').getByText('42',{exact:true}).waitFor();
+  // In a session that is the visitor's, one is shown and not run, and what they have made is left alone.
+  await typed('(define! mine 5)');
+  await page.locator('#repl-log .in').nth(1).waitFor();
+  await follow('(define! mine 666)');
+  const offer = page.locator('#repl-log .run-line');
+  await offer.waitFor();
+  await page.waitForTimeout(600);
+  await typed('(multiply mine 2)');
+  await page.locator('#repl-log .out').getByText('10',{exact:true}).waitFor();
+  assert.ok(!(await page.evaluate(() => localStorage.getItem('grift-repl-history'))).includes('666'),'not even remembered');
+  // Back and forward run nothing, and offer nothing twice. Nor can one hide its end beyond the edge.
+  await follow(`(add 1 ${' '.repeat(400)} 1)`);
+  await offer.nth(1).waitFor();
+  assert.ok(await offer.nth(1).evaluate(b => b.scrollWidth <= b.clientWidth && b.closest('.repl-log').scrollWidth <= b.closest('.repl-log').clientWidth));
+  const until = await asked();
+  for (const way of ['goBack','goBack','goForward','goForward','goBack','goForward']) { await page[way](); await page.waitForTimeout(250); }
+  assert.deepEqual(await asked(),until);
+  assert.equal(await offer.count(),2);
+  // Asked for, it is run, one time.
+  await offer.first().click();
+  await typed('mine');
+  await page.locator('#repl-log .out').getByText('666',{exact:true}).waitFor();
+  assert.deepEqual(await asked(),[...until,'(define! mine 666)','mine']);
   await page.locator('nav [data-tab="home"]').click();
   await home.waitFor();
   await page.locator('#home a[href="./embroidery.html"]').click();

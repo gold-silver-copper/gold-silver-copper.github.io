@@ -18,6 +18,7 @@ jobs:
           path: preview/
       - run: |
           python3 -m http.server 8000 --bind 127.0.0.1 &
+          node scripts/check-sandbox.mjs
           node scripts/check-home.mjs
           node scripts/check-access.mjs
           node scripts/check-hard.mjs

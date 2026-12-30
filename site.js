@@ -191,11 +191,25 @@ function startRepl(onResult) {
   begin();
   // Support shareable ?expr=... or #grift?expr=... links.
   const linked = () => new URLSearchParams(location.hash.split('?')[1] || '').get('expr');
-  let ran = linked();
-  const q = new URLSearchParams(location.search).get('expr') || ran;
+  const met = new Set([linked()]);
+  const q = new URLSearchParams(location.search).get('expr') || linked();
   if (q) evaluate(q);
-  // Another such link, opened while this page is.
-  addEventListener('hashchange', () => { const next = linked(); if (next && next !== ran) evaluate(ran = next); });
+  // Another such link, opened while this page is. The session is the visitor's own by
+  // now, with what they have defined in it: the program is shown, once, and theirs to run.
+  addEventListener('hashchange', () => {
+    const next = linked();
+    if (!next || met.has(next)) return;
+    met.add(next);
+    say('note', 'The link has a program in it. Click it to run it in this session.');
+    const offer = document.createElement('button');
+    offer.type = 'button';
+    offer.className = 'run-line';
+    offer.append(colorLisp(next));
+    offer.addEventListener('click', () => evaluate(next));
+    log.append(offer);
+    log.scrollTop = log.scrollHeight;
+    log.scrollIntoView({ block: 'nearest' });
+  });
 }
 
 // ── Click-to-copy on static code blocks (#linguistics) ─────────────────
