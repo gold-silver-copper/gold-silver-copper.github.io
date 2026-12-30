@@ -1,0 +1,24 @@
+name: Home
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  navigation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm install --no-save --ignore-scripts playwright-core@1.56.1 esbuild@0.25.12
+      - run: node scripts/preview-home.mjs
+      - uses: actions/upload-artifact@v5
+        with:
+          name: frontispiece
+          path: preview/
+      - run: |
+          python3 -m http.server 8000 --bind 127.0.0.1 &
+          node scripts/check-home.mjs
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: homepage
+          path: captures/

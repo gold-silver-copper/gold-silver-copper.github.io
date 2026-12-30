@@ -6,12 +6,12 @@
     <meta name="theme-color" content="#050404" />
     <meta
       name="description"
-      content="The website of gold silver copper: the Grift Lisp, the Ruthenian language, linguistics experiments and ratatui work."
+      content="JavaScript music, games and coding agents by gold silver copper, plus the Grift Lisp, Ruthenian, linguistics and ratatui work."
     />
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <link rel="stylesheet" href="./site.css?v=15" />
+    <link rel="stylesheet" href="./site.css?v=22" />
     <title>MOGY.LA – gold silver copper</title>
   </head>
   <body>
@@ -26,10 +26,9 @@
       </p>
       <nav aria-label="Sections">
         <a href="#home" data-tab="home">☦ Home</a>
-        <a href="#grift" data-tab="grift">Grift</a>
         <a href="./ruthenian/">Ruthenian</a>
+        <a href="#grift" data-tab="grift">Grift</a>
         <a href="#linguistics" data-tab="linguistics">Linguistics</a>
-        <a href="./gameta-open/">Gameta</a>
         <a href="#ratatui" data-tab="ratatui">Ratatui</a>
         <button type="button" id="stitches" aria-pressed="false" hidden>Embroidery</button>
         <button type="button" id="lang-btn" title="Live ruthenian-ast WASM: English / Rusinskyj (S1) / Русински (S1a)">Русински</button>
@@ -39,94 +38,30 @@
 
     <main>
       <!-- ─────────────────────────────── HOME ─────────────────────────────── -->
-      <section id="home" class="panel" hidden>
-        <svg class="analav" viewBox="0 0 300 340" role="img" aria-label="The analav of the great schema: a three-barred cross on Golgotha with the spear and the reed">
-          <g class="cross">
-            <line x1="150" y1="34" x2="150" y2="270" />
-            <line x1="130" y1="66" x2="170" y2="66" />
-            <line x1="92" y1="108" x2="208" y2="108" />
-            <line x1="128" y1="196" x2="172" y2="218" />
-            <polyline points="52,304 92,304 92,287 122,287 122,270 178,270 178,287 208,287 208,304 248,304" />
-            <circle cx="150" cy="292" r="8" />
-            <circle class="eye" cx="147" cy="291" r="1.4" />
-            <circle class="eye" cx="153" cy="291" r="1.4" />
-          </g>
-          <g class="arms">
-            <line x1="124" y1="268" x2="84" y2="128" />
-            <polygon points="84,128 79,140 90,137" />
-            <line x1="176" y1="268" x2="216" y2="128" />
-            <rect x="211" y="121" width="10" height="10" />
-          </g>
-          <g class="letters">
-            <text x="100" y="40" data-m="cs">ЦРЬ</text><text x="200" y="40" data-m="cs">СЛВЫ</text>
-            <text x="64" y="100" data-m="ic">ІС</text><text x="236" y="100" data-m="ic">ХС</text>
-            <text x="64" y="150" data-m="kt">К</text><text x="236" y="150" data-m="kt">Т</text>
-            <text x="122" y="150" data-m="nk">НИ</text><text x="178" y="150" data-m="nk">КА</text>
-            <text x="50" y="290" data-m="ml">МЛ</text><text x="250" y="290" data-m="ml">РБ</text>
-            <text x="107" y="282" data-m="gg">Г</text><text x="193" y="282" data-m="gg">Г</text>
-            <text x="150" y="328" data-m="ga">Г А</text>
-          </g>
-        </svg>
-        <div class="rope" aria-hidden="true">─•─•─•─•─╬─•─•─•─•─</div>
-
-        <h2 data-t="home.greetings.h">Greetings !</h2>
-        <p data-t="home.greetings.p">
-          I am glad you have found my website. Here you can find information about my current and
-          past projects, as well as links to things I find interesting. Use the tabs at the top of
-          the screen to explore the site. Thank you and have a nice day.
-        </p>
-
-        <h2 data-t="home.rooms.h">What is here</h2>
-        <dl class="rooms">
-          <dt><a href="#grift">Grift</a></dt>
-          <dd data-t="home.rooms.grift">a Lisp built entirely on fexprs, with a REPL that runs in this page</dd>
-          <dt><a href="./ruthenian/">Ruthenian</a></dt>
-          <dd data-t="home.rooms.ruthenian">a Latin-script East Slavic literary language, and Slovnik, its dictionary, written in it</dd>
-          <dt><a href="#linguistics">Linguistics</a></dt>
-          <dd data-t="home.rooms.linguistics">grammars learned from Wiktionary, sound laws, Church Slavonic, readable language models</dd>
-          <dt><a href="./gameta-open/">Gameta</a></dt>
-          <dd>games, music and demos in Rust that run in this browser</dd>
-          <dt><a href="#ratatui">Ratatui</a></dt>
-          <dd data-t="home.rooms.ratatui">terminal interfaces; that tab is itself a terminal</dd>
-        </dl>
-
-        <h2 data-t="home.cross.h">The cross above</h2>
-        <p data-t="home.cross.p">
-          It is the analav, the apron of the great schema, the last degree of Orthodox monasticism.
-          The letters sewn around the cross are abbreviations:
-        </p>
-        <dl class="legend">
-          <dt data-m="cs">ЦРЬ СЛВЫ</dt><dd data-m="cs">King of Glory</dd>
-          <dt data-m="ic">ІС ХС</dt><dd data-m="ic">Jesus Christ</dd>
-          <dt data-m="nk">НИ КА</dt><dd data-m="nk">conquers</dd>
-          <dt data-m="kt">К · Т</dt><dd data-m="kt">the spear and the reed</dd>
-          <dt data-m="ml">МЛ РБ</dt><dd data-m="ml">the place of the skull became paradise</dd>
-          <dt data-m="gg">Г Г</dt><dd data-m="gg">Mount Golgotha</dd>
-          <dt data-m="ga">Г А</dt><dd data-m="ga">the head of Adam</dd>
-        </dl>
-
-        <h2>Games and demos</h2>
-        <ul class="works">
-          <li><a href="https://github.com/gold-silver-copper/pustynnik">pustynnik</a> An Old Church Slavonic reimagining of Rogue 5.4.5.</li>
-          <li><a href="https://github.com/gold-silver-copper/mrzavec">mrzavec</a> A Rust/Bevy rewrite of Rogue 5.4.5.</li>
-          <li><a href="https://github.com/gold-silver-copper/tcdemo">tcdemo</a> TERMINAL COLLECTIVE: a demo of classic terminals in a lab at night, raymarched in Rust and WGSL, to a chip-and-dubstep score.</li>
-          <li><a href="https://github.com/gold-silver-copper/gameta-open">gameta-open</a> A pure-Rust engine with games, procedural audio, demoscene demos and scripted real-time films. Many of them <a href="./gameta-open/">play in the browser</a>.</li>
-          <li><a href="https://github.com/gold-silver-copper/bevy_noodle">bevy_noodle</a> A generic, typed node graph editor for Bevy UI.</li>
-        </ul>
-
-        <h2 data-t="home.site.h">This site</h2>
-        <p data-t="home.site.p">
-          Plain HTML, one stylesheet and one script. The cloth behind the text is an endless
-          great-schema robe of black wool twill, embroidered in white silk with a little gold,
-          silver or copper. Choose Embroidery to see it without the page in front. Every panel
-          has a needle of its own: it sews the frame, the ribbon beside it and the prayer under
-          it, then a cross or another emblem, stitch by stitch. What is sewn stays sewn and
-          goes out of sight at the foot. It hangs in
-          folds that shade one another, by one candle.
-        </p>
-        <p class="dim">
-          Find me at <a href="https://github.com/gold-silver-copper">github.com/gold-silver-copper</a>.
-        </p>
+      <section id="home" aria-label="MOGY.LA">
+        <div class="trim" aria-hidden="true"><canvas></canvas></div>
+        <nav id="apps" aria-label="Projects and pages">
+          <a href="./lantern/">Lantern</a>
+          <a href="./gunfight/">Gunfight</a>
+          <a href="./chinarl/">ChinaRL</a>
+          <a href="./szczja/app/index.html" aria-label="szczja, scripted demo, no model or key" title="Scripted demo. No model or key. Chats reset on reload. Do not enter private information.">szczja</a>
+          <a href="./ruthenian/">Ruthenian</a>
+          <a href="./embroidery.html">Embroidery</a>
+        </nav>
+        <canvas class="towel" aria-hidden="true"></canvas>
+        <div class="name">
+          <h1 aria-label="MOGY.LA"><canvas class="mark" width="96" height="19" aria-hidden="true"></canvas></h1>
+          <div class="author"><span>Gold</span> · Silver · <span>Copper</span></div>
+        </div>
+        <canvas class="cloth" width="59" height="310" role="img" aria-label="Embroidered cross over Adam’s skull and crossed bones"></canvas>
+        <div class="signature">
+          <div class="vigil">
+            <canvas class="candle" width="13" height="35" aria-hidden="true"></canvas>
+            <a class="knot" aria-label="Link to this pattern" title="Link to this pattern"><canvas width="40" height="40" aria-hidden="true"></canvas></a>
+            <canvas class="candle" width="13" height="35" aria-hidden="true"></canvas>
+          </div>
+          <div class="profiles"><a href="https://github.com/gold-silver-copper">GitHub</a></div>
+        </div>
       </section>
 
       <!-- ─────────────────────────────── GRIFT ─────────────────────────────── -->
@@ -302,7 +237,7 @@ for c in Noun::new("бокр").candidates((Case::Accusative, Number::Singular)) 
       </section>
     </main>
 
-    <script type="module" src="./site.js?v=15-943cad7fef93"></script>
+    <script type="module" src="./site.js?v=20-943cad7fef93"></script>
     <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "e03b6c9b26564ab9a089e95917e39c04"}'></script>
   </body>
 </html>

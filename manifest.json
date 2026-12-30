@@ -2,7 +2,7 @@
   "id": "/",
   "name": "MOGY.LA – gold silver copper",
   "short_name": "MOGY.LA",
-  "description": "The website of gold silver copper: the Grift Lisp, the Ruthenian language, linguistics experiments and ratatui work.",
+  "description": "JavaScript music, games and coding agents by gold silver copper, plus the Grift Lisp, Ruthenian, linguistics and ratatui work.",
   "start_url": "./",
   "scope": "./",
   "display": "browser",

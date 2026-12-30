@@ -53,17 +53,6 @@ export function createSlovnikWasm(url = SLOVNIK_WASM) {
 
 // The site's text as ruthenian-ast S-expressions (see crates/ruthenian-ast/src/sexpr.rs).
 export const SITE_SOURCES = {
-  'home.greetings.h': '(viditj gostj (stranica sjej))',
-  'home.greetings.p': '(pokazyvatj (stranica tot) (i (mn (rabota nov)) (mn (kniga star))) (v (misto sjej)))',
-  'home.rooms.h': '(zzitj (mn kniga) (v (dom sjej)))',
-  'home.rooms.grift': '(jest @Grift (jazyk czyst))',
-  'home.rooms.ruthenian': '(jest @Slovnik (kniga rusinsk (kogo (mn slovo))))',
-  'home.rooms.linguistics': '(izuczatj nauka (i (mn slovo) (mn zvuk)))',
-  'home.rooms.ratatui': '(jest (stranica tot) (okno czorn))',
-  'home.cross.h': '(jest (krjest svjat) (znak vjelik))',
-  'home.cross.p': '(stojatj (mn (slovo svjat)) (okolo (krjest svjat)))',
-  'home.site.h': '(jest (riza czorn) (odjezzda vjelik))',
-  'home.site.p': '(szyvatj igla (i (mn krjest) (mn slovo)) (czem (sjelk bjel)) (na (riza czorn)))',
   'grift.h': '(jest @Grift (jazyk nov))',
   'grift.p1': '(czitatj @Grift (drjevo (kogo (mn slovo))) (v (stranica sjej)))',
 };
@@ -72,13 +61,7 @@ const atoms = (src) => new Set((src.match(/[@\p{L}']+/gu) || []).map(a => a.repl
 export const cyr = async (wasm, text) => (await wasm.call('ortho_convert', { script: 'ru', direction: 'from_qru', text })).output;
 
 // One gloss token per word. The reading whose lemma occurs in the tree wins, so «sju» glosses as `sjej`.
-// Older AST spellings are not necessarily dictionary headwords.
-const headwords = new Map(Object.entries({
-  gostj: 'Gostj', rabota: 'robota', czyst: 'czist', rusinsk: 'rusinskij',
-  czorn: 'czern', stojatj: "stojatj'", szyvatj: 'szitj',
-}));
-
-export async function glossTokens(wasm, latin, src, script, legacy = false) {
+export async function glossTokens(wasm, latin, src, script) {
   const tree = atoms(src);
   const words = latin.match(/[\p{L}']+|[^\s\p{L}']+/gu) || [];
   const out = [];
@@ -87,7 +70,7 @@ export async function glossTokens(wasm, latin, src, script, legacy = false) {
     let readings = [];
     try { readings = await wasm.call('analyze_form', { surface: w.toLowerCase(), known_lemmas: {} }); } catch { /* unknown word */ }
     const r = readings.find(x => tree.has(x.lemma)) || readings[0];
-    const slug = (legacy && headwords.get(r?.lemma)) || r?.lemma;
+    const slug = r?.lemma;
     const pos = { adjective: 'adj', adverb: 'adv' }[r?.pos] || r?.pos;
     // No dictionary shards here: never invent an attested path for a derived word.
     const entry = r && (await wasm.call('lib_word', { word: slug, etymons: [] }))
@@ -116,19 +99,8 @@ export async function buildRuthenianBundle(wasm, { script = 'Latin' } = {}) {
   const blocks = {};
   const cloth = [];
   for (const [key, src] of Object.entries(SITE_SOURCES)) {
-    const [original] = await wasm.call('write', { source: src });
-    // The library annotates plurals after the noun. Keep the AST realization
-    // whenever a word is missing or the solver would change the translation.
-    const source = key === 'home.rooms.h' && '(zzitj (kniga mn) (v (dom sjej)))';
-    const solved = source && await wasm.call('lib_write', { source });
-    const match = solved && !solved.unknown.length && !solved.clashes.length && solved.text === original;
-    const latin = match ? solved.text : original;
-    blocks[key] = await glossTokens(wasm, latin, match ? solved.tree : src, script, !match);
-    if (match) for (const token of blocks[key]) {
-      if (!token.lemma) continue;
-      const reasons = solved.why.filter(r => r.node === token.lemma).map(r => r.because);
-      if (reasons.length) token.gloss += ` · ${[...new Set(reasons)].join('; ')}`;
-    }
+    const [latin] = await wasm.call('write', { source: src });
+    blocks[key] = await glossTokens(wasm, latin, src, script);
     cloth.push(sewable(await cyr(wasm, latin)));
   }
   const verses = (await readerTexts(wasm)).flatMap(t => t.verses.map(v => sewable(v.cyrillic)));
@@ -136,7 +108,7 @@ export async function buildRuthenianBundle(wasm, { script = 'Latin' } = {}) {
     lang: script === 'Cyrillic' ? 'qru-cyrl' : 'qru',
     label: script === 'Cyrillic' ? 'Русински' : 'Rusinskyj',
     blocks,
-    prayers: [verses.slice(0, 5), cloth.slice(0, 4), cloth.slice(4, 8)].filter(c => c.length),
+    prayers: [verses.slice(0, 5), cloth].filter(c => c.length),
   };
 }
 
