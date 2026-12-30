@@ -1,126 +1,124 @@
-// The bead engine. Three closed curves assembled from shaded vectorballs.
-const TAU = Math.PI * 2;
-const { sin, cos } = Math;
-const METALS = [
-  ['#ffffed', '#fff0ae', '#d28a26', '#46150a', '#ffca6e'],
-  ['#fff8dd', '#ff8752', '#b11306', '#330409', '#ff4425'],
-  ['#ffffff', '#eee9d4', '#988e85', '#201014', '#bbaea5'],
-];
+// The pixel leaf. Every drawing has its own stream so resizing never rerolls the page.
+import { stream } from './needlework/seed.js';
+import { wordmark } from './needlework/wordmark.js';
+import { border } from './needlework/borders.js';
+import { bookmark } from './needlework/bookmark.js';
+import { weaveTowel } from './needlework/towel.js';
 
-function bead(colors) {
-  const tile = document.createElement('canvas');
-  tile.width = tile.height = 96;
-  const p = tile.getContext('2d');
-  const g = p.createRadialGradient(32, 25, 1, 47, 48, 47);
-  colors.forEach((color, i) => g.addColorStop([0, .17, .47, .82, 1][i], color));
-  p.fillStyle = g;
-  p.beginPath();
-  p.arc(48, 48, 47, 0, TAU);
-  p.fill();
-  p.fillStyle = '#fff';
-  p.beginPath();
-  p.ellipse(29, 24, 11, 6, -.65, 0, TAU);
-  p.fill();
-  return tile;
-}
-
-function ring(ctx, t) {
-  ctx.save();
-  ctx.rotate(-t * .054);
-  ctx.strokeStyle = '#dda555';
-  ctx.lineWidth = 2;
-  for (const radius of [452, 458, 538]) {
-    ctx.beginPath();
-    ctx.arc(0, 0, radius, 0, TAU);
-    ctx.stroke();
-  }
-  for (let i = 0; i < 180; i++) {
-    ctx.rotate(TAU / 180);
-    ctx.fillStyle = i % 15 ? '#d9a04a' : '#ff5427';
-    ctx.fillRect(-1, 539, 3, i % 5 ? 5 : 15);
-  }
-  ctx.fillStyle = '#ffe1a0';
-  ctx.font = 'bold 26px monospace';
-  ctx.textAlign = 'center';
-  const text = 'GOLD   +   SILVER   +   COPPER   +   '.repeat(3);
-  for (const ch of text) {
-    ctx.fillText(ch, 0, -488);
-    ctx.rotate(TAU / text.length);
-  }
-  ctx.restore();
-}
-
-export function startIntro(root) {
-  const ctx = root.querySelector('canvas').getContext('2d');
-  const buttons = [...root.querySelectorAll('.cabinet button:not(#spin)')];
-  const spin = root.querySelector('#spin');
-  const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const sprites = METALS.map(bead);
-  let type = 0, t = .4, tilt = 0, aim = 0, playing = !calm.matches, last = 0, frame;
-  let beads = [];
-  ctx.translate(560, 560);
-
-  function draw() {
-    ctx.clearRect(-560, -560, 1120, 1120);
-    ring(ctx, t);
-    const angle = .35 * sin(t * .62) + tilt, roll = t * .21 - .32;
-    const petals = [3, 5, 8][type], rose = type === 2;
-    for (let i = 0; i < beads.length; i++) {
-      const u = i * TAU / beads.length, wave = u * petals + t * .47;
-      const phi = u * (rose ? 1 : 2) + roll;
-      const radius = (rose ? 210 : 240) + (rose ? 143 : 114) * cos(wave);
-      const x = radius * cos(phi), y = radius * sin(phi), z = 144 * sin(wave);
-      const depth = z * cos(angle) + y * sin(angle), k = 1800 / (1800 - depth);
-      const b = beads[i];
-      b.x = x * k;
-      b.y = (y * cos(angle) - z * sin(angle)) * k;
-      b.z = depth;
-      b.r = [39, 29, 23][type] * k;
-      b.metal = i % 16 === 0 ? 2 : i % 16 < 5 ? 1 : 0;
-    }
-    beads.sort((a, b) => a.z - b.z);
-    for (const { x, y, r, z, metal } of beads) {
-      ctx.drawImage(sprites[metal], x - r, y - r, r * 2, r * 2);
-      if (z < 0) {
-        ctx.fillStyle = `rgba(28,4,0,${Math.min(.64, -z / 380)})`;
-        ctx.beginPath();
-        ctx.arc(x, y, r * .98, 0, TAU);
-        ctx.fill();
+function twill(seed) {
+  const random = stream(seed ^ 0x17d4);
+  const cloth = document.createElement('canvas');
+  cloth.width = cloth.height = 96;
+  const pen = cloth.getContext('2d');
+  const step = 2 + Math.floor(random() * 3);
+  const repeat = [4, 6, 8, 12][Math.floor(random() * 4)];
+  const slant = random() < .5 ? 1 : -1;
+  const herringbone = random() < .4;
+  const light = ['#0f0d0c', '#100f0d', '#0c0b0a'][Math.floor(random() * 3)];
+  pen.fillStyle = '#050404';
+  pen.fillRect(0, 0, 96, 96);
+  for (let j = 0; j * step < 96; j++) {
+    for (let i = 0; i * step < 96; i++) {
+      const warp = herringbone ? Math.abs(i % 8 - 4) : i;
+      const face = (warp + slant * j) % repeat === 0;
+      pen.fillStyle = face ? light : random() < .3 ? '#080706' : '#060505';
+      pen.fillRect(i * step, j * step, step, step);
+      if (face) {
+        pen.fillStyle = '#191512';
+        pen.fillRect(i * step, j * step, 1, 1);
       }
     }
   }
-  function loop(now) {
-    if (now - last >= 24) {
-      t += Math.min(60, now - last) * .001;
-      last = now;
-      tilt += (aim - tilt) * .06;
-      draw();
+  return `url(${cloth.toDataURL()})`;
+}
+
+function taper(ctx, random) {
+  const wax = ['#ebc575', '#dbaf66', '#ecd6a0', '#d79551'][Math.floor(random() * 4)];
+  const height = 15 + Math.floor(random() * 5);
+  const drips = [2 + Math.floor(random()*6), 3 + Math.floor(random()*7)];
+  const interval = 150 + Math.floor(random() * 120);
+  const phase = Math.floor(random() * 8);
+  function ink(x, y, w, h, color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
+  }
+  const y = 28 - height;
+  ink(5, y, 3, height, '#ab7136');
+  ink(5, y, 2, height, wax);
+  ink(5, y, 1, height - 3, '#fff1c9');
+  ink(4, y + 1, 1, drips[0], wax);
+  ink(8, y + 1, 1, drips[1], '#b9783b');
+  ink(2, 28, 9, 1, '#f4d58a');
+  ink(3, 29, 7, 1, '#945f39');
+  ink(5, 30, 3, 3, '#c88f49');
+  ink(4, 32, 5, 1, '#cf944e');
+  ink(1, 34, 11, 1, '#805431');
+  return time => {
+    const lean = [0,0,1,0,-1,0,0,1][(phase + Math.floor(time / interval)) % 8];
+    ctx.clearRect(0, 0, 13, y);
+    ink(6, y - 4, 1, 4, '#8c5935');
+    ink(6 + lean, y - (lean ? 8 : 9), 1, 4, '#d98338');
+    ink(5, y - 6, 3, 4, '#efaf48');
+    ink(4, y - 5, 5, 2, '#dc863e');
+    ink(6, y - 6, 1, 3, '#fff7cd');
+  };
+}
+
+function trefoil(ctx, random) {
+  const phase = random() * Math.PI * 2, direction = random() < .5 ? 1 : -1;
+  const width = 4 + random() * 2.4, speed = .0007 + random() * .0004;
+  return time => {
+    ctx.clearRect(0, 0, 40, 40);
+    for (let i = 0; i < 240; i++) {
+      const u = 2 * Math.PI * i / 240;
+      const a = 2 * u + phase + direction * time * .00025;
+      const twist = 3 * u + time * speed;
+      const r = 11 + width * Math.cos(twist);
+      ctx.fillStyle = Math.sin(twist) > 0 ? '#e8e2d2' : '#dcba67';
+      ctx.fillRect(Math.round(19.5 + r * Math.cos(a)), Math.round(19.5 + r * Math.sin(a)), 1, 1);
     }
-    frame = requestAnimationFrame(loop);
+  };
+}
+
+export function startIntro(root) {
+  const params = new URLSearchParams(location.search);
+  const seed = /^\d+$/.test(params.get('seed')) ? Number(params.get('seed')) >>> 0 : crypto.getRandomValues(new Uint32Array(1))[0];
+  const family = /^(?:[1-9]|10)$/.test(params.get('trim')) ? Number(params.get('trim')) : 1 + Math.floor(stream(seed)() * 10);
+  const canvas = selector => root.querySelector(selector);
+  const trim = canvas('.trim canvas');
+  const towel = canvas('.towel');
+  const paired = matchMedia('(min-width: 901px)');
+  const weave = () => weaveTowel(towel, seed, paired.matches);
+  paired.addEventListener('change', weave);
+  weave();
+  wordmark(canvas('.mark').getContext('2d'));
+  bookmark(canvas('.cloth').getContext('2d'), seed);
+  root.style.setProperty('--twill', twill(seed));
+  root.dataset.trim = family;
+  root.dataset.seed = seed;
+  canvas('.knot').href = `?seed=${seed}&trim=${family}`;
+  const resize = new ResizeObserver(() => {
+    if (trim.clientWidth && trim.clientHeight) border(trim, seed, family);
+  });
+  resize.observe(trim);
+
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const random = stream(seed ^ 0x12e5);
+  const draw = [...root.querySelectorAll('.candle')].map(el => taper(el.getContext('2d'), random));
+  draw.push(trefoil(canvas('.knot canvas').getContext('2d'), random));
+  let timer;
+  function paint() {
+    const time = calm.matches ? 0 : performance.now();
+    for (const frame of draw) frame(time);
   }
   function sync() {
-    cancelAnimationFrame(frame);
-    spin.textContent = playing ? 'Hold' : 'Spin';
-    if (playing && !root.hidden && !document.hidden && !document.body.classList.contains('watching')) {
-      frame = requestAnimationFrame(loop);
-    }
+    clearInterval(timer);
+    if (root.hidden || document.hidden) return;
+    paint();
+    if (!calm.matches) timer = setInterval(paint, 90);
   }
-  function select(n) {
-    type = n;
-    beads = Array.from({ length: [192, 320, 512][n] }, () => ({}));
-    root.querySelector('.count').textContent = `${beads.length} beads`;
-    buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(i === type)));
-    draw();
-  }
-  buttons.forEach((button, i) => button.onclick = () => select(i));
-  spin.onclick = () => { playing = !playing; sync(); };
-  root.onpointermove = e => { aim = (e.clientX / innerWidth - .5) * 1.6; };
-  root.onpointerleave = () => { aim = 0; };
-  calm.onchange = () => { playing = !calm.matches; sync(); };
-  const observer = new MutationObserver(sync);
-  observer.observe(root, { attributeFilter: ['hidden'] });
-  observer.observe(document.body, { attributeFilter: ['class'] });
+  new MutationObserver(sync).observe(root, {attributeFilter: ['hidden']});
   document.addEventListener('visibilitychange', sync);
-  select(0);
+  calm.addEventListener('change', sync);
   sync();
 }

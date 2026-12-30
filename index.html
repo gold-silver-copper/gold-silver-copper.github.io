@@ -11,19 +11,11 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <link rel="stylesheet" href="./site.css?v=19" />
+    <link rel="stylesheet" href="./site.css?v=20" />
     <title>MOGY.LA – gold silver copper</title>
   </head>
   <body>
     <canvas id="fx" aria-hidden="true"></canvas>
-    <nav id="apps" aria-label="Projects">
-      <a href="./lantern/">Lantern</a>
-      <a href="./gunfight/">Gunfight</a>
-      <a href="./chinarl/">ChinaRL</a>
-      <a href="./szczja/app/index.html" aria-label="szczja, scripted demo, no model or key" title="Scripted demo. No model or key. Chats reset on reload. Do not enter private information.">szczja</a>
-      <a href="./ruthenian/">Ruthenian</a>
-      <a href="#archive" data-tab="archive">Archive</a>
-    </nav>
     <header>
       <h1 class="logo" aria-label="MOGY.LA">
         <span>M</span><span>O</span><span>G</span><span>Y</span><span class="dot">.</span><span>L</span><span>A</span>
@@ -34,6 +26,8 @@
       </p>
       <nav aria-label="Sections">
         <a href="#home" data-tab="home">☦ Home</a>
+        <a href="#archive" data-tab="archive">Archive</a>
+        <a href="./ruthenian/">Ruthenian</a>
         <a href="#grift" data-tab="grift">Grift</a>
         <a href="#linguistics" data-tab="linguistics">Linguistics</a>
         <a href="#ratatui" data-tab="ratatui">Ratatui</a>
@@ -46,16 +40,32 @@
     <main>
       <!-- ─────────────────────────────── HOME ─────────────────────────────── -->
       <section id="home" aria-label="MOGY.LA">
-        <div class="orbit">
-          <canvas width="1120" height="1120" aria-hidden="true"></canvas>
-          <span class="rim">Bead engine</span><span class="rim count"></span>
-          <h1>MOGY<span>.</span>LA</h1>
+        <div class="trim" aria-hidden="true"><canvas></canvas></div>
+        <nav id="apps" aria-label="Projects">
+          <a href="./lantern/">Lantern</a>
+          <a href="./gunfight/">Gunfight</a>
+          <a href="./chinarl/">ChinaRL</a>
+          <a href="./szczja/app/index.html" aria-label="szczja, scripted demo, no model or key" title="Scripted demo. No model or key. Chats reset on reload. Do not enter private information.">szczja</a>
+          <a href="./ruthenian/">Ruthenian</a>
+        </nav>
+        <canvas class="towel" aria-hidden="true"></canvas>
+        <div class="name">
+          <h1 aria-label="MOGY.LA"><canvas class="mark" width="96" height="19" aria-hidden="true"></canvas></h1>
+          <div class="author"><span>Gold</span> · Silver · <span>Copper</span></div>
+          <nav class="apart" aria-label="More pages">
+            <a href="./embroidery.html">Embroidery</a>
+            <a href="./lab.html">Lab</a>
+            <a href="#archive">Archive</a>
+          </nav>
         </div>
-        <div class="cabinet" role="group" aria-label="Knot and rotation">
-          <button type="button">Trefoil</button>
-          <button type="button">Star</button>
-          <button type="button">Rose</button>
-          <button type="button" id="spin">Hold</button>
+        <canvas class="cloth" width="59" height="310" role="img" aria-label="Embroidered cross over Adam’s skull and crossed bones"></canvas>
+        <div class="signature">
+          <div class="vigil">
+            <canvas class="candle" width="13" height="35" aria-hidden="true"></canvas>
+            <a class="knot" aria-label="Link to this pattern" title="Link to this pattern"><canvas width="40" height="40" aria-hidden="true"></canvas></a>
+            <canvas class="candle" width="13" height="35" aria-hidden="true"></canvas>
+          </div>
+          <div class="profiles"><a href="https://github.com/gold-silver-copper">GitHub</a></div>
         </div>
       </section>
 
@@ -330,7 +340,7 @@ for c in Noun::new("бокр").candidates((Case::Accusative, Number::Singular)) 
       </section>
     </main>
 
-    <script type="module" src="./site.js?v=19-943cad7fef93"></script>
+    <script type="module" src="./site.js?v=20-943cad7fef93"></script>
     <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "e03b6c9b26564ab9a089e95917e39c04"}'></script>
   </body>
 </html>
