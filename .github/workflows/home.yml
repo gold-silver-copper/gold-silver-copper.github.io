@@ -24,3 +24,19 @@ jobs:
         with:
           name: homepage
           path: captures/
+  engines:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm install --no-save --ignore-scripts playwright-core@1.56.1
+      - run: npx playwright-core install --with-deps webkit firefox
+      - run: |
+          python3 -m http.server 8000 --bind 127.0.0.1 >/dev/null 2>&1 &
+          sleep 1
+          node scripts/check-engines.mjs
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: engines
+          path: captures/
