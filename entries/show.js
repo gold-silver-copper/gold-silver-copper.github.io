@@ -1,33 +1,29 @@
-import { startCloth } from '../cloth.js';
-
-const id = n => String((n + 9) % 10 + 1).padStart(2, '0');
-const params = new URLSearchParams(location.search);
-if (location.protocol === 'file:' && !params.has('view')) {
-  const url = new URL(location.href);
-  url.searchParams.set('view', 'canvas');
-  location.replace(url.href);
-}
-const index = Math.max(1, Math.min(10, parseInt(params.get('demo'), 10) || 1));
-const change = n => {
-  const url = new URL(location.href);
-  url.searchParams.set('demo', id(n));
-  return url.href;
-};
-const controls = document.querySelector('#switch');
-for (const direction of [-1, 1]) {
-  const link = document.createElement('a');
-  link.href = change(index + direction);
-  link.ariaLabel = direction === -1 ? 'Previous design' : 'Next design';
-  link.textContent = direction === -1 ? '◀' : '▶';
-  controls.append(link);
-  if (direction === -1) controls.append(`${id(index)} / 10`);
-}
-document.title = `MOGY.LA · ${id(index)}`;
-const root = document.querySelector('main');
-const { mount } = await import(`./${id(index)}.js`);
-await mount(root);
+// Keep one live piece of cloth behind all ten designs. Only the foreground changes.
+const packed = window.review;
+const moduleURL = code => URL.createObjectURL(new Blob([code], {type:'text/javascript'}));
+const { startCloth } = await import(packed ? moduleURL(packed.cloth) : '../cloth.js');
 startCloth();
-if (location.protocol === 'file:') {
-  for (const a of root.querySelectorAll('a[href^="./"]')) a.href = new URL(a.getAttribute('href'), 'https://mogy.la/');
+const id = n => String((n + 9) % 10 + 1).padStart(2, '0');
+const stage = document.querySelector('#stage');
+const [prev, next] = document.querySelectorAll('#switch a');
+const style = packed ? `<style>${packed.css}</style>` : '<link rel="stylesheet" href="./site.css">';
+const urls = new Map();
+function change() {
+  const index = Math.max(1, Math.min(10, parseInt(location.hash.slice(1), 10) || 1));
+  const name = id(index);
+  prev.href = '#' + id(index - 1);
+  next.href = '#' + id(index + 1);
+  document.querySelector('#switch span').textContent = `${name} / 10`;
+  document.title = `MOGY.LA · II · ${name}`;
+  if (!urls.has(name)) urls.set(name, packed ? moduleURL(packed.entries[name]) : `./round2/${name}.js`);
+  stage.srcdoc = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+    <base target="_top" ${packed ? 'href="https://mogy.la/"' : ''}>${style}
+    <style>html,body{background:transparent!important}body{padding:0}</style></head>
+    <body><main></main><script type="module">
+    import { mount } from '${urls.get(name)}';
+    await mount(document.querySelector('main'));
+    document.body.dataset.ready = '${name}';
+    <\/script></body></html>`;
 }
-document.body.dataset.ready = 'true';
+addEventListener('hashchange', change);
+change();
