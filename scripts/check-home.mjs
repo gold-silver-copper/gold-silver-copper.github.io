@@ -47,7 +47,7 @@ try {
   const phone = await browser.newPage({isMobile:true,hasTouch:true,deviceScaleFactor:2,reducedMotion:'reduce'});
   phone.on('pageerror', error => errors.push(error.message));
   await phone.route('https://**', route => route.abort());
-  const sizes = [[320,568], [360,640], [390,844], [430,932], [768,1024], [568,320], [844,390]];
+  const sizes = [[320,568], [360,640], [390,844], [430,932], [768,1024], [820,1180], [568,320], [844,390]];
   for (const [width,height] of sizes) {
     await phone.setViewportSize({width,height});
     await phone.goto(`${base}?trim=1&seed=1995`);

@@ -358,7 +358,7 @@ body:has(#home:not([hidden])) {
   & .profiles a { padding: 8px; letter-spacing: .05em; text-decoration-color: var(--clay); text-underline-offset: 6px; }
 }
 
-/* Fit the two ends of the rushnyk around a centred bookmark on portrait screens. */
+/* Leave the screen cutouts and the outer stitches clear of every touch target. */
 @media (max-width: 900px), (max-height: 540px), (pointer: coarse) {
   #home:not([hidden]) {
     --edge: clamp(26px, 6vw, 48px);
@@ -379,6 +379,7 @@ body:has(#home:not([hidden])) {
   #cloth-help { padding: 6px 8px; font-size: 11px; line-height: 1.7; }
   #cloth-inspect :is(.insp-dst, .insp-replay, .insp-x) { min-height: 40px; min-width: 40px; }
 }
+/* Centre the bookmark under the folds, with a taper under each end. */
 @media (max-width: 900px) and (orientation: portrait), (max-width: 559px) {
   #home:not([hidden]) {
     grid-template: repeat(4, auto) / repeat(2, minmax(0,1fr));
@@ -393,7 +394,7 @@ body:has(#home:not([hidden])) {
       justify-self: center; text-align: center;
     }
     & .cloth, & .towel { grid-area: 3 / 1 / 4 / -1; align-self: start; }
-    & .towel { width: min(100%, 604px); }
+    & .towel { width: min(100%, 604px, 72svh); }
     & .cloth {
       width: clamp(44px, min(19vw, 16svh - 58px), 112px);
       margin-top: min(13%, 80px); padding: 0;
@@ -418,10 +419,17 @@ body:has(#home:not([hidden])) {
     & nav a { padding-inline: clamp(4px, 1vw, 10px); font-size: clamp(11px, 1.6vw, 14px); }
     & .towel { width: min(68vw, 67svh); }
     & .cloth { width: clamp(36px, 16svh - 22px, 94px); padding-top: min(9vw, 9svh); }
-    & .name, & .signature { margin-top: 17svh; }
+    & .name, & .signature { width: 92%; max-width: 360px; margin-top: 17svh; }
     & .author { font-size: 11px; letter-spacing: .02em; }
     & .candle { width: 19px; height: auto; }
     & .knot canvas { width: 40px; height: 40px; }
     & .profiles { margin-top: 2px; }
   }
+}
+@media (min-width: 660px) and (max-width: 900px) and (orientation: portrait) {
+  #home:not([hidden]) #apps { width: min(100%, 650px); grid-template-columns: repeat(6, auto); }
+}
+/* Nearest-neighbour downsampling drops whole stitch rows on 1× screens. */
+@media (max-width: 699px) and (max-resolution: 1.5dppx), (max-height: 450px) and (max-resolution: 2dppx) {
+  #home .towel { image-rendering: auto; filter: brightness(1.4); }
 }
