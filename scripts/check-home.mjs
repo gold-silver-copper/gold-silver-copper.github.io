@@ -44,6 +44,36 @@ try {
     assert.equal(await home.locator('.candle:visible').count(),2);
     assert.ok(await home.locator('.profiles a[href="https://github.com/gold-silver-copper"]').isVisible());
   }
+  const phone = await browser.newPage({isMobile:true,hasTouch:true,deviceScaleFactor:2,reducedMotion:'reduce'});
+  phone.on('pageerror', error => errors.push(error.message));
+  await phone.route('https://**', route => route.abort());
+  const sizes = [[320,568], [360,640], [390,844], [430,932], [768,1024], [568,320], [844,390]];
+  for (const [width,height] of sizes) {
+    await phone.setViewportSize({width,height});
+    await phone.goto(`${base}?trim=1&seed=1995`);
+    await phone.locator('#home[data-trim]').waitFor();
+    await phone.evaluate(() => document.fonts.ready);
+    await phone.screenshot({path:`captures/touch-${width}.png`, fullPage:true});
+    const issues = await phone.evaluate(() => {
+      const report = [];
+      const area = el => el.getBoundingClientRect();
+      for (const a of document.querySelectorAll('#home a')) {
+        const b = area(a);
+        if (b.width < 44 || b.height < 44 || !a.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))) report.push(a.textContent||a.title);
+      }
+      for (const el of document.querySelectorAll('#home .cloth, #home .towel')) {
+        const b = area(el);
+        if (Math.abs(b.x+b.width/2-innerWidth/2)>1) report.push(el.className);
+      }
+      if (document.documentElement.scrollWidth>innerWidth || document.documentElement.scrollHeight>innerHeight+1) report.push('overflow');
+      return report;
+    });
+    console.log('Touch layout:',width,height,issues);
+    errors.push(...issues.map(issue=>`${width}x${height}: ${issue}`));
+  }
+  await phone.locator('#home .knot').tap();
+  await phone.waitForURL('**/?seed=1995&trim=1');
+  await phone.close();
   const first = await collect();
   await open(`${offline}?seed=1995&trim=1`);
   assert.ok(JSON.stringify(first) === JSON.stringify(await collect()),'preview matches served pixels');
@@ -64,7 +94,7 @@ try {
     for (let i=0;i<256;i++) {
       const seed=i*76543;
       bookmark(ribbon.getContext('2d'),seed);
-      weaveTowel(towel,seed,true);
+      weaveTowel(towel,seed);
       bookmarks.add(ribbon.toDataURL()); towels.add(towel.toDataURL());
       if(i<40)for(let j=0;j<10;j++){
         border(trim,seed,j+1);

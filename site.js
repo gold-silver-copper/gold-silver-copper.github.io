@@ -2,7 +2,7 @@
 // audio + sewing Foley. The embroidered cloth behind them is cloth.js.
 // The Ruthenian tab is a site of its own, Slovnik, at ./ruthenian/.
 
-import { startIntro } from './intro.js?v=2';
+import { startIntro } from './intro.js?v=3';
 import { startIson } from './ison.js';
 
 const TABS = ['home', 'grift', 'linguistics', 'ratatui'];

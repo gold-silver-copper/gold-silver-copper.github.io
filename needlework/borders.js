@@ -326,7 +326,9 @@ const patterns = [
 /** Draw the selected round-four trim (1–10) at the canvas's current CSS size. */
 export function border(canvas, seed, family) {
   const [work, depth, device, pitches] = patterns[family - 1] ?? patterns[0];
-  const scale = depth === 7 ? (canvas.clientWidth < 600 ? 3 : 4) : 2;
+  // Use a finer border on phones so the outer stitches don't crowd the controls.
+  const compact = Math.min(canvas.clientWidth, canvas.clientHeight) < 600;
+  const scale = (depth === 7 ? 2 : 1) * (compact ? 1 : 2);
   const w = Math.ceil(canvas.clientWidth / scale), h = Math.ceil(canvas.clientHeight / scale);
   canvas.width = w; canvas.height = h;
   if (Math.min(w, h) < 2 * depth) return;
