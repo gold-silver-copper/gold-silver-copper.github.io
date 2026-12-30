@@ -25,11 +25,12 @@ jobs:
           name: homepage
           path: captures/
   engines:
-    runs-on: ubuntu-latest
+    # The newest that WebKit is built for.
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v7
-      - run: npm install --no-save --ignore-scripts playwright-core@1.56.1
+      - run: npm install --no-save --ignore-scripts playwright-core@1.66.1
       - run: npx playwright-core install --with-deps webkit firefox
       - run: |
           python3 -m http.server 8000 --bind 127.0.0.1 >/dev/null 2>&1 &
