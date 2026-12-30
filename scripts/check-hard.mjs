@@ -23,9 +23,10 @@ try {
     await page.waitForTimeout(500);
     const file = `captures/hard-${how.replaceAll(' ', '-')}.png`;
     await page.screenshot({ path: file });
-    // An empty heading is a picture of some 350 bytes.
+    // The heading is a picture of 959 bytes with the name in it, and of 355 without.
     const mark = (await page.locator('#home h1').screenshot()).length;
-    if (mark < 1000) wrong.push(`${how}: the name is not seen (${mark})`);
+    if (mark < 700) wrong.push(`${how}: the name is not seen (${mark})`);
+    if (await page.locator('.taper:visible, .knot:visible').count()) wrong.push(`${how}: a candle or the knot is offered and not drawn`);
     for (const id of ['grift', 'linguistics', 'ratatui']) {
       await page.goto(`${base}#${id}`);
       await page.waitForTimeout(300);

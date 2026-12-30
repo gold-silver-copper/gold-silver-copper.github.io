@@ -376,6 +376,8 @@ html.sewn body:has(#home:not([hidden])), html:not(.sewn) body:not(:has(main > se
   & .author span:last-child { color: var(--clay); }
   & .signature { grid-column: 3; justify-self: start; width: min(100%,340px); text-align: center; }
   & .vigil { display: flex; align-items: center; justify-content: space-around; }
+  /* What only a script draws is not offered before it is drawn. */
+  &:not([data-seed]) :is(.taper, .knot) { visibility: hidden; }
   /* A line under them, as under the small links, for they too can be touched. */
   & .taper {
     min-width: 44px; padding: 4px 4px 3px; border: 0; border-bottom: 2px solid var(--clay); background: none; cursor: pointer;
