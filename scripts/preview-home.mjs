@@ -10,7 +10,8 @@ const { outputFiles } = await build({
 const asset = name => outputFiles.find(file => file.path.endsWith(`/${name}`)).text;
 const style = `<style>${asset('site.css')}</style>`;
 const script = js => `<script type="module">${js.replaceAll(/<\/script/gi,'<\\/script')}</script>`;
-const online = html => html.replaceAll(/href="\.\/(lantern|chinarl|gunfight|ruthenian|szczja)\//g, 'href="https://mogy.la/$1/');
+const online = html => html.replaceAll(/href="\.\/(lantern|chinarl|gunfight|ruthenian|szczja)\//g, 'href="https://mogy.la/$1/')
+  .replaceAll(/href="#(grift|linguistics|ratatui)"/g, 'href="https://mogy.la/#$1"');
 const index = await read('index.html');
 const head = index.slice(0,index.indexOf('<body>')).replace(/<link[^>]+>/g,'').replace('</head>',`${style}</head>`);
 const home = index.slice(index.indexOf('<section id="home"'),index.indexOf('</section>') + '</section>'.length);

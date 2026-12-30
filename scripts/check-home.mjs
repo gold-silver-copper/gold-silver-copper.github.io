@@ -145,11 +145,27 @@ try {
   for (const name of ['lantern','gunfight','chinarl','szczja','ruthenian','embroidery']) {
     await lively.locator(`#apps a.lit[data-sign="${name}"]`).waitFor();
     await lively.waitForTimeout(1200);
+    // The sign itself, as another towel of the same seed and size has it.
+    assert.ok(await lively.evaluate(async name => {
+      const { weaveTowel } = await import('./needlework/towel.js?v=3');
+      const mine = document.querySelector('.towel'), other = document.createElement('canvas'), loom = weaveTowel(other, 1995);
+      loom.size(mine.width / 151); loom.sew(name, true);
+      return mine.toDataURL() === other.toDataURL();
+    }, name), `${name} is sewn whole on the tour`);
     await lively.screenshot({path:`captures/tour-${name}.png`});
   }
   await lively.locator('#apps:not(:has(.lit))').waitFor();
   await lively.waitForTimeout(1500);
   assert.ok(await rest() === before,'the tour ends as it began');
+  // Its own turning: a touch of the towel, then motion no longer welcome in the midst of the sewing.
+  await lively.locator('.towel').tap({ position: { x: 24, y: 24 } });
+  await lively.locator('#apps a.lit[data-sign="lantern"]').waitFor();
+  await lively.waitForTimeout(200);
+  await lively.emulateMedia({ reducedMotion: 'reduce' });
+  await lively.waitForTimeout(200);
+  const halted = await rest();
+  await lively.waitForTimeout(500);
+  assert.ok(halted !== before && await rest() === halted,'stilled at once, and whole');
   await lively.close();
   for (const [width,height] of [[360,640],[1280,800]]) {
     await page.setViewportSize({width,height});

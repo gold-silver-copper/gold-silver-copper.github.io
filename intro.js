@@ -3,7 +3,7 @@ import { stream } from './needlework/seed.js';
 import { twill } from './needlework/twill.js';
 import { wordmark } from './needlework/wordmark.js';
 import { border } from './needlework/borders.js?v=2';
-import { bookmark } from './needlework/bookmark.js';
+import { bookmark } from './needlework/bookmark.js?v=2';
 import { weaveTowel, WIDE } from './needlework/towel.js?v=3';
 
 function taper(ctx, random) {
@@ -61,29 +61,41 @@ function trefoil(ctx, random) {
  */
 function startSigns(root, sew, calm) {
   const names = [...root.querySelectorAll('#apps a')], WAIT = 3200, HOLD = 3800;
-  let timer, touring = false, turn = 0;
-  const light = (name) => { for (const a of names) a.classList.toggle('lit', a === name); };
-  const show = (name) => sew(name?.dataset.sign, calm.matches);
+  /** Which sign is on the towel, none for the flowers; and the name a mouse is over. */
+  let at = -1, pointed = null, touring = false, timer;
   const later = (f, ms) => { clearTimeout(timer); timer = setTimeout(f, ms); };
-  const stop = () => { clearTimeout(timer); touring = false; light(); };
+  const show = (i, lit = false) => {
+    at = i;
+    names.forEach((a, k) => a.classList.toggle('lit', lit && k === i));
+    sew(names[i]?.dataset.sign, calm.matches);
+  };
+  /** The one that is asked for, if any is. */
+  const held = () => names.indexOf(pointed ?? names.find((a) => a.matches(':focus-visible')));
+  const rest = () => { clearTimeout(timer); touring = false; show(held()); };
+  const hold = (i, lit) => { clearTimeout(timer); touring = false; show(i, lit); };
   const tour = () => {
     if (root.hidden || document.hidden) { later(tour, WAIT); return; }
-    const name = names[turn++];
-    light(name); show(name);
-    if (name) later(tour, HOLD); else { touring = false; turn = 0; }
+    if (at + 1 === names.length) { rest(); return; }
+    show(at + 1, true);
+    later(tour, HOLD);
   };
-  const held = () => names.find((a) => a === document.activeElement && a.matches(':focus-visible')) ?? names.find((a) => a.matches(':hover'));
-  const settle = () => later(() => show(held()), 260);
-  for (const a of names) {
-    a.addEventListener('pointerenter', () => { stop(); show(a); });
-    a.addEventListener('pointerleave', settle);
-    a.addEventListener('focus', () => { if (a.matches(':focus-visible')) { stop(); show(a); } });
-    a.addEventListener('blur', settle);
-  }
-  // A touch of the towel itself turns to the next sign.
-  root.querySelector('.towel').addEventListener('click', () => { stop(); const name = names[turn++ % (names.length + 1)]; if (turn > names.length) turn = 0; light(name); show(name); });
-  addEventListener('keydown', (e) => { if (e.key === 'Escape' && touring) { stop(); show(); } });
-  if (!calm.matches) { touring = true; later(tour, WAIT); }
+  names.forEach((a, i) => {
+    // A touch may leave a hover behind it and never say that it went.
+    a.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch') pointed = a; hold(i); });
+    a.addEventListener('pointerleave', () => { if (pointed === a) pointed = null; later(rest, 260); });
+    a.addEventListener('focus', () => { if (a.matches(':focus-visible')) hold(i); });
+    a.addEventListener('blur', () => later(rest, 260));
+  });
+  // A touch of the towel itself turns to the next sign, and after the last to the flowers.
+  root.querySelector('.towel').addEventListener('click', () => {
+    hold(at + 1 < names.length ? at + 1 : -1, true);
+    later(rest, HOLD * 2);
+  });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && touring) rest(); });
+  addEventListener('pageshow', (e) => { if (e.persisted) { pointed = null; rest(); } });
+  calm.addEventListener('change', () => { if (touring) rest(); else show(at, Boolean(names[at]?.classList.contains('lit'))); });
+  if (held() >= 0) rest();
+  else if (!calm.matches) { touring = true; later(tour, WAIT); }
 }
 
 export function startIntro(root) {
@@ -115,6 +127,9 @@ export function startIntro(root) {
     towel.style.width = `${cell * WIDE / fine}px`;
   };
   addEventListener('resize', count);
+  // Zoom, or a move to another screen, may change its pixels and not the page's size.
+  const watch = () => matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change', () => { count(); watch(); }, { once: true });
+  watch();
   new MutationObserver(count).observe(root, { attributeFilter: ['hidden'] });
   count();
 

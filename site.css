@@ -340,8 +340,8 @@ body:has(#home:not([hidden])) {
     font: 400 14px/1 var(--mono); letter-spacing: 0; text-transform: none;
     color: var(--bone); background: #080706; border: 0;
     box-shadow: 0 -2px var(--hem), 0 2px var(--hem), -2px 0 var(--hem), 2px 0 var(--hem);
-    &:is(:hover, :focus-visible) { --hem: var(--brass); color: var(--black); background: var(--brass); }
     &.lit { --hem: var(--brass); color: var(--brass); }
+    &:is(:hover, :focus-visible) { --hem: var(--brass); color: var(--black); background: var(--brass); }
   }
   & .towel { grid-area: 2 / 1 / 3 / 4; width: 604px; height: auto; justify-self: center; align-self: start; }
   & .cloth { grid-area: 2 / 2; width: clamp(84px,11.6vh,130px); height: auto; padding-top: 80px; align-self: start; }

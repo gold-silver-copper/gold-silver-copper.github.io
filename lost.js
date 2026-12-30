@@ -1,6 +1,6 @@
 // The page for an address that leads nowhere: 404, with Adam's skull and
 // crossed bones for the nought, in a trim of its own on every visit.
-import { SKULL } from './needlework/bookmark.js';
+import { SKULL } from './needlework/bookmark.js?v=2';
 import { border } from './needlework/borders.js?v=2';
 import { twill } from './needlework/twill.js';
 

@@ -303,7 +303,7 @@ export function weaveTowel(canvas, seed) {
   // The needle goes to and fro, a row at a time, and starts from the middle of the towel.
   const path = Array.from({ length: BROAD * DEEP }, (_, i) => { const y = Math.floor(i / BROAD), x = i % BROAD; return y * BROAD + (y % 2 ? x : BROAD - 1 - x); });
   const shown = [woven.slice(), woven.slice()];
-  let work = 0, now;
+  let work = 0, now, busy = false;
   const lay = (end, i, ink, shine) => {
     const x = ends[end] + margin + i % BROAD, y = TOP + Math.floor(i / BROAD);
     laid[y * WIDE + x] = ink;
@@ -313,8 +313,8 @@ export function weaveTowel(canvas, seed) {
   /** The right end is worked as the left one's reflection. */
   const at = (end, k) => (end ? path[k] - path[k] % BROAD + BROAD - 1 - path[k] % BROAD : path[k]);
   const show = (name, still) => {
-    if (name === now) return;
-    now = name;
+    if (name === now && !(still && busy)) return;
+    now = name; busy = !still;
     cancelAnimationFrame(work);
     const goal = signed[name] ?? [woven, woven], all = path.length;
     if (still) {
@@ -336,7 +336,7 @@ export function weaveTowel(canvas, seed) {
         }
       }
       sewn = next;
-      if (sewn < all) work = requestAnimationFrame(step);
+      if (sewn < all) work = requestAnimationFrame(step); else busy = false;
     };
     work = requestAnimationFrame(step);
   };
