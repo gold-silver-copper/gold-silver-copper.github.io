@@ -2,13 +2,18 @@
 // it is the same on both sides, and its bands, hem and fringe share one count.
 
 import { stream } from './seed.js';
+import { signs, DEEP, BROAD } from './signs.js';
 
 const BONE = '#e8e2d2', GOLD = '#dcba67', COPPER = '#c5824f';
 const CELL = 4, HIGH = 50, HALF = 28, END = HALF * 2 + 1, WIDE = 151;
 /** The rows that the flowers have: over them a band, under them the hem. */
 const TOP = 7, FOOT = 34;
 
-/** Two mirrored ends and the folds between them, on a 604 by 200 pixel grid. */
+/**
+ * Two mirrored ends and the folds between them, on a 604 by 200 pixel grid.
+ * Gives `sew(name, still)`: the field of both ends unpicked and sewn again as
+ * that sign, or with no name as it was woven; `still` does it at once.
+ */
 export function weaveTowel(canvas, seed) {
   const random = stream(seed ^ 0xd7aec);
   const chance = (p) => random() < p;
@@ -261,7 +266,8 @@ export function weaveTowel(canvas, seed) {
     pen.fillStyle = ink;
     for (const [a, b] of [[0, 0], [2, 0], [1, 1], [0, 2], [2, 2]]) pen.fillRect(x * CELL + a, y * CELL + b, 1, 1);
   };
-  for (const left of [0, WIDE - END]) cells.forEach((ink, i) => { if (ink) stitch(left + i % END, Math.floor(i / END), ink); });
+  const ends = [0, WIDE - END];
+  for (const left of ends) cells.forEach((ink, i) => { if (ink) stitch(left + i % END, Math.floor(i / END), ink); });
 
   // Folds hang in one curve, closer together or farther apart, each with a stitch of its own.
   const middle = WIDE >> 1, reach = middle - END, sag = whole(4, 6), curve = 0.8 + random() * 0.5;
@@ -277,4 +283,49 @@ export function weaveTowel(canvas, seed) {
       else if (trim === 2 && k % 2 === 0) stitch(middle + s * k, 12 + down, hemmed.c);
     }
   }
+
+  // ---- The loom: the flowers give way to a sign, and come back. ----
+  const margin = (END - BROAD) >> 1, inkOf = { '#': BONE, g: GOLD, c: COPPER };
+  const woven = Array.from({ length: BROAD * DEEP }, (_, i) => cells[(TOP + Math.floor(i / BROAD)) * END + margin + i % BROAD]);
+  const signed = {};
+  for (const [name, pair] of Object.entries(signs)) signed[name] = pair.map((rows) => Array.from(rows.join(''), (c) => inkOf[c] ?? null));
+  // The needle goes to and fro, a row at a time, and starts from the middle of the towel.
+  const path = Array.from({ length: BROAD * DEEP }, (_, i) => { const y = Math.floor(i / BROAD), x = i % BROAD; return y * BROAD + (y % 2 ? x : BROAD - 1 - x); });
+  const shown = [woven.slice(), woven.slice()];
+  let work = 0, now;
+  const lay = (end, i, ink) => {
+    const x = ends[end] + margin + i % BROAD, y = TOP + Math.floor(i / BROAD);
+    pen.clearRect(x * CELL, y * CELL, CELL, CELL);
+    if (ink) stitch(x, y, ink);
+  };
+  /** The right end is worked as the left one's reflection. */
+  const at = (end, k) => (end ? path[k] - path[k] % BROAD + BROAD - 1 - path[k] % BROAD : path[k]);
+  return function sew(name, still) {
+    if (name === now) return;
+    now = name;
+    cancelAnimationFrame(work);
+    const goal = signed[name] ?? [woven, woven], all = path.length;
+    if (still) {
+      for (const end of [0, 1]) goal[end].forEach((ink, i) => lay(end, i, shown[end][i] = ink));
+      return;
+    }
+    // Two rows are unpicked ahead of the needle, and what it has just sewn still shines.
+    const bare = BROAD * 2, fresh = BROAD >> 1;
+    let begun, sewn = 0;
+    const step = (time) => {
+      begun ??= time;
+      const next = Math.min(all, Math.round((time - begun) / 850 * all));
+      for (const end of [0, 1]) {
+        for (let k = sewn; k < Math.min(all, next + bare); k++) { const i = at(end, k); if (shown[end][i]) { shown[end][i] = null; lay(end, i, null); } }
+        for (let k = Math.max(0, sewn - fresh); k < next; k++) {
+          const i = at(end, k), ink = goal[end][i];
+          shown[end][i] = ink;
+          if (ink) lay(end, i, k >= next - fresh && next < all ? '#fff7cd' : ink);
+        }
+      }
+      sewn = next;
+      if (sewn < all) work = requestAnimationFrame(step);
+    };
+    work = requestAnimationFrame(step);
+  };
 }

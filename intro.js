@@ -1,36 +1,10 @@
 // The pixel leaf. Every drawing has its own stream so resizing never rerolls the page.
 import { stream } from './needlework/seed.js';
+import { twill } from './needlework/twill.js';
 import { wordmark } from './needlework/wordmark.js';
 import { border } from './needlework/borders.js?v=2';
 import { bookmark } from './needlework/bookmark.js';
-import { weaveTowel } from './needlework/towel.js?v=2';
-
-function twill(seed) {
-  const random = stream(seed ^ 0x17d4);
-  const cloth = document.createElement('canvas');
-  cloth.width = cloth.height = 96;
-  const pen = cloth.getContext('2d');
-  const step = 2 + Math.floor(random() * 3);
-  const repeat = [4, 6, 8, 12][Math.floor(random() * 4)];
-  const slant = random() < .5 ? 1 : -1;
-  const herringbone = random() < .4;
-  const light = ['#0f0d0c', '#100f0d', '#0c0b0a'][Math.floor(random() * 3)];
-  pen.fillStyle = '#050404';
-  pen.fillRect(0, 0, 96, 96);
-  for (let j = 0; j * step < 96; j++) {
-    for (let i = 0; i * step < 96; i++) {
-      const warp = herringbone ? Math.abs(i % 8 - 4) : i;
-      const face = (warp + slant * j) % repeat === 0;
-      pen.fillStyle = face ? light : random() < .3 ? '#080706' : '#060505';
-      pen.fillRect(i * step, j * step, step, step);
-      if (face) {
-        pen.fillStyle = '#191512';
-        pen.fillRect(i * step, j * step, 1, 1);
-      }
-    }
-  }
-  return `url(${cloth.toDataURL()})`;
-}
+import { weaveTowel } from './needlework/towel.js?v=3';
 
 function taper(ctx, random) {
   const wax = ['#ebc575', '#dbaf66', '#ecd6a0', '#d79551'][Math.floor(random() * 4)];
@@ -80,6 +54,38 @@ function trefoil(ctx, random) {
   };
 }
 
+/**
+ * Each name sews its own sign on the towel, for as long as it is pointed at or
+ * has the focus. Left alone, the page goes through them once by itself, the
+ * name of each lit, since a finger cannot point without pressing.
+ */
+function startSigns(root, sew, calm) {
+  const names = [...root.querySelectorAll('#apps a')], WAIT = 3200, HOLD = 3800;
+  let timer, touring = false, turn = 0;
+  const light = (name) => { for (const a of names) a.classList.toggle('lit', a === name); };
+  const show = (name) => sew(name?.dataset.sign, calm.matches);
+  const later = (f, ms) => { clearTimeout(timer); timer = setTimeout(f, ms); };
+  const stop = () => { clearTimeout(timer); touring = false; light(); };
+  const tour = () => {
+    if (root.hidden || document.hidden) { later(tour, WAIT); return; }
+    const name = names[turn++];
+    light(name); show(name);
+    if (name) later(tour, HOLD); else { touring = false; turn = 0; }
+  };
+  const held = () => names.find((a) => a === document.activeElement && a.matches(':focus-visible')) ?? names.find((a) => a.matches(':hover'));
+  const settle = () => later(() => show(held()), 260);
+  for (const a of names) {
+    a.addEventListener('pointerenter', () => { stop(); show(a); });
+    a.addEventListener('pointerleave', settle);
+    a.addEventListener('focus', () => { if (a.matches(':focus-visible')) { stop(); show(a); } });
+    a.addEventListener('blur', settle);
+  }
+  // A touch of the towel itself turns to the next sign.
+  root.querySelector('.towel').addEventListener('click', () => { stop(); const name = names[turn++ % (names.length + 1)]; if (turn > names.length) turn = 0; light(name); show(name); });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && touring) { stop(); show(); } });
+  if (!calm.matches) { touring = true; later(tour, WAIT); }
+}
+
 export function startIntro(root) {
   const params = new URLSearchParams(location.search);
   const seed = /^\d+$/.test(params.get('seed')) ? Number(params.get('seed')) >>> 0 : crypto.getRandomValues(new Uint32Array(1))[0];
@@ -87,7 +93,7 @@ export function startIntro(root) {
   const canvas = selector => root.querySelector(selector);
   const trim = canvas('.trim canvas');
   const towel = canvas('.towel');
-  weaveTowel(towel, seed);
+  const sew = weaveTowel(towel, seed);
   wordmark(canvas('.mark').getContext('2d'));
   bookmark(canvas('.cloth').getContext('2d'), seed);
   root.style.setProperty('--twill', twill(seed));
@@ -100,6 +106,7 @@ export function startIntro(root) {
   resize.observe(trim);
 
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  startSigns(root, sew, calm);
   const random = stream(seed ^ 0x12e5);
   const draw = [...root.querySelectorAll('.candle')].map(el => taper(el.getContext('2d'), random));
   draw.push(trefoil(canvas('.knot canvas').getContext('2d'), random));
