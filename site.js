@@ -5,6 +5,8 @@
 import { startIntro } from './intro.js?v=4';
 import { startIson } from './ison.js';
 
+// From here on the sections are this script's to show; until then the address shows them (site.css).
+document.documentElement.classList.add('sewn');
 const TABS = ['home', 'grift', 'linguistics', 'ratatui'];
 const CLOTH = { home: 0, grift: 1, linguistics: 3, ratatui: 4 };
 const $ = (sel, root = document) => root.querySelector(sel);

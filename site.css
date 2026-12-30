@@ -330,7 +330,7 @@ body.watching { overflow: hidden; }
 }
 
 /* The frontispiece uses counted pixels, not the full-screen embroidery renderer. */
-body:has(#home:not([hidden])) {
+html.sewn body:has(#home:not([hidden])), html:not(.sewn) body:not(:has(main > section[hidden]:target)):has(#home) {
   padding: 0;
   & > header, & #fx { display: none; }
   & main { max-width: none; margin: 0; padding: 0; }
@@ -339,6 +339,8 @@ body:has(#home:not([hidden])) {
   --brass: #dcba67;
   --clay: #c5824f;
   --hem: #816044;
+  /* scripts/build-wordmark.mjs writes it. */
+  --wordmark: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAAATAgMAAAASQODEAAAADFBMVEUAAADcumfo4tLFgk+SEbOeAAAAAXRSTlMAQObYZgAAAOtJREFUeNp1kTFOxDAQRX8suZmGhtwhckmNhCnoU9j3GS3dnmKUajSnQJyII/AdsloFwWgc2X7zM/Y38G+sU83AwpmNXCCcckwtr49IwYUj6Y6AuCL3uTVIGEqoaDI4WOeY30gQyZOLFRVLBEUd+bXnllxdNthNwTrk2qeWjODCNqOeYHxynXEHP4r0GyxiYn8oxEsU3YGcAI8cgb15nMBm45I78B3UA7AxEzGSYJ3RT8CH7vQr7pbt/SN0CWpyX9HrYQk9e/i8ug3FvNJgGjhOpLzay5eHDtDofL3Zzgd5flK5KP0/gk3vixHfdJdzRTW3ZaQAAAAASUVORK5CYII=);
   position: relative;
   min-height: 100svh;
   background: var(--black) var(--twill, none) repeat;
@@ -368,7 +370,7 @@ body:has(#home:not([hidden])) {
   & .name, & .signature { grid-row: 2; align-self: center; margin-top: 130px; }
   & .name { grid-column: 1; width: min(100%,420px); justify-self: end; text-align: right; }
   & h1 { margin: 0; }
-  & .mark { width: 100%; height: auto; }
+  & .mark { display: block; aspect-ratio: 96 / 19; background: var(--wordmark) 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
   & .author { margin-top: 16px; font: 700 12px/1.4 var(--mono); letter-spacing: .1em; }
   & .author span { color: var(--brass); }
   & .author span:last-child { color: var(--clay); }
@@ -404,6 +406,10 @@ body:has(#home:not([hidden])) {
   }
 }
 
+/* Where the scripts are off, or lost: a link to a section shows it all the same. */
+html:not(.sewn) main > section[hidden]:target { display: block; }
+html:not(.sewn) main:has(> section[hidden]:target) > #home:not([hidden]) { display: none; }
+
 /* Leave the screen cutouts and the outer stitches clear of every touch target. */
 @media (max-width: 900px), (max-height: 540px), (pointer: coarse) {
   #home:not([hidden]) {
@@ -419,7 +425,7 @@ body:has(#home:not([hidden])) {
     & .author { margin-top: 9px; font-size: clamp(11px, 2.8vw, 13px); letter-spacing: .07em; }
   }
   .watching :is(#stitches, #ison) { top: max(10px, env(safe-area-inset-top)); min-height: 44px; }
-  .watching #stitches { right: max(12px, env(safe-area-inset-right)); }
+  .watching #stitches { display: inline-flex; align-items: center; right: max(12px, env(safe-area-inset-right)); }
   .watching #ison { left: max(12px, env(safe-area-inset-left)); }
   #cloth-hud { top: max(60px, 52px + env(safe-area-inset-top)); }
   #cloth-help { padding: 6px 8px; font-size: 11px; line-height: 1.7; }

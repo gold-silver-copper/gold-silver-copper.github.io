@@ -18,6 +18,7 @@ jobs:
           python3 -m http.server 8000 --bind 127.0.0.1 &
           node scripts/check-home.mjs
           node scripts/check-access.mjs
+          node scripts/check-hard.mjs
       - uses: actions/upload-artifact@v5
         if: always()
         with:

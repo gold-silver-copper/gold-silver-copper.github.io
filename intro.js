@@ -1,7 +1,6 @@
 // The pixel leaf. Every drawing has its own stream so resizing never rerolls the page.
 import { stream } from './needlework/seed.js';
 import { twill } from './needlework/twill.js';
-import { wordmark } from './needlework/wordmark.js';
 import { border } from './needlework/borders.js?v=2';
 import { bookmark } from './needlework/bookmark.js?v=2';
 import { weaveTowel, WIDE } from './needlework/towel.js?v=3';
@@ -107,7 +106,6 @@ export function startIntro(root) {
   const trim = canvas('.trim canvas');
   const towel = canvas('.towel');
   const { sew, size } = weaveTowel(towel, seed);
-  wordmark(canvas('.mark').getContext('2d'));
   bookmark(canvas('.cloth').getContext('2d'), seed);
   root.style.setProperty('--twill', twill(seed));
   root.dataset.trim = family;

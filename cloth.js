@@ -8149,7 +8149,7 @@ export function startCloth(foley) {
     look.watching = active;
     document.body.classList.toggle('watching', active);
     if (watch) {
-      watch.setAttribute('aria-pressed', String(active));
+      if (watch.localName === 'button') watch.setAttribute('aria-pressed', String(active));
       watch.textContent = active ? 'Back to site' : 'Embroidery';
     }
     const url = new URL(location.href);

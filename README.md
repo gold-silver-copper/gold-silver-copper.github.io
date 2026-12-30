@@ -19,7 +19,7 @@ My website: a pixel-stitched title page and a separate embroidery viewer. Plain 
 index.html        the page: every tab's markup            (hand-written)
 site.css          the look                                (hand-written)
 intro.js          seed selection, the signs' turns and small animations
-needlework/       the bitmap wordmark, borders, rushnyk and its signs, twill and analav
+needlework/       borders, rushnyk and its signs, twill and analav
 404.html, lost.js the page for an address that leads nowhere
 embroidery.js     opens the cloth viewer in embroidery.html
 ison.js           optional ison and sewing Foley
@@ -72,6 +72,7 @@ Editing `index.html`, `site.css`, `site.js`, `cloth.js`, `chalk.js`, `grammar.js
 python3 scripts/build-glyphs.py     # fonts/MonomakhUnicode.otf -> glyphs.js
 node scripts/build-corpus.mjs       # grammar.js + critics -> corpus.js
 python3 scripts/build-icons.py      # the cross -> icon-192.png, icon-512.png
+node scripts/build-wordmark.mjs     # the name -> a picture inside site.css
 for w in Regular Bold; do           # the letters the title page needs (fonttools, brotli)
   pyftsubset fonts/JetBrainsMono-$w.woff2 --unicodes=U+0020-007E,U+00B7 --flavor=woff2 --output-file=fonts/JetBrainsMono-$w-latin.woff2
 done

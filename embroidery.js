@@ -9,6 +9,9 @@ if (url.searchParams.get('view') !== 'embroidery') {
 const { startCloth } = await import('./cloth.js?v=14');
 startCloth(startIson());
 
+// A plain link until here; from now on the cloth says when it is left.
+document.getElementById('stitches').addEventListener('click', (e) => e.preventDefault());
+
 /** To the page they came from, its cloth and all, or to the title page. */
 function leave() {
   const from = document.referrer && new URL(document.referrer);
