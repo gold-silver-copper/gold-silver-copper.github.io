@@ -7151,6 +7151,28 @@ if (typeof window === 'undefined' && typeof self !== 'undefined') {
   };
 }
 
+/**
+ * Frames for a canvas, for as long as it can be seen. Pages switch the cloth
+ * off by hiding it, and then nothing is asked of the browser until it is shown
+ * again. `step(now)` may give false to end it for good.
+ */
+function whileSeen(canvas, step) {
+  let asked = 0, ended = false;
+  const frame = (now) => {
+    asked = 0;
+    if (step(now) === false) ended = true;
+    look();
+  };
+  const look = () => {
+    const seen = !ended && !canvas.hidden && !document.hidden;
+    if (seen && !asked) asked = requestAnimationFrame(frame);
+    else if (!seen && asked) { cancelAnimationFrame(asked); asked = 0; }
+  };
+  new MutationObserver(look).observe(canvas, { attributeFilter: ['hidden'] });
+  document.addEventListener('visibilitychange', look);
+  look();
+}
+
 // The cloth by Canvas 2D, for where WebGL is missing or cannot be trusted:
 // the same borders, motifs, chalked designs and cartouches in the same hoops,
 // sewn as they come into view and kept until they have left it.
@@ -7208,14 +7230,11 @@ function canvasCloth(canvas, look) {
     draw(0);
   } else {
     let previous = 0;
-    function frame(now) {
-      if (!document.hidden && now - previous >= 1000 / 30) {
-        draw(now);
-        previous = now;
-      }
-      requestAnimationFrame(frame);
-    }
-    requestAnimationFrame(frame);
+    whileSeen(canvas, (now) => {
+      if (now - previous < 1000 / 30) return;
+      draw(now);
+      previous = now;
+    });
   }
   return {
     setPart(index) {
@@ -7741,26 +7760,22 @@ function glCloth(canvas, lost, insist, look) {
     let last = 0;
     let pace = 16;
     let counted = 0;
-    const next = (now) => {
-      if (over) return;
-      // A hidden canvas is not sewn: pages switch the cloth off by hiding it.
-      if (!document.hidden && !canvas.hidden) {
-        const took = now - last;
-        if (took < 250) {
-          pace = pace * 0.9 + took * 0.1;
-          counted += 1;
-          if (counted > 30 && pace > 30 && quality > 0.4) {
-            quality *= 0.8;
-            counted = 0;
-            pace = 16;
-          }
+    whileSeen(canvas, (now) => {
+      if (over) return false;
+      const took = now - last;
+      if (took < 250) {
+        pace = pace * 0.9 + took * 0.1;
+        counted += 1;
+        if (counted > 30 && pace > 30 && quality > 0.4) {
+          quality *= 0.8;
+          counted = 0;
+          pace = 16;
         }
-        draw(now);
       }
+      draw(now);
       last = now;
-      requestAnimationFrame(next);
-    };
-    requestAnimationFrame(next);
+      return true;
+    });
   }
 
   begun = true;
