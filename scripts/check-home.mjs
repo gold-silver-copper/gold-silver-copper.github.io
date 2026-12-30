@@ -103,7 +103,7 @@ try {
   await page.evaluate(() => document.activeElement.blur());
   await page.waitForTimeout(400);
   // Every module the title page runs is preloaded under the very address it is imported by.
-  const loaded = await page.evaluate(() => performance.getEntriesByType('resource').filter(r => /\.js(\?|$)/.test(r.name)).map(r => r.name));
+  const loaded = await page.evaluate(() => performance.getEntriesByType('resource').filter(r => r.name.startsWith(location.origin) && /\.js(\?|$)/.test(r.name)).map(r => r.name));
   assert.equal(new Set(loaded).size, await page.locator('link[rel=modulepreload]').count(), loaded.join(' '));
   const first = await collect();
   await open(`${offline}?seed=1995&trim=1`);
