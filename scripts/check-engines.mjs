@@ -1,4 +1,5 @@
-// The ways through the site in the engines of Safari, Firefox and Chrome, on a desk and on a telephone.
+// The ways through the site in the engines of Safari and Firefox, on a desk and on a telephone, and of
+// Chrome on a desk: check-home.mjs has its telephone, which is too slow here with its graphics emulated.
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium, firefox, webkit } from 'playwright-core';
@@ -10,8 +11,9 @@ for (const [engine, kind] of Object.entries({ webkit, firefox, chromium })) {
   for (const [size, options] of Object.entries({
     desk: { viewport: { width: 1280, height: 800 } },
     // Firefox has no telephone to imitate here.
-    phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, ...(engine !== 'firefox' && { isMobile: true }) },
+    phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, ...(engine === 'webkit' && { isMobile: true }) },
   })) {
+    if (kind === chromium && size === 'phone') continue;
     const page = await browser.newPage(options), where = `${engine}, ${size}`;
     page.setDefaultTimeout(15000);
     page.on('pageerror', (e) => wrong.push(`${where}: ${e.message}`));
