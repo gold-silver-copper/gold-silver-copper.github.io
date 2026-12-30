@@ -457,7 +457,3 @@ body:has(#home:not([hidden])) {
   #home:not([hidden]) #apps { width: min(100%, 650px); grid-template-columns: repeat(6, auto); }
   #home:not([hidden]) .cloth { width: clamp(44px, 16svh - 74px, 112px); }
 }
-/* Nearest-neighbour downsampling drops whole stitch rows on 1× screens. */
-@media (max-width: 699px) and (max-resolution: 1.5dppx), (max-height: 450px) and (max-resolution: 2dppx) {
-  #home .towel { image-rendering: auto; filter: brightness(1.4); }
-}

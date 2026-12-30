@@ -5,14 +5,27 @@ import { stream } from './seed.js';
 import { signs, DEEP, BROAD } from './signs.js';
 
 const BONE = '#e8e2d2', GOLD = '#dcba67', COPPER = '#c5824f';
-const CELL = 4, HIGH = 50, HALF = 28, END = HALF * 2 + 1, WIDE = 151;
+const HIGH = 50, HALF = 28, END = HALF * 2 + 1;
+/** Stitches across the whole towel. */
+export const WIDE = 151;
 /** The rows that the flowers have: over them a band, under them the hem. */
 const TOP = 7, FOOT = 34;
 
+/** The pixels of one cross in a square of `cell`: two arms, or a block where there is no room for them. */
+function cross(cell) {
+  if (cell < 4) return [[0, 0, cell - 1, cell - 1]];
+  const thick = Math.max(1, Math.round(cell / 6)), long = cell - Math.max(1, Math.round(cell / 5));
+  return Array.from({ length: long }, (_, y) => {
+    const left = Math.min(y, long - thick), right = Math.max(0, long - thick - y);
+    return left === right ? [[left, y, thick, 1]] : [[left, y, thick, 1], [right, y, thick, 1]];
+  }).flat();
+}
+
 /**
- * Two mirrored ends and the folds between them, on a 604 by 200 pixel grid.
- * Gives `sew(name, still)`: the field of both ends unpicked and sewn again as
- * that sign, or with no name as it was woven; `still` does it at once.
+ * Two mirrored ends and the folds between them, 151 stitches by 50, each in a
+ * square of 4 pixels until `size` says another. `sew(name, still)` unpicks the
+ * field of both ends and sews it again as that sign, or with no name as it was
+ * woven; `still` does it at once.
  */
 export function weaveTowel(canvas, seed) {
   const random = stream(seed ^ 0xd7aec);
@@ -260,12 +273,10 @@ export function weaveTowel(canvas, seed) {
     if (marks && fall !== 'even') put(x, 42 + n, BONE);
   }
 
-  canvas.width = WIDE * CELL; canvas.height = HIGH * CELL;
-  const pen = canvas.getContext('2d');
-  const stitch = (x, y, ink) => {
-    pen.fillStyle = ink;
-    for (const [a, b] of [[0, 0], [2, 0], [1, 1], [0, 2], [2, 2]]) pen.fillRect(x * CELL + a, y * CELL + b, 1, 1);
-  };
+  const pen = canvas.getContext('2d'), laid = Array(WIDE * HIGH).fill(null);
+  let cell = 4, mark;
+  const draw = (x, y, ink) => { pen.fillStyle = ink; for (const [a, b, w, h] of mark) pen.fillRect(x * cell + a, y * cell + b, w, h); };
+  const stitch = (x, y, ink) => { laid[y * WIDE + x] = ink; if (mark) draw(x, y, ink); };
   const ends = [0, WIDE - END];
   for (const left of ends) cells.forEach((ink, i) => { if (ink) stitch(left + i % END, Math.floor(i / END), ink); });
 
@@ -293,14 +304,15 @@ export function weaveTowel(canvas, seed) {
   const path = Array.from({ length: BROAD * DEEP }, (_, i) => { const y = Math.floor(i / BROAD), x = i % BROAD; return y * BROAD + (y % 2 ? x : BROAD - 1 - x); });
   const shown = [woven.slice(), woven.slice()];
   let work = 0, now;
-  const lay = (end, i, ink) => {
+  const lay = (end, i, ink, shine) => {
     const x = ends[end] + margin + i % BROAD, y = TOP + Math.floor(i / BROAD);
-    pen.clearRect(x * CELL, y * CELL, CELL, CELL);
-    if (ink) stitch(x, y, ink);
+    laid[y * WIDE + x] = ink;
+    pen.clearRect(x * cell, y * cell, cell, cell);
+    if (ink) draw(x, y, shine ? '#fff7cd' : ink);
   };
   /** The right end is worked as the left one's reflection. */
   const at = (end, k) => (end ? path[k] - path[k] % BROAD + BROAD - 1 - path[k] % BROAD : path[k]);
-  return function sew(name, still) {
+  const show = (name, still) => {
     if (name === now) return;
     now = name;
     cancelAnimationFrame(work);
@@ -320,7 +332,7 @@ export function weaveTowel(canvas, seed) {
         for (let k = Math.max(0, sewn - fresh); k < next; k++) {
           const i = at(end, k), ink = goal[end][i];
           shown[end][i] = ink;
-          if (ink) lay(end, i, k >= next - fresh && next < all ? '#fff7cd' : ink);
+          if (ink) lay(end, i, ink, k >= next - fresh && next < all);
         }
       }
       sewn = next;
@@ -328,4 +340,12 @@ export function weaveTowel(canvas, seed) {
     };
     work = requestAnimationFrame(step);
   };
+  const size = (pixels) => {
+    if (pixels === cell && mark) return;
+    cell = pixels; mark = cross(cell);
+    canvas.width = WIDE * cell; canvas.height = HIGH * cell;
+    laid.forEach((ink, i) => { if (ink) draw(i % WIDE, Math.floor(i / WIDE), ink); });
+  };
+  size(4);
+  return { sew: show, size };
 }

@@ -1,161 +1,394 @@
-/** A sign for each project, a pair to face each other on the ends of the towel: '#' bone, 'g' gold, 'c' copper. */
+// A sign for each project, a pair to face each other on the ends of the towel.
+// '#' is bone, 'g' gold, 'c' copper.
 export const BROAD = 51, DEEP = 28;
-function sew(draw) {
-  const cloth = Array.from({length:28}, () => Array(51).fill('.'))
-  function box(x,y,w=1,h=1,col='#') {
-    for(let j=y;j<y+h;j++) for(let i=x;i<x+w;i++) {
-      if(i<=0 || i>=50 || j<=0 || j>=27) throw Error(`${i},${j}`)
-      cloth[j][i]=col
-    }
-  }
-  function path(c,w,...coords) {
-    for(let i=2;i<coords.length;i+=2) {
-      const [x,y,u,v]=coords.slice(i-2,i+2), n=Math.max(Math.abs(x-u),Math.abs(y-v),1)
-      for(let k=0;k<=n;k++) box(x+Math.round((u-x)*k/n),y+Math.round((v-y)*k/n),w,w,c)
-    }
-  }
-  function motif(x,y,rows,flip=false) {
-    rows.forEach((row,j)=>[...row].forEach((c,i)=>{if(c!==' ')box(x+(flip?-i:i),y+j,1,1,c)}))
-  }
-  function star(x,y,c='g') { motif(x-2,y-2,[`  ${c}`,` ${c}${c}${c}`,`${c}${c}.${c}${c}`,` ${c}${c}${c}`,`  ${c}`]) }
-  function both(fn) { for(const s of [1,-1]) fn((x,y,r)=>motif(s===1?x:50-x,y,r,s===-1),s) }
-  draw({box,path,motif,star,both})
-  return cloth.map(r=>r.join(''))
-}
-const face = a=>[a,a.map(r=>[...r].reverse().join(''))]
+// The six signs of the towel, one for each project. Each is [left end, right end],
+// 28 rows of 51 cells: '#' bone white, 'g' gold, 'c' copper, '.' bare cloth.
+const W = 51, H = 28;
 
-const melody = sew(({box,motif,star,both})=>{
-  both((m,s)=>{
-    ;[1,3,6,3,8,4,1].forEach((h,i)=>box(s===1?1+i*2:49-i*2,14-h,1,2*h+1,i%2?'c':'g'))
-    star(25+s*7, s===1?4:24,'c')
-  })
-  for(let i=0;i<16;i++)box(21+i,6-Math.floor(i/4),1,5)
-  for(const [x,y] of [[21,21],[34,18]]) {
-    box(x,8,3,y-8)
-    motif(x-6,y-2,['  #######',' ########','#########','######## ','#######  ',' #####   '])
-  }
-  star(29,13)
-})
+const cloth = () => {
+  const cells = Array.from({ length: H }, () => Array(W).fill('.'));
+  const put = (x, y, ink = '#') => {
+    if (x > 0 && y > 0 && x < W - 1 && y < H - 1) cells[y][x] = ink;
+  };
+  const self = {
+    put(ink, ...places) {
+      for (const [x, y] of places) put(x, y, ink);
+      return self;
+    },
+    box(x0, y0, x1, y1, ink = '#') {
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) put(x, y, ink);
+      return self;
+    },
+    disc(cx, cy, rx, ry, ink = '#') {
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++)
+        if (((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1) put(x, y, ink);
+      return self;
+    },
+    line(x0, y0, x1, y1, ink = '#', wide = 1, tall = 1) {
+      const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) || 1;
+      for (let i = 0; i <= n; i++) {
+        const x = Math.round(x0 + (x1 - x0) * i / n), y = Math.round(y0 + (y1 - y0) * i / n);
+        self.box(x, y, x + wide - 1, y + tall - 1, ink);
+      }
+      return self;
+    },
+    // Lays a drawn pattern on the cloth: ' ' leaves what is there, '.' unpicks it.
+    lay(x, y, rows, dye = {}) {
+      rows.forEach((row, j) => [...row].forEach((c, i) => c !== ' ' && put(x + i, y + j, dye[c] ?? c)));
+      return self;
+    },
+    rows: () => cells.map(row => row.join('')),
+  };
+  return self;
+};
+const flip = rows => rows.map(row => [...row].reverse().join(''));
+// A half pattern whose last column is the middle, opened out to its whole.
+const whole = rows => rows.map(row => row + [...row].reverse().join('').slice(1));
+// Leaves the cloth round a pattern as it was.
+const skirt = rows => rows.map(r => r.replace(/^\.+|\.+$/g, bare => ' '.repeat(bare.length)));
 
-const duel = sew(({motif,box,path})=>{
-  for(let j=0;j<6;j++)for(let x=36-(j%2)*4;x<=49;x+=8){
-    if((j===1&&x<44)||(j===2&&x<44)||(j===3&&x<40))continue
-    box(x,2+4*j,Math.min(7,50-x),3,'c')
-  }
-  motif(1,4,[
-    '   ##      ##          ##',
-    '    ######################',
-    '     #####.........#######',
-    '    ######.ggg.ggg.#######',
-    '  ########.ggg.ggg.#######',
-    ' #########.ggg.ggg.##',
-    '####################',
-    '###gggg############',
-    '##gggggg###..##..##',
-    '##gg..gg##...#...##',
-    '##gg..gg##....#..##',
-    '##gggggg##########',
-    '##gggggg#########',
-    '##gg..gg##',
-    '##g....g##',
-    '##gg..gg###',
-    '##ggggggg##',
-    '###gggggg###',
-    ' ###########',
-    '  #########'])
-  motif(28,2,['   g      g','   gg    gg','    gg  gg','g   ggggg','ggggggggg    g',' ggg###ggggggg','  gg#####ggg',' ggg###ggg','ggggggggggg','g   ggggg  gg','   gg  ggg','  gg    gg','  g      g'])
-  for(const [x,y] of [[30,18],[36,15],[29,3],[41,11],[42,5],[25,22]])box(x,y,2,2,'c')
-})
+// lantern: two joined notes whose heads are lit lanterns; a sound wave between code braces.
+const LAMP = whole([
+  '.......cc',
+  '......cc.',
+  '.....cccc',
+  '...######',
+  '..#######',
+  '.######..',
+  '.#####..g',
+  '######..g',
+  '#####..gg',
+  '#####.ggg',
+  '#####.ggc',
+  '#####.gcc',
+  '.####..gc',
+  '.#####...',
+  '..#######',
+  '....#####',
+]);
+const notes = cloth()
+  .line(20, 5, 47, 1, '#', 1, 5)
+  .box(18, 5, 20, 21).box(45, 2, 47, 18)
+  .lay(3, 11, skirt(LAMP)).lay(30, 8, skirt(LAMP)).rows();
+const BRACE = [
+  '....####', '..######', '..###...', '..###...', '..###...', '..###...', '..###...', '..###...', '..###...',
+  '..###...', '..###...', '.###....', '###.....', '###.....', '.###....', '..###...', '..###...', '..###...', '..###...',
+  '..###...', '..###...', '..###...', '..###...', '..###...', '..######', '....####',
+];
+const wave = cloth().lay(1, 1, BRACE).lay(42, 1, flip(BRACE));
+[2, 5, 9, 4, 7, 12, 8, 3, 6, 2].forEach((h, i) => {
+  const x = 11 + i * 3;
+  wave.box(x, 14 - h, x + 1, 13 + h, 'c').box(x, 14 - Math.ceil(h * .7), x + 1, 13 + Math.ceil(h * .7), 'g');
+});
 
-const tiger = sew(({both,box,star})=>{
-  both(m=>{
-    m(6,2,[
-      '  ######',
-      ' ########    ggggggg',
-      '###....####gggg.....',
-      '##..cc..#ggggggggg..',
-      '##.ccccggggggggggg..',
-      '##.ccggggggg........',
-      '##..gg...ggggggggg..',
-      ' ##ggg.....ggggggg..',
-      '  gggggg....ggg.....',
-      ' ggggggggg..gggggggg',
-      ' gg....ggggggggggggg',
-      'gggg.....ggggggggggg',
-      'ggggg.###..ggggggggg',
-      '  gggg.####.gggggggg',
-      ' ##gggg.....gggggggg',
-      ' ####ggggggggg......',
-      '   ####ggg#####.... ',
-      '  ####..########..  ',
-      '    ##..##..#####.  ',
-      '     #####..#####.  ',
-      '       #########..  ',
-      '        ###....  ###',
-      '          ##########',
-      '             #######'])
-    m(1,17,['####','  ####','    ##',' ####','###'])
-  })
-  star(4,11,'c');star(46,11,'c')
-})
-const bamboo = sew(({both,path,box})=>{
-  both(m=>m(1,2,[
-    '  gg     g','   gg   gg','   gg  gg','   gg gg','   ggg','  gggg',' gggg gg','gg gg  gg','g  gg   gg','   gg    g','   cc','   gg','   gg    g','   gg  gg','   gg gg','   ggg','  gggg',' ggcc gg','gg gg  gg','g  gg   gg','   gg    g','   gg','   gg','   gg']))
-  for(const x of [19,33]) {
-    path('#',3,x,2,x-3,8,x-6,11)
-    box(x,7,7,3)
-    box(x+1,9,3,16)
+// gunfight: two gunmen firing at each other through walls that come apart.
+const GUNMAN = [
+  '......########...............',
+  '......########...............',
+  '......cccccccc...............',
+  '..################...........',
+  '..################...........',
+  '......########...............',
+  '......#####.##...............',
+  '......########...............',
+  '.......######................',
+  '...######....................',
+  '.########.gggg####...........',
+  '.########.ggggggg############',
+  '.########.ggggggg############',
+  '.#########......##...........',
+  '.################............',
+  '.###.###########.............',
+  '.###.########................',
+  '.....########................',
+  '.....cccccccc................',
+  '....##########...............',
+  '...#####..#####..............',
+  '..#####....#####.............',
+  '..####......####.............',
+  '..####......####.............',
+  '..####......####.............',
+  '..######....######...........',
+];
+const FLASH = [
+  '..g....',
+  'g..g..g',
+  '.gg#gg.',
+  '.g####g',
+  '.g####g',
+  '.gg#gg.',
+  'g..g..g',
+  '..g....',
+];
+const duel = (gone, shards) => {
+  const c = cloth();
+  for (let row = 0; row < 9; row++) for (let i = -1; i < 4; i++) {
+    const x = 34 + i * 6 + (row % 2 ? 3 : 0), y = 1 + row * 3;
+    for (let k = 0; k < 5; k++) if (x + k > 33 && x + k < 50 && !gone(x + k, y)) c.box(x + k, y, x + k, y + 1, 'c');
   }
-  path('#',3,35,23,32,23,31,22)
-})
+  c.lay(1, 1, GUNMAN).lay(30, 9, FLASH);
+  for (const [x, y, w] of shards) c.box(x, y, x + w, y + 1, 'c');
+  return c.box(40, 12, 43, 13, 'g').box(46, 12, 49, 13, 'g').rows();
+};
+const hole = (x, y) => ((x - 41) / 9) ** 2 + ((y + .5 - 12.5) / 6) ** 2 < 1;
+const breach = (x, y) => y < 9 - (49 - x) * .6 || hole(x, y);
 
-const chat = sew(({motif,box,star,both})=>{
-  box(6,1,39,21);box(4,3,43,17);box(6,4,39,15,'.');box(8,3,35,17,'.')
-  motif(11,21,['##########','#########','#######','#####','###','##'])
-  both((m,s)=>star(25+s*15,11,'c'))
-  box(24,5,3,4,'g');box(23,5,5,2,'g');box(16,9,19,8);box(18,8,15,10)
-  box(14,11,2,4,'g');box(35,11,2,4,'g');box(18,10,15,5,'.')
-  for(const x of [20,28]) box(x,11,3,3,'g')
-  box(23,16,5,1,'.')
-})
-const quill = [
-  '              gggg','            gggggg','          ggggggg','        ggggg.ggg','       ggggg.gg','      ggggg.g','      gggg.gggg','     gggg.gggg','     ggg.gggg','    ggg.ggg','    gg.gg','    g.ggg','    .gg','   g','  g',' g','g']
-const page = sew(({box,motif,star})=>{
-  box(3,3,39,22);box(5,8,35,15,'.');box(6,5,2,1,'.');box(10,5,2,1,'.');box(14,5,2,1,'.')
-  for(const [y,w] of [[11,15],[15,11],[19,17]])box(8,y,w,2,'c')
-  for(let i=0;i<12;i++)box(29+i,16-i,9,5,'.')
-  box(33,2,10,9,'.');motif(31,2,quill);box(27,20,4,1,'g');star(46,21)
-})
-function book(write) {
-  return sew(({box,motif,both,star})=>{
-    both(m=>{
-      m(2,8,['ggg','ggg','ggg',...Array(11).fill('gg'), 'ggggggggggggggg','gggggggggggggggggggg','               gggggggg','                   ggggg'])
-      m(6,5,['  ##########','################','###################',...Array(13).fill('###################'),'     ##############','           ########','                ###'])
-    })
-    if(write) {
-      for(const x of [9,29])for(let i=0;i<4;i++) box(x,9+i*3,i===3?8:12,1,'.')
-      box(9,9,5,7,'c');star(11,12,'.')
-      for(let i=0;i<15;i++)box(27+i,16-i,8,5,'.')
-      box(33,3,13,8,'.');motif(30,1,quill)
-    } else {
-      both(m=>m(7,8,['          ...','         .....','        ..##...','  .    ..####...',' ...  ..##.###...','..... ...#.#......','  .  .............',' ... .............','.....####.........','  . #######.......','  . ##########....']))
-      box(20,17,4,10,'c');box(21,25,2,2,'.');star(25,3)
-    }
-  })
-}
-const angel = sew(({both,box,motif})=>{
-  both(m=>{
-    const wing=['###','#####',' ######','  ##.####','   ##.#####','    ##.##.###','     ##.##.####','      ##.##.#####','       ##.##.#####','          ##.##.###','             ##.####','                ####']
-    m(6,1,wing);m(6,15,[...wing].reverse())
-    m(1,10,['#####',' ########','  ###########','   ##############','     ####..#######','       ####..#####','         ####..###','           ####'])
-    m(18,5,['     ggg','   ggggg','  gg    ',' gg   cc','gg  cccc','g  ccc##','g  cc###','g  cc#..','g  cc#..','g  cc###','g   c###','gg   ###',' gg   ##','  gg    ','   ggggg','     ggg'])
-  })
-})
-const needle = sew(({box,path,motif,star})=>{
-  box(15,2,3,23);box(11,5,11,2);box(5,10,23,3);path('#',2,10,16,21,20)
-  star(6,21,'c');star(27,5,'c')
-  path('g',2,28,24,39,13,39,10,43,6,46,6,46,9,42,13,39,13)
-  path('c',1,42,10,37,5,37,3,39,1,46,1,49,4,49,13,43,19,43,22,40,25,32,25)
-  for(let x=19;x<28;x+=4){path('c',1,x,23,x+2,25);path('c',1,x,25,x+2,23)}
-})
-export const signs = {lantern:face(melody),gunfight:face(duel),chinarl:[tiger,bamboo],szczja:[chat,page],ruthenian:[book(true),book(false)],embroidery:[angel,needle]}
+// chinarl: bamboo and a tiger, and beside them the same scene as the game draws it: 竹 虎.
+const BAMBOO = [
+  '....###......###....',
+  '....###......###....',
+  '....###......###....',
+  '....###..#...###.##.',
+  '.......##....###..##',
+  '#...###.##.........#',
+  '##..###..##..###....',
+  '.##.###...#..###....',
+  '..#.###......###....',
+  '....###......###....',
+  '....###.....###.....',
+  '........##.##..###..',
+  '....###..###.#.####.',
+  '....###..##..#...##.',
+  '....###......#....#.',
+  '....###......#......',
+  '.##.###......###....',
+  '###.###......###....',
+  '##...........###....',
+  '#...###......###....',
+  '....###.............',
+  '....###......###....',
+  '....###......###....',
+  '....###......###....',
+  '....................',
+  '.#######.#########..',
+];
+const TIGER = whole([
+  '...cccc......',
+  '..cc##cc..ccc',
+  '.cc####cccccc',
+  '.cc###cccc...',
+  '.ccc#ccccccc.',
+  '..ccccccccc..',
+  '..cc..ccccccc',
+  '.cccc..cccc..',
+  '.ccccccccccc.',
+  '...cc###ccccc',
+  'cc..##..##ccc',
+  'cccc#.gg.#ccc',
+  'ccccc..gg.ccc',
+  '.....cc..cccc',
+  'ccc.cccccc###',
+  '.ccccccc#####',
+  '....ccc###ccc',
+  'cccc..#####cc',
+  '.cccc######.c',
+  '..cc.######..',
+  '...cc###.##..',
+  '....cc###...#',
+  '.....ccc#####',
+  '......cccc###',
+  '........ccccc',
+]);
+const ZHU = [
+  '....##........##....',
+  '....##........##....',
+  '...###.......###....',
+  '...##........##.....',
+  '..########..########',
+  '..########..########',
+  '.##..##....##..##...',
+  '.##..##....##..##...',
+  '##...##...##...##...',
+  '##...##...##...##...',
+  ...Array(12).fill('.....##........##...'),
+  '.....##........##...',
+  '.....##....##..##...',
+  '.....##....######...',
+  '.....##.....####....',
+];
+const HU = [
+  '............cc............',
+  '............cc............',
+  '............ccccccccccc...',
+  '............ccccccccccc...',
+  '............cc............',
+  '..cccccccccccccccccccccccc',
+  '..cccccccccccccccccccccccc',
+  '..cc........cc..........cc',
+  '..cc........cc.........cc.',
+  '..cc........cc..ccccc.....',
+  '..cc..ccccccccccccccc.....',
+  '..cc..ccccccccc...........',
+  '..cc........cc.........cc.',
+  '..cc........cc.........cc.',
+  '..cc........ccccccccccccc.',
+  '..cc..........cccccccccc..',
+  '..cc......................',
+  '..cc.....cccccccccccc.....',
+  '..cc.....cccccccccccc.....',
+  '..cc.....cc........cc.....',
+  '.cc......cc........cc.....',
+  '.cc......cc........cc...cc',
+  '.cc.....cc.........cc...cc',
+  'cc.....ccc.........cc...cc',
+  'cc..ccccc..........ccccccc',
+  '....ccc.............ccccc.',
+];
+
+// szczja: someone speaks; the page answers with a face, and its own arm rewrites it.
+const SPEAKER = [
+  '.....ccccccc.........',
+  '...ccccccccccc.......',
+  '..ccccccccccccc......',
+  '..cccccccccccccc.....',
+  '.ccccccccccccccc.....',
+  '.cccccccccc.#####....',
+  '.ccccccccc.######....',
+  '.cccccccc.###...#....',
+  '.cccccccc.###..##....',
+  '.cccc..cc.########...',
+  '.ccc.##.c.#########..',
+  '.ccc.##.#.##########.',
+  '.cccc..##.#########..',
+  '..ccc.############...',
+  '..ccc.#######.ccccc..',
+  '...cc.######.ccccccc.',
+  '....c.#######........',
+  '......#######........',
+  '......##########.....',
+  '.....###########.....',
+  '.....##########......',
+  '.....######..........',
+  '....#######..........',
+  '..g.g.g.g.g.g........',
+  '.####c.c.c.c#####....',
+  '######c.c.c########..',
+];
+const speaker = cloth().lay(1, 1, SPEAKER)
+  .box(24, 1, 47, 14).box(23, 2, 48, 13)
+  .lay(20, 13, ['....######', '...#####..', '..####....', '.##.......'])
+  .box(27, 4, 38, 5, '.').box(41, 4, 44, 5, '.').box(27, 7, 32, 8, '.').box(35, 7, 44, 8, '.').box(27, 10, 36, 11, '.')
+  .rows();
+const page = cloth()
+  .box(2, 1, 36, 26).box(1, 2, 37, 25).box(3, 7, 35, 24, '.')
+  .box(4, 3, 6, 5, 'c').box(9, 3, 11, 5, 'c').box(14, 3, 16, 5, 'c')
+  .disc(11, 12, 5, 3.9).disc(26, 12, 5, 3.9).box(11, 12, 13, 14, '.').box(26, 12, 28, 14, '.')
+  .box(5, 18, 13, 19, 'g').box(16, 18, 23, 19, 'g').box(5, 22, 15, 23, 'g')
+  .box(38, 7, 45, 11).box(40, 8, 48, 12).box(44, 10, 49, 19).box(34, 13, 43, 21, '.')
+  .box(35, 14, 47, 20).box(36, 21, 44, 21).box(34, 16, 39, 16, '.').box(34, 19, 39, 19, '.')
+  .line(20, 22, 33, 16, 'c', 2, 3).line(18, 23, 20, 23, '#', 1, 1).put('#', [19, 22])
+  .rows();
+
+// ruthenian: an open book with the tree of life growing from it, and the land it speaks of.
+const BOOK = whole([
+  '...#############.........',
+  '.#####################...',
+  '.#..########......######.',
+  '.########################',
+  '.#....####.........#####.',
+  '.#######################.',
+  '.#..########.......#####.',
+  '.#######################.',
+  'c.....################...',
+  'ccccccccccccccccccccccccc',
+]);
+const TREE = whole([
+  '.....................c.gg',
+  '....................ccc.g',
+  '.....................c.gg',
+  '..#####...............ggg',
+  '.##.####...ccc.........g#',
+  '###.#####.cgggc..##.....#',
+  '...######.cg#gc.####....#',
+  '...######.cgggc.##.##...#',
+  '....######.ccc.......##.#',
+  '....#######.#..###....###',
+  '.....#######.#..####...##',
+  '......#######.#.##.##...#',
+  '.......####.##.#.....##.#',
+  '.......#.#...##.#.....###',
+  '.......#.#.....######..##',
+  '......cc.cc........######',
+  '........................#',
+]);
+const CHURCH = whole([
+  '........................g',
+  '.......................gg',
+  '........................g',
+  '......................ggg',
+  '.....................gggg',
+  '..............g......gggg',
+  '.............ggg......ggg',
+  '..............g........##',
+  '.............ggg.....####',
+  '............ggggg...#####',
+  '.............ggg...######',
+  '...#..........#..........',
+  '..###.......#####...#####',
+  '...#......#########.#####',
+  '..###...............###..',
+  '.#####.....#######..##...',
+  '...#.......###.###..##...',
+  '...#.......###.###..##...',
+]);
+const land = cloth()
+  .line(1, 11, 7, 4, 'c', 1, 2).line(7, 4, 10, 8, 'c', 1, 2).line(10, 8, 17, 1, 'c', 1, 2).line(17, 1, 21, 5, 'c', 1, 2)
+  .line(49, 11, 43, 4, 'c', 1, 2).line(43, 4, 40, 8, 'c', 1, 2).line(40, 8, 33, 1, 'c', 1, 2).line(33, 1, 29, 5, 'c', 1, 2)
+  .lay(1, 1, skirt(CHURCH)).lay(1, 18, skirt(BOOK.toSpliced(3, 1))).rows();
+
+// embroidery: the needle at its crosses; the great-schema robe they become.
+const CROSS = [
+  'gg....cc',
+  'ggg..ccc',
+  '.ggg.cc.',
+  '..ggg...',
+  '...ggg..',
+  '.cc.ggg.',
+  'ccc..ggg',
+  'cc....gg',
+];
+const needle = cloth();
+for (const [x, y] of [[1, 1], [10, 1], [19, 1], [1, 10], [10, 10], [1, 19]]) needle.lay(x, y, CROSS);
+needle
+  .line(42, 5, 47, 12, 'g', 2, 2).line(47, 12, 45, 20, 'g', 2, 2).line(45, 20, 36, 24, 'g', 2, 2).line(36, 24, 9, 25, 'g', 2, 2)
+  .line(17, 20, 41, 2, '#', 4, 2).line(12, 24, 17, 20, '#', 2, 1).line(34, 6, 41, 1, '#', 6, 3)
+  .line(35, 8, 42, 3, '.', 3, 1).line(41, 3, 45, 7, 'g', 2, 2);
+const ROBE = whole([
+  '........................#',
+  '.......................##',
+  '......................##g',
+  '.....................##gg',
+  '.....................###g',
+  '....................###..',
+  '....................##...',
+  '....................##...',
+  '................#####....',
+  '............#########....',
+  '.........############....',
+  '.......############.ccccc',
+  '......#############.c....',
+  '.....##############.c...g',
+  '....#####.#########.c..gg',
+  '...######..########.c...g',
+  '..#######..########.c.ggg',
+  '.########..###.####.c...g',
+  '.#######...##...###.c...g',
+  '.#######...###.####.c...g',
+  '..ccccc...#########.c...g',
+  '...ccc....#########.c...g',
+  '..........####.####.c..gg',
+  '.........####...###.c.ggg',
+  '.........#####.####.c....',
+  '.........cccccccccc.ccccc',
+]);
+
+const robe = cloth().lay(1, 1, ROBE).rows();
+
+export const signs = {
+  lantern: [notes, wave.rows()],
+  gunfight: [duel(hole, [[37, 7, 1], [44, 16, 2]]), flip(duel(breach, [[44, 2, 2], [38, 8, 1], [44, 16, 2]]))],
+  chinarl: [cloth().lay(1, 1, BAMBOO, { '#': 'g' }).lay(24, 1, TIGER).rows(), cloth().lay(1, 1, ZHU, { '#': 'g' }).lay(24, 1, HU).rows()],
+  szczja: [speaker, page],
+  ruthenian: [cloth().lay(1, 1, TREE).lay(1, 17, BOOK).rows(), land],
+  embroidery: [needle.rows(), robe],
+};

@@ -4,7 +4,7 @@ import { twill } from './needlework/twill.js';
 import { wordmark } from './needlework/wordmark.js';
 import { border } from './needlework/borders.js?v=2';
 import { bookmark } from './needlework/bookmark.js';
-import { weaveTowel } from './needlework/towel.js?v=3';
+import { weaveTowel, WIDE } from './needlework/towel.js?v=3';
 
 function taper(ctx, random) {
   const wax = ['#ebc575', '#dbaf66', '#ecd6a0', '#d79551'][Math.floor(random() * 4)];
@@ -93,7 +93,7 @@ export function startIntro(root) {
   const canvas = selector => root.querySelector(selector);
   const trim = canvas('.trim canvas');
   const towel = canvas('.towel');
-  const sew = weaveTowel(towel, seed);
+  const { sew, size } = weaveTowel(towel, seed);
   wordmark(canvas('.mark').getContext('2d'));
   bookmark(canvas('.cloth').getContext('2d'), seed);
   root.style.setProperty('--twill', twill(seed));
@@ -104,6 +104,19 @@ export function startIntro(root) {
     if (trim.clientWidth && trim.clientHeight) border(trim, seed, family);
   });
   resize.observe(trim);
+  // Whole stitches in whole pixels of the screen, as near as they come to the width the page gives.
+  const count = () => {
+    towel.style.width = '';
+    const room = towel.clientWidth, fine = devicePixelRatio || 1;
+    if (!room) return;
+    let cell = Math.max(2, Math.round(room * fine / WIDE));
+    if (cell > 2 && cell * WIDE / fine > room + 10) cell--;
+    size(cell);
+    towel.style.width = `${cell * WIDE / fine}px`;
+  };
+  addEventListener('resize', count);
+  new MutationObserver(count).observe(root, { attributeFilter: ['hidden'] });
+  count();
 
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   startSigns(root, sew, calm);
