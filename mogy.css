@@ -1,0 +1,37 @@
+/* What the pages of mogy.la have in common: the letters, the metals, the
+   buttons. A project's own page may link it (https://mogy.la/mogy.css) and give
+   the colours other values after it. The title page's own look is site.css. */
+
+@font-face { font-family: 'Monomakh'; src: url('./fonts/MonomakhUnicode.otf') format('opentype'); font-display: swap; }
+/* The title page needs only the first of each pair: the letters of English. */
+@font-face { font-family: 'JetBrains Mono'; src: url('./fonts/JetBrainsMono-Regular-latin.woff2') format('woff2'); font-weight: 400; font-display: swap; unicode-range: U+20-7E, U+B7; }
+@font-face { font-family: 'JetBrains Mono'; src: url('./fonts/JetBrainsMono-Regular.woff2') format('woff2'); font-weight: 400; font-display: swap; unicode-range: U+0-1F, U+7F-B6, U+B8-10FFFF; }
+@font-face { font-family: 'JetBrains Mono'; src: url('./fonts/JetBrainsMono-Bold-latin.woff2') format('woff2'); font-weight: 700; font-display: swap; unicode-range: U+20-7E, U+B7; }
+@font-face { font-family: 'JetBrains Mono'; src: url('./fonts/JetBrainsMono-Bold.woff2') format('woff2'); font-weight: 700; font-display: swap; unicode-range: U+0-1F, U+7F-B6, U+B8-10FFFF; }
+
+:root {
+  --black: #050404; --soot: #0e0d0c; --iron: #3d3b38;
+  --bone: #e8e2d2; --ash: #b8b0a0; --dust: #857b6e;
+  --gold: #cfb53b; --silver: #d6d0c4; --copper: #b87333;
+  --mono: 'JetBrains Mono', ui-monospace, 'DejaVu Sans Mono', monospace;
+  --ustav: 'Monomakh', 'JetBrains Mono', serif;
+}
+
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+
+:is(nav a, nav button, .chips button, .repl-line button, .button) {
+  font: 700 13px/1 var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-decoration: none;
+  color: var(--ash);
+  background: color-mix(in srgb, var(--black) 88%, transparent);
+  border: 1px solid var(--iron);
+  padding: 9px 13px;
+  cursor: pointer;
+  &:hover { color: var(--bone); border-color: var(--bone); box-shadow: 0 0 12px color-mix(in srgb, var(--bone) 25%, transparent); }
+}
+nav a[aria-current='page'] { color: var(--black); background: var(--bone); border-color: var(--bone); box-shadow: 4px 4px 0 var(--dust); }
+nav button[aria-pressed='true'] { color: var(--gold); border-color: var(--gold); }

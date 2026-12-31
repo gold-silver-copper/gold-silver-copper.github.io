@@ -6,7 +6,7 @@ My website: a pixel-stitched title page and a separate embroidery viewer. Plain 
 
 ## Tabs
 
-- **Home** — The top links open the projects directly. The hanging bookmark, rushnyk and trim are woven afresh on each visit. The small links under the candles lead to the tabs below. Click the small knot to pin the design in the URL. Use `?seed=1995&trim=1` to replay a pattern; `trim` selects any of the ten border families (1–10). [Lantern](https://mogy.la/lantern/), [ChinaRL](https://mogy.la/chinarl/), [Gunfight](https://mogy.la/gunfight/) and [szczja](https://szczja.mogy.la/) publish their own project Pages sites.
+- **Home** — The top links open the projects directly. The hanging bookmark, rushnyk and trim are woven afresh on each visit. The small links under the candles lead to the tabs below. Click the small knot to pin the design in the URL. Use `?seed=1995&trim=1` to replay a pattern; `trim` selects any of the ten border families (1–10). [Muzyka](https://mogy.la/muzyka/), [ChinaRL](https://mogy.la/chinarl/), [Gunfight](https://mogy.la/gunfight/) and [szczja](https://szczja.mogy.la/) publish their own project Pages sites.
 - **Embroidery** — [the full cloth](https://mogy.la/embroidery.html), with optional ison and the original stitch inspector.
 - **Grift** — the [grift](https://github.com/gold-silver-copper/grift) Lisp, with a REPL: grift 7.0.0 compiled to WebAssembly, running in a worker.
 - **Ruthenian** — [Slovnik](https://mogy.la/ruthenian/), the dictionary of the [Ruthenian](https://github.com/gold-silver-copper/ruthenian) language, written in Ruthenian. It is not in this repository: the `ruthenian` repository publishes it as its own GitHub Pages site, which the `mogy.la` domain serves at `/ruthenian/`. It hangs this site's cloth (`../cloth.js`) and uses its fonts (`../fonts/`).
@@ -17,6 +17,7 @@ My website: a pixel-stitched title page and a separate embroidery viewer. Plain 
 
 ```
 index.html        the page: every tab's markup            (hand-written)
+mogy.css          letters, metals and buttons, for every project of mogy.la (hand-written)
 site.css          the look                                (hand-written)
 intro.js          seed selection and small animations
 needlework/       borders, rushnyk, twill and analav

@@ -1,26 +1,12 @@
 /* mogy.la: the great schema, white on black. Gold, silver and copper are
    kept for a few small things. */
 
-@font-face { font-family: 'Monomakh'; src: url('./fonts/MonomakhUnicode.otf') format('opentype'); font-display: swap; }
-/* The title page needs only the first of each pair: the letters of English. */
-@font-face { font-family: 'JetBrains Mono'; src: url('./fonts/JetBrainsMono-Regular-latin.woff2') format('woff2'); font-weight: 400; font-display: swap; unicode-range: U+20-7E, U+B7; }
-@font-face { font-family: 'JetBrains Mono'; src: url('./fonts/JetBrainsMono-Regular.woff2') format('woff2'); font-weight: 400; font-display: swap; unicode-range: U+0-1F, U+7F-B6, U+B8-10FFFF; }
-@font-face { font-family: 'JetBrains Mono'; src: url('./fonts/JetBrainsMono-Bold-latin.woff2') format('woff2'); font-weight: 700; font-display: swap; unicode-range: U+20-7E, U+B7; }
-@font-face { font-family: 'JetBrains Mono'; src: url('./fonts/JetBrainsMono-Bold.woff2') format('woff2'); font-weight: 700; font-display: swap; unicode-range: U+0-1F, U+7F-B6, U+B8-10FFFF; }
-
-:root {
-  --black: #050404; --soot: #0e0d0c; --iron: #3d3b38;
-  --bone: #e8e2d2; --ash: #b8b0a0; --dust: #857b6e;
-  --gold: #cfb53b; --silver: #d6d0c4; --copper: #b87333;
-  --mono: 'JetBrains Mono', ui-monospace, 'DejaVu Sans Mono', monospace;
-  --ustav: 'Monomakh', 'JetBrains Mono', serif;
-}
+@import './mogy.css';
 
 * { box-sizing: border-box; }
 html { background: var(--black); color-scheme: dark; scrollbar-color: var(--iron) var(--black); }
 body { margin: 0; min-height: 100vh; padding-bottom: 24px; color: var(--ash); font: 15px/1.6 var(--mono); }
 #fx { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: -1; }
-:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 main > section:focus { outline: none; }
 
 /* ── header & navigation ────────────────────────────────────────────── */
@@ -46,23 +32,6 @@ header { text-align: center; padding: 18px 12px 0; }
 .gold { color: var(--gold); }
 .silver { color: var(--silver); }
 .copper { color: var(--copper); }
-
-nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
-
-:is(nav a, nav button, .chips button, .repl-line button) {
-  font: 700 13px/1 var(--mono);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  text-decoration: none;
-  color: var(--ash);
-  background: rgba(5, 4, 4, 0.88);
-  border: 1px solid var(--iron);
-  padding: 9px 13px;
-  cursor: pointer;
-  &:hover { color: var(--bone); border-color: var(--bone); box-shadow: 0 0 12px rgba(232, 226, 210, 0.25); }
-}
-nav a[aria-current='page'] { color: var(--black); background: var(--bone); border-color: var(--bone); box-shadow: 4px 4px 0 var(--dust); }
-nav button[aria-pressed='true'] { color: var(--gold); border-color: var(--gold); }
 
 /* ── panels & typography ────────────────────────────────────────────── */
 
