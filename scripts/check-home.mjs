@@ -4,7 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const links = ['./lantern/', './gunfight/', './chinarl/', 'https://szczja.mogy.la/', './ruthenian/', './embroidery.html'];
+const links = ['./muzyka/', './gunfight/', './chinarl/', 'https://szczja.mogy.la/', './ruthenian/', './embroidery.html'];
 const browser = await chromium.launch({ channel: 'chrome' });
 const base = 'http://127.0.0.1:8000/';
 const offline = pathToFileURL(resolve('preview/index.html')).href;
